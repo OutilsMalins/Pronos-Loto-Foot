@@ -148,3 +148,15 @@ th:first-child,td:first-child{text-align:left}
 .empty{color:var(--mut);padding:12px 0}
 .gate{max-width:560px;margin:24px auto}
 .gate .sw button{min-width:120px;min-height:52px;font-size:18px}
+/* grilles à venir (toutes les formules) */
+a.gc{display:block;text-decoration:none;color:inherit}
+.gc.add small{color:#fff;opacity:.85}
+.filt{margin:12px 0 0}
+.cat{margin-top:12px}
+.cat h2{font-size:26px}
+.cat .gh{align-items:center}
+.cm{margin:10px 0 0;padding-left:26px;columns:2 280px;column-gap:24px;font-size:15px}
+.cm li{padding:3px 0;break-inside:avoid;color:var(--mut)}
+.cm li.l2{color:var(--ink);font-weight:700}
+.cat .alerte,.card>.alerte{margin-top:10px}
+@media(max-width:480px){.tabs a{padding:10px 12px;font-size:15px}}

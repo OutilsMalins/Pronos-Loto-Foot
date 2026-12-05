@@ -1,0 +1,42 @@
+# Robot « Grilles à venir » : lit les grilles Loto Foot sur le site FDJ et les écrit dans Firestore.
+# Tourne deux fois par jour (heures en UTC : 6h23 et 17h53, soit 7h23 et 18h53 à Paris en hiver),
+# et à la demande : onglet Actions → « Grilles FDJ » → Run workflow (case « essai » = lire sans rien écrire).
+# Le compte de service Firebase est dans le secret FIREBASE_SERVICE_ACCOUNT (jamais dans le dépôt).
+name: Grilles FDJ
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+    - cron: '53 17 * * *'
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: 'Essai : lire le site FDJ sans rien écrire dans Firebase'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grilles-fdj
+  cancel-in-progress: false
+
+jobs:
+  recup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Installer
+        working-directory: robot
+        run: npm ci --no-audit --no-fund
+      - name: Récupérer les grilles
+        working-directory: robot
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ESSAI: ${{ inputs.essai && '--essai' || '' }}
+        run: node recup.js $ESSAI

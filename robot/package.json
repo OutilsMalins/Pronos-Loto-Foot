@@ -1,0 +1,12 @@
+{
+  "name": "prono-a-deux-robot",
+  "private": true,
+  "description": "Récupère les grilles Loto Foot sur le site FDJ et les écrit dans Firestore (GitHub Actions)",
+  "scripts": {
+    "essai": "node recup.js --essai",
+    "recup": "node recup.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1"
+  }
+}

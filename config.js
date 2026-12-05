@@ -28,13 +28,23 @@ window.PRONO_CONFIG = {
     { nom: 'Grenoble', alias: ['GF38', 'Grenoble Foot'] }
   ],
 
-  // Prix d'une combinaison simple au Loto Foot 8 (règlement FDJ « Loto Sports », art. 7.2 : 1 €).
+  // Prix d'une combinaison simple (règlement FDJ « Loto Sports », art. 7 : 1 € pour toutes les formules).
   PRIX_DEFAUT: 1,
 
-  // Grilles multiples autorisées au Loto Foot 8 (règlement FDJ, art. 5.2.7 et 7.2) :
-  // nombre de triples -> nombre maximum de doubles. Au-delà, le terminal refuse la grille.
-  // 2 doubles + 2 triples = 36 € (le maximum pour une grille).
-  LF8_MAX_DOUBLES: { 0: 5, 1: 3, 2: 2, 3: 0 },
+  // Les formules de Loto Foot.
+  // n : nombre de matchs ; rangs : nombres de bons payés (page des résultats FDJ) ;
+  // maxDoubles : nombre de triples -> doubles maximum autorisés (règlement FDJ, art. 7.1 à 7.4 ; au-delà le terminal refuse) ;
+  // annuleSi : nombre de matchs annulés à partir duquel l'événement entier est annulé (art. 6.1 et 6.3).
+  FORMULES: {
+    lf7:  { nom: 'Loto Foot 7',  n: 7,  rangs: [7, 6],          maxDoubles: { 0: 4, 1: 3, 2: 1, 3: 0 },                   annuleSi: 3 },
+    lf8:  { nom: 'Loto Foot 8',  n: 8,  rangs: [8, 7],          maxDoubles: { 0: 5, 1: 3, 2: 2, 3: 0 },                   annuleSi: 3 },
+    lf12: { nom: 'Loto Foot 12', n: 12, rangs: [12, 11, 10, 9], maxDoubles: { 0: 8, 1: 6, 2: 5, 3: 3, 4: 2, 5: 0 },       annuleSi: 5 },
+    lf15: { nom: 'Loto Foot 15', n: 15, rangs: [15, 14, 13, 12], maxDoubles: { 0: 9, 1: 8, 2: 6, 3: 4, 4: 3, 5: 1, 6: 0 }, annuleSi: 7 }
+  },
+
+  // Robot GitHub (robot/recup.js) : remplir aussi les résultats et les rapports officiels,
+  // seulement dans les cases encore vides (jamais une valeur saisie à la main). Mettre false pour qu'il n'y touche pas.
+  ROBOT_RESULTATS: true,
 
   // Connexion Firebase (projet « Loto Foot »). Ce n'est pas un secret : ce sont les règles Firestore
   // qui protègent les données. Mettre null pour revenir à l'« aperçu » (données en mémoire seulement).

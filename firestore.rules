@@ -20,7 +20,7 @@ service cloud.firestore {
     function grille(gid) { return exists(/databases/$(database)/documents/grilles/$(gid)); }
     function valide(gid, nom) { return exists(/databases/$(database)/documents/valid/$(gid + '_' + nom)); }
     function lesDeux(gid) { return valide(gid, 'TANI') && valide(gid, 'JULIEN'); }
-    // Identifiant de la forme « lf8-2026-12-08_TANI »
+    // Identifiant de la forme « lf8-2026-12-08_TANI » (grille à la main) ou « lf8-2026-12-12-172_TANI » (grille FDJ)
     function idOk(id, noms) { return id.matches('^[a-z0-9-]+_[A-Z]+$') && id.split('_')[1] in noms; }
     function gidDe(id) { return id.split('_')[0]; }
     function nomDe(id) { return id.split('_')[1]; }
@@ -42,10 +42,16 @@ service cloud.firestore {
         && request.resource.data.nom in ['TANI', 'JULIEN'];
     }
 
-    // Grilles : modifiables par les deux (résultats, rapports, payeur…).
+    // Grilles : modifiables par les deux (résultats, rapports, payeur, choix…).
+    // Création à la main : « lf{7|8|12|15}-AAAA-MM-JJ ». Les grilles FDJ sont écrites par le robot GitHub
+    // (compte de service : il ne passe pas par ces règles).
     match /grilles/{gid} {
       allow read, update, delete: if autorise();
-      allow create: if autorise() && gid.matches('^lf8-[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      allow create: if autorise() && gid.matches('^lf(7|8|12|15)-[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+    // Compte rendu du robot : lecture seule pour les deux.
+    match /meta/{id} {
+      allow read: if autorise();
     }
 
     // Pronos. Grille perso : lisible par son auteur, et par l'autre seulement quand les deux ont validé ;
@@ -56,7 +62,7 @@ service cloud.firestore {
         && (nomDe(id) == 'COMMUNE' || estJoueur(nomDe(id)) || lesDeux(gidDe(id)));
       allow create, update: if autorise() && idOk(id, ['TANI', 'JULIEN', 'COMMUNE']) && grille(gidDe(id))
         && request.resource.data.keys().hasOnly(['g', 'j', 'c'])
-        && request.resource.data.c is list && request.resource.data.c.size() == 8
+        && request.resource.data.c is list && request.resource.data.c.size() in [7, 8, 12, 15]
         && (nomDe(id) == 'COMMUNE'
               ? lesDeux(gidDe(id))
               : estJoueur(nomDe(id)) && !valide(gidDe(id), nomDe(id)));

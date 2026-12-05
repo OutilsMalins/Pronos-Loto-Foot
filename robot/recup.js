@@ -1,0 +1,231 @@
+/* Robot « Grilles à venir » : lit les grilles Loto Foot sur le site FDJ des points de vente
+   (pages « prochaines grilles » et « résultats »), puis les écrit dans Firestore.
+   Lancé par GitHub Actions (.github/workflows/grilles.yml), avec le compte de service Firebase
+   dans le secret FIREBASE_SERVICE_ACCOUNT (jamais dans le dépôt).
+
+   node recup.js           récupère et écrit dans Firestore
+   node recup.js --essai   lit seulement le site FDJ et affiche ce qu'il a trouvé (rien n'est écrit, pas de secret)
+
+   Ce qu'il fait :
+   - grille FDJ nouvelle et pas encore clôturée → crée grilles/lf{N}-{jour de clôture}-{numéro} avec « choisie: false »
+     (le jour est dans l'identifiant au cas où la FDJ réutiliserait un numéro une autre saison : pas vérifié)
+     (elle apparaît dans « Grilles à venir » ; Tani et Julien choisissent) ;
+   - grille déjà là (même identifiant, ou grille ajoutée à la main : même formule, même jour, sans numéro ou même numéro)
+     → met à jour numéro, date, heure de clôture et matchs ; si les matchs ont changé alors que des pronos existent,
+     il met un message dans « alerte » ;
+   - résultats et rapports : seulement les cases VIDES (jamais une valeur saisie à la main), et seulement si
+     ROBOT_RESULTATS n'est pas false dans config.js ;
+   - grille jamais choisie dont la clôture est passée → supprimée (sauf si des pronos ou des flash existent) ;
+   - ne touche jamais : pronos, validations, flash, prix, payeur, « choisie » d'une grille existante ;
+   - écrit un compte rendu dans meta/robot (affiché dans l'appli).
+   Une valeur inconnue (résultat jamais vu, page changée…) n'est jamais devinée : elle est laissée vide et notée dans le journal. */
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+
+const SITE = 'https://www.pointdevente.parionssport.fdj.fr/grilles/';
+const PAGES = { prochaines: SITE + 'prochaines', resultats: SITE + 'resultats' };
+// Résultats tels que la FDJ les écrit → signes de l'appli. Toute autre valeur est notée dans le journal.
+const RESULTATS = { firstOpponentWinner: '1', draw: 'N', secondOpponentWinner: '2' };
+
+function lireConfig(fichier) {
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(fichier || path.join(__dirname, '..', 'config.js'), 'utf8'), ctx);
+  return ctx.window.PRONO_CONFIG || {};
+}
+
+/* Les pages FDJ contiennent leurs données dans <script id="serverApp-state" type="application/json">,
+   avec des caractères codés (&q; = ", etc.). */
+function lirePage(html) {
+  const m = /<script id="serverApp-state" type="application\/json">([\s\S]*?)<\/script>/.exec(html || '');
+  if (!m) throw new Error('données introuvables dans la page FDJ (page changée, ou accès bloqué par la protection anti-robots du site)');
+  const txt = m[1].replace(/&q;/g, '"').replace(/&s;/g, "'").replace(/&l;/g, '<').replace(/&g;/g, '>').replace(/&a;/g, '&');
+  const etat = JSON.parse(txt), gr = etat && etat.gridsResolver;
+  if (!gr || !Array.isArray(gr.grids)) throw new Error('liste des grilles absente de la page FDJ (format changé ?)');
+  const total = gr.pagination && +gr.pagination.total;
+  return { grilles: gr.grids, incomplet: total > gr.grids.length ? total : 0 };
+}
+
+// Jour (AAAA-MM-JJ) et heure (19h55) à Paris
+const PARIS = 'Europe/Paris';
+function jourParis(iso) {
+  const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: PARIS, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(new Date(iso)).forEach(x => { p[x.type] = x.value; });
+  return p.year + '-' + p.month + '-' + p.day;
+}
+function heureParis(iso) {
+  return new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(':', 'h');
+}
+const nrm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/* Une grille FDJ → notre format. null si ce n'est pas du Loto Foot (Loto Basket, Rugby…) ou si elle est incohérente. */
+function convertir(x, FORM, journal) {
+  const p = x && x.product || {}, m = /^lotofoot(\d+)$/.exec(p.deeplink || '');
+  if (!m) return null;
+  const formule = 'lf' + m[1], f = FORM[formule], num = x.gridNumber;
+  if (!f) { journal.push(`Formule inconnue « ${p.deeplink} » (grille ${num}) : ignorée.`); return null; }
+  const ev = Array.isArray(x.events) ? x.events : [];
+  if (ev.length !== f.n || !(num > 0) || !x.endValidationDate || isNaN(Date.parse(x.endValidationDate))) {
+    journal.push(`${f.nom} n°${num} : ${ev.length} matchs au lieu de ${f.n}, ou numéro / clôture manquants : ignorée.`); return null;
+  }
+  const res = ev.map((e, i) => {
+    if (e.result == null || e.result === '') return '';
+    if (RESULTATS[e.result]) return RESULTATS[e.result];
+    journal.push(`${f.nom} n°${num}, match ${i + 1} : résultat FDJ inconnu « ${e.result} », laissé vide.`); return '';
+  });
+  const rapports = {};
+  (Array.isArray(x.winranks) ? x.winranks : []).forEach(w => {
+    const k = +w.rankNumberMarket, v = +w.rankAmount;
+    // montant FDJ en centimes (vérifié le 05/12/2026 : 2424000 affiché « 24 240,00 € » sur la page des résultats)
+    if (f.rangs.includes(k) && isFinite(v) && v >= 0) rapports[k] = Math.round(v) / 100;
+  });
+  return {
+    id: formule + '-' + jourParis(x.endValidationDate) + '-' + num, formule, n: f.n, numero: String(num), fdj: num,
+    cloture: new Date(x.endValidationDate).toISOString(), date: jourParis(x.endValidationDate), heure: heureParis(x.endValidationDate),
+    matchs: ev.map(e => {
+      const o = Array.isArray(e.opponents) ? e.opponents : [], d = { d: String(o[0] || ''), e: String(o[1] || '') };
+      if (e.startDate && !isNaN(Date.parse(e.startDate))) d.debut = new Date(e.startDate).toISOString();
+      return d;
+    }),
+    res, rapports, annulee: x.drawCancelled === true
+  };
+}
+
+const fkDe = (id, d) => (d && d.formule) || ((/^(lf\d+)-/.exec(id) || [])[1]) || 'lf8';
+const ecartJours = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+const rapOf = (g, k) => { const r = g.rapports, v = r && r[k] != null && r[k] !== '' ? r[k] : g['r' + k]; return v == null ? '' : v; };
+
+/* Le cœur, sans accès réseau ni base (testable) :
+   existants = {id: données de la grille} ; utilises = Set des identifiants de grilles qui ont des pronos ou des flash ;
+   renvoie les opérations à faire et le journal. */
+function planifier({ existants, prochaines, resultats, utilises, FORM, prix, remplirResultats, maintenant }) {
+  const journal = [], ops = [], now = maintenant || Date.now();
+  const nouv = {}, patchs = {};
+  const liste = [...(prochaines || []).map(x => [x, 'prochaines']), ...(resultats || []).map(x => [x, 'resultats'])];
+  for (const [brut] of liste) {
+    const g = convertir(brut, FORM, journal);
+    if (!g) continue;
+    // Grille déjà enregistrée ? même identifiant ; sinon même formule et même numéro FDJ à 3 jours près (clôture déplacée) ;
+    // sinon grille ajoutée à la main : même numéro à 3 jours près, ou sans numéro et même jour.
+    // (Même grille sur les deux pages : traitée deux fois, sans risque, seules les cases vides sont remplies.)
+    const proche = d => !!d.date && ecartJours(d.date, g.date) <= 3;
+    let id = existants[g.id] ? g.id : Object.keys(existants).find(k => { const d = existants[k];
+      if (fkDe(k, d) !== g.formule) return false;
+      if (d.fdj != null && d.fdj !== '') return +d.fdj === g.fdj && proche(d);
+      if (String(d.numero || '') === g.numero) return proche(d);
+      return !d.numero && d.date === g.date; }) || null;
+    const ex = id && existants[id];
+    if (ex && !nouv[id] && ex.choisie === false && Date.parse(ex.cloture || ex.date + 'T23:59:59Z') <= now) continue; // retirée plus bas
+    if (!id) {
+      if (Date.parse(g.cloture) <= now) continue; // grille déjà clôturée et jamais vue : inutile
+      const doc = { formule: g.formule, numero: g.numero, fdj: g.fdj, date: g.date, heure: g.heure, cloture: g.cloture, matchs: g.matchs,
+        res: Array(g.n).fill(''), prix, rapports: {}, payeur: '', choisie: false, source: 'fdj' };
+      if (g.annulee) doc.alerte = 'La FDJ indique que cette grille est annulée.';
+      nouv[g.id] = doc; existants = { ...existants, [g.id]: doc };
+      journal.push(`Nouvelle : ${FORM[g.formule].nom} n°${g.numero} (clôture ${g.date} ${g.heure}).`);
+      id = g.id;
+      if (!remplirResultats) continue;
+    }
+    const d = nouv[id] || { ...existants[id], ...(patchs[id] || {}) }, p = patchs[id] || {}, nom = `${FORM[g.formule].nom} n°${g.numero}`;
+    if (!nouv[id]) {
+      if (String(d.numero || '') !== g.numero) p.numero = g.numero;
+      if (d.fdj !== g.fdj) p.fdj = g.fdj;
+      if (d.date !== g.date) p.date = g.date;
+      if (d.heure !== g.heure) p.heure = g.heure;
+      if (d.cloture !== g.cloture) p.cloture = g.cloture;
+      const M = Array.isArray(d.matchs) ? d.matchs : [];
+      const noms = ms => ms.map(m => nrm(m && m.d) + '|' + nrm(m && m.e)).join('/');
+      const debuts = ms => ms.map(m => m && m.debut || '').join('/');
+      const fdjAvecDebut = g.matchs.map((m, i) => (!m.debut && M[i] && M[i].debut && nrm(M[i].d) === nrm(m.d) && nrm(M[i].e) === nrm(m.e)) ? { ...m, debut: M[i].debut } : m);
+      if (noms(M) !== noms(fdjAvecDebut)) {
+        if (utilises.has(id)) {
+          const ch = fdjAvecDebut.map((m, i) => { const a = M[i] || {}; return nrm(a.d) === nrm(m.d) && nrm(a.e) === nrm(m.e) ? null : `match ${i + 1} : ${a.d || '?'} – ${a.e || '?'} → ${m.d} – ${m.e}`; }).filter(Boolean);
+          p.alerte = `Les matchs officiels de la FDJ ne sont pas ceux enregistrés (${ch.join(' ; ')}). Les matchs ont été remplacés : vérifiez vos pronos.`;
+          journal.push(`${nom} : matchs différents alors que des pronos existent → alerte.`);
+        } else journal.push(`${nom} : matchs mis à jour.`);
+        p.matchs = fdjAvecDebut;
+      } else if (debuts(M) !== debuts(fdjAvecDebut) || M.some((m, i) => m.d !== fdjAvecDebut[i].d || m.e !== fdjAvecDebut[i].e)) p.matchs = fdjAvecDebut;
+      if (g.annulee && !d.alerte && !p.alerte) p.alerte = 'La FDJ indique que cette grille est annulée.';
+    }
+    if (remplirResultats) {
+      const res = Array.from({ length: g.n }, (_, i) => String((d.res || [])[i] || '')), avant = res.join(',');
+      g.res.forEach((v, i) => { if (v && !res[i]) res[i] = v; else if (v && res[i] && res[i] !== v && res[i] !== 'A') journal.push(`${nom}, match ${i + 1} : résultat saisi « ${res[i]} », la FDJ donne « ${v} » (laissé tel quel).`); });
+      if (res.join(',') !== avant) { p.res = res; journal.push(`${nom} : résultats ajoutés (${res.filter(Boolean).length}/${g.n}).`); }
+      const rap = {}; let plus = 0;
+      FORM[g.formule].rangs.forEach(k => { const v = rapOf(d, k); rap[k] = v; if (v === '' && g.rapports[k] != null) { rap[k] = g.rapports[k]; plus++; } });
+      if (plus) { p.rapports = rap; journal.push(`${nom} : rapports ajoutés.`); }
+    }
+    if (nouv[id]) { Object.assign(nouv[id], p); continue; }
+    if (Object.keys(p).length) patchs[id] = p;
+  }
+  Object.keys(nouv).forEach(id => ops.push({ type: 'set', id, data: nouv[id] }));
+  Object.keys(patchs).forEach(id => ops.push({ type: 'update', id, data: patchs[id] }));
+  // Ménage : grilles FDJ jamais choisies, clôturées, sans pronos ni flash
+  Object.keys(existants).forEach(id => { const d = existants[id];
+    if (nouv[id] || d.choisie !== false || d.source !== 'fdj' || utilises.has(id)) return;
+    const fin = d.cloture ? Date.parse(d.cloture) : Date.parse(d.date + 'T23:59:59Z');
+    if (fin <= now) { ops.push({ type: 'delete', id }); journal.push(`Retirée (clôturée, pas choisie) : ${id}.`); } });
+  return { ops, journal };
+}
+
+async function telecharger(url) {
+  const r = await fetch(url, { headers: { 'accept': 'text/html', 'accept-language': 'fr-FR,fr;q=0.9' }, redirect: 'follow' });
+  const html = await r.text();
+  if (!r.ok) throw new Error(`le site FDJ a répondu ${r.status} pour ${url}` + (r.status === 403 ? ' (accès refusé : sans doute la protection anti-robots)' : ''));
+  return html;
+}
+
+async function principal() {
+  const essai = process.argv.includes('--essai'), CFG = lireConfig(), FORM = CFG.FORMULES;
+  if (!FORM) throw new Error('FORMULES absent de config.js');
+  const lu = {}, erreurs = [];
+  for (const [k, url] of Object.entries(PAGES)) {
+    try { const p = lirePage(await telecharger(url)); lu[k] = p.grilles;
+      // la page des résultats a toujours plusieurs pages : la première (les plus récentes) suffit
+      if (p.incomplet && k === 'prochaines') erreurs.push(`page ${k} : ${p.incomplet} grilles annoncées, seule la première page (${p.grilles.length}) est lue`);
+    } catch (e) { erreurs.push(`page ${k} : ${e.message}`); }
+  }
+  if (essai) {
+    const j = [];
+    for (const k of Object.keys(PAGES)) {
+      console.log(`\n== ${k} : ${lu[k] ? lu[k].length + ' grilles (tous jeux)' : 'ILLISIBLE'}`);
+      (lu[k] || []).map(x => convertir(x, FORM, j)).filter(Boolean)
+        .forEach(g => console.log(`${g.id}  clôture ${g.date} ${g.heure}  ${g.matchs.map(m => m.d + ' – ' + m.e).slice(0, 3).join(' | ')}…  résultats ${g.res.filter(Boolean).length}/${g.n}  rapports ${JSON.stringify(g.rapports)}`));
+    }
+    [...j, ...erreurs].forEach(t => console.log('! ' + t));
+    console.log('\nEssai : rien n’a été écrit.');
+    if (!lu.prochaines) process.exitCode = 1;
+    return;
+  }
+
+  const { initializeApp, getApps, cert } = require('firebase-admin/app'), { getFirestore } = require('firebase-admin/firestore');
+  if (!getApps().length) {
+    if (process.env.FIRESTORE_EMULATOR_HOST) initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-prono' });
+    else {
+      const sa = process.env.FIREBASE_SERVICE_ACCOUNT;
+      if (!sa) throw new Error('secret FIREBASE_SERVICE_ACCOUNT absent (GitHub → Settings → Secrets and variables → Actions)');
+      let cle; try { cle = JSON.parse(sa); } catch (e) { throw new Error('le secret FIREBASE_SERVICE_ACCOUNT n’est pas le contenu complet du fichier .json de la clé'); }
+      initializeApp({ credential: cert(cle) });
+    }
+  }
+  const db = getFirestore(), meta = db.doc('meta/robot'), at = new Date().toISOString();
+  if (!lu.prochaines && !lu.resultats) {
+    await meta.set({ at, ok: false, message: erreurs.join(' ; ') });
+    throw new Error(erreurs.join(' ; '));
+  }
+  const existants = {}; (await db.collection('grilles').get()).forEach(d => { existants[d.id] = d.data(); });
+  const utilises = new Set();
+  for (const col of ['pronos', 'flash']) (await db.collection(col).select().get()).forEach(d => { const m = /^(.*)_[A-Z]+$/.exec(d.id); if (m) utilises.add(m[1]); });
+  const { ops, journal } = planifier({ existants, prochaines: lu.prochaines, resultats: lu.resultats, utilises, FORM,
+    prix: CFG.PRIX_DEFAUT || 1, remplirResultats: CFG.ROBOT_RESULTATS !== false });
+  const b = db.batch();
+  ops.forEach(o => { const r = db.doc('grilles/' + o.id); if (o.type === 'set') b.set(r, o.data); else if (o.type === 'update') b.update(r, o.data); else b.delete(r); });
+  const compte = t => ops.filter(o => o.type === t).length;
+  b.set(meta, { at, ok: erreurs.length === 0, message: erreurs.join(' ; '), nouvelles: compte('set'), majs: compte('update'), retirees: compte('delete') });
+  await b.commit();
+  [...journal, ...erreurs.map(e => 'ERREUR ' + e)].forEach(t => console.log(t));
+  console.log(`Fini : ${compte('set')} nouvelle(s), ${compte('update')} mise(s) à jour, ${compte('delete')} retirée(s).`);
+  if (erreurs.length) process.exitCode = 1;
+}
+
+module.exports = { lirePage, convertir, planifier, lireConfig, jourParis, heureParis, principal };
+if (require.main === module) principal().catch(e => { console.error('ERREUR ' + e.message); process.exit(1); });

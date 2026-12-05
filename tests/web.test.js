@@ -99,6 +99,26 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   verif('après rechargement, Julien est toujours connecté comme Julien', await jusqua(async () => (await j.locator('#me').innerText()).includes('Connecté : Julien'), 15000));
   verif('… et retrouve la grille et la commune', await jusqua(async () => { const s = await S(j); return s.g[G] && s.p[G + '_COMMUNE'] && s.p[G + '_COMMUNE'].c; }, 15000));
 
+  console.log('— Grilles à venir (écrites par le robot)');
+  const GF = 'lf12-2030-01-05-108';
+  await env.withSecurityRulesDisabled(async c => {
+    const f = c.firestore();
+    await f.doc('grilles/' + GF).set({ formule: 'lf12', numero: '108', fdj: 108, date: '2030-01-05', heure: '14h55', cloture: '2030-01-05T13:55:00.000Z',
+      matchs: Array.from({ length: 12 }, (_, i) => ({ d: i < 7 ? 'Metz' : 'Équipe ' + i, e: i < 7 ? 'Reims' : 'Autre ' + i })), res: Array(12).fill(''), prix: 1, rapports: {}, payeur: '', choisie: false, source: 'fdj' });
+    await f.doc('meta/robot').set({ at: new Date().toISOString(), ok: true, message: '' });
+  });
+  await t.evaluate(() => { location.hash = '#grilles'; });
+  verif('Tani voit la grille LF12 dans « Grilles à venir »', await jusqua(async () => await t.locator('.cat').filter({ hasText: 'Loto Foot 12 n°108' }).count() === 1));
+  verif('… avec la date de la dernière récupération', await jusqua(async () => (await t.locator('#app').innerText()).includes('Dernière récupération sur le site FDJ')));
+  verif('… pas encore dans le Bulletin de Julien', await j.locator('.gc').filter({ hasText: 'LF12' }).count() === 0);
+  await t.click(`[data-jouer="${GF}"]`);
+  verif('Tani la joue : elle passe dans le Bulletin de Julien', await jusqua(async () => await j.locator('.gc').filter({ hasText: 'LF12 n°108' }).count() === 1));
+  await j.click(`[data-sel="${GF}"]`);
+  verif('bulletin LF12 chez Julien : 12 matchs, 7/12 de Ligue 2', await jusqua(async () => await j.locator('.mr').count() === 12 && (await j.locator('.gh .sub').first().innerText()).includes('7/12 matchs de Ligue 2')));
+  for (let i = 0; i < 12; i++) await j.click(`[data-pick="${i}"][data-k=JULIEN][data-s="N"]`);
+  verif('grille perso de 12 matchs enregistrée (acceptée par les règles)', await jusqua(async () => { let ok = false; await env.withSecurityRulesDisabled(async c => { const d = await c.firestore().doc('pronos/' + GF + '_JULIEN').get(); ok = d.exists && d.data().c.length === 12 && d.data().c[11] === 'N'; }); return ok; }));
+  await j.click('[data-sel="' + G + '"]');
+
   console.log('— Suppression de la grille par Julien');
   await j.click('[data-sel="' + G + '"]').catch(() => {});
   await j.click('[data-act=del]'); await j.click('[data-act=delok]');
@@ -107,7 +127,7 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   await jusqua(async () => {
     await env.withSecurityRulesDisabled(async c => {
       const f = c.firestore(); restes = 0;
-      for (const col of ['pronos', 'valid', 'flash']) restes += (await f.collection(col).get()).size;
+      for (const col of ['pronos', 'valid', 'flash']) (await f.collection(col).get()).forEach(d => { if (d.id.startsWith(G + '_')) restes++; });
     });
     return restes === 0;
   });

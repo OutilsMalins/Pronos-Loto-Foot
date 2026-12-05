@@ -1,6 +1,7 @@
 # Prono à deux — récap pour Claude Code
 
-Appli web de **Tani** et **Julien** pour leur Loto Foot 8 de la FDJ (grilles **à dominante Ligue 2** uniquement).
+Appli web de **Tani** et **Julien** pour leurs Loto Foot de la FDJ : **toutes les formules** (LF7, LF8, LF12, LF15 ; demande du 05/12/2026, au départ LF8 à dominante Ligue 2 seulement).
+Un robot GitHub récupère **toutes les grilles à venir** sur le site FDJ ; ils **choisissent** celles qu'ils jouent (« comme sur Pronosoft »).
 Chacun fait sa grille perso en secret, puis ils décident d'une **grille commune** (celle qui est jouée) ; chacun joue aussi des **Loto Flash** au PMU.
 L'appli suit pronos, résultats, dépenses, gains et stats. Tout en **français**, pensée **téléphone d'abord**.
 Projet **indépendant** des applis Budget et factures (dépôts `OutilsMalins/Budget` et `OutilsMalins/factures` : ne pas les toucher ni les relier).
@@ -13,6 +14,8 @@ Projet **indépendant** des applis Budget et factures (dépôts `OutilsMalins/Bu
 - **Dépôt public** : aucune adresse e-mail, aucune clé secrète dans le dépôt. Les vraies adresses ne vont que dans les règles collées dans la console Firebase.
 - Pas de copie de la FDJ : les flash « prudent / audacieux / malin » de l'appli seront **nos propres tirages** (méthode à nous).
 - L'utilisateur autorise les envois directs sur `main` de ce dépôt (05/12/2026).
+- **Récupération automatique sur le site FDJ : choix de l'utilisateur en connaissance de cause** (05/12/2026, « option 3 »). On lui a dit que les conditions d'utilisation FDJ (et Pronosoft) interdisent la reproduction / l'exploitation de leurs contenus, et que le site peut bloquer le robot (protection anti-robots DataDome). On ne contourne pas cette protection (pas de faux navigateur) : si c'est bloqué, on le dit, et la saisie à la main reste possible. Pronosoft n'est pas utilisé.
+- Ne pas committer de contenu FDJ / Pronosoft (pas de pages enregistrées) : les tests fabriquent leurs propres pages avec des équipes fictives.
 
 ## Hébergement et comptes
 
@@ -23,14 +26,17 @@ Projet **indépendant** des applis Budget et factures (dépôts `OutilsMalins/Bu
 ## Fichiers
 
 ```
-index.html      la page (en-tête pelouse, onglets Bulletin / Rapports)
+index.html      la page (en-tête pelouse, onglets Bulletin / Grilles à venir / Rapports)
 style.css       style de la maquette (Barlow / Barlow Condensed, clair/sombre, cases 34 px, cartes < 760 px)
-config.js       réglages : clubs de Ligue 2 de la saison, prix d'une combinaison, grilles autorisées, config Firebase
+config.js       réglages : clubs de Ligue 2, prix, FORMULES (matchs, rangs, grilles autorisées), ROBOT_RESULTATS, config Firebase
 app.js          toute l'appli (rendu innerHTML + délégation d'événements, comme la maquette)
 firestore.rules COPIE DE RÉFÉRENCE des règles (adresses FACTICES ; les vraies se collent dans la console)
-tests/smoke.js       Playwright, mode aperçu (?apercu) : calculs, secret des grilles, commune, flash, rapports, captures 390/1280 px
-tests/rules.test.js  règles dans l'émulateur Firestore (48 cas)
-tests/web.test.js    page réelle + émulateur (auth + base) + deux navigateurs Tani/Julien (24 vérifications)
+robot/recup.js  robot de récupération FDJ (firebase-admin) ; robot/package.json + package-lock.json
+.github/workflows/grilles.yml   lance le robot 2 fois par jour (6h23 et 17h53 UTC) + à la demande (case « essai »)
+tests/smoke.js       Playwright, mode aperçu (?apercu) : calculs (LF8, LF15, LF12, LF7), secret, commune, flash, rapports, grilles à venir (35)
+tests/rules.test.js  règles dans l'émulateur Firestore (56 cas)
+tests/web.test.js    page réelle + émulateur (auth + base) + deux navigateurs Tani/Julien, grilles à venir (30 vérifications)
+tests/robot.test.js  robot : pages FDJ fabriquées (équipes fictives), planification, écriture dans l'émulateur (27)
 tests/package.json, tests/firebase.json   outils de test (firebase-tools, rules-unit-testing, SDK servi en local)
 ```
 
@@ -40,6 +46,8 @@ node tests/smoke.js                 # Playwright déjà installé dans l'environ
 cd tests && npm install             # une fois (Java requis pour l'émulateur)
 npm run test:rules
 npm run test:web
+npm run test:robot                  # après : cd robot && npm install
+cd robot && node recup.js --essai   # lit le vrai site FDJ sans rien écrire (hôte autorisé dans l'environnement cloud)
 ```
 Captures dans `tests/captures/` (ignorées par git).
 
@@ -57,24 +65,28 @@ Captures dans `tests/captures/` (ignorées par git).
 
 ## Données (Firestore)
 
-- `grilles/lf8-AAAA-MM-JJ` (date de clôture) : `{numero ('' = pré-liste), date, heure, matchs:[{d,e}]×8, res:[''|'1'|'N'|'2'|'A']×8, prix, r8, r7, payeur: ''|TANI|JULIEN|PARTAGE, alerte?, exemple?}`
-- `pronos/{gid}_{TANI|JULIEN|COMMUNE}` : `{g, j, c:[8 chaînes '1','N2','1N2'…]}`
+- `grilles/{id}` : `{formule: lf7|lf8|lf12|lf15, numero ('' = pré-liste), date (jour de clôture à Paris), heure ('19h55'), cloture? (ISO), matchs:[{d,e,debut?}]×n, res:[''|'1'|'N'|'2'|'A']×n, prix, rapports:{'8':€,'7':€…}, payeur: ''|TANI|JULIEN|PARTAGE, choisie (false = dans « Grilles à venir » seulement), source? ('fdj'), fdj? (numéro FDJ), alerte?, exemple?}`
+  - identifiants : à la main `lf{N}-AAAA-MM-JJ` ; robot `lf{N}-AAAA-MM-JJ-{numéro}` (le jour, au cas où la FDJ réutiliserait un numéro une autre saison : pas vérifié).
+  - **Anciennes grilles** (avant le 05/12) : pas de `formule` (lue dans l'identifiant, sinon lf8), `r8`/`r7` au lieu de `rapports` (`rapOf` lit les deux ; à la modification d'un rapport, tous les rangs sont réécrits dans `rapports`), pas de `choisie` (= choisie).
+- `pronos/{gid}_{TANI|JULIEN|COMMUNE}` : `{g, j, c:[n chaînes '1','N2','1N2'…]}`
 - `valid/{gid}_{NOM}` : `{at}`
-- `flash/{gid}_{NOM}` : `{g, j, prix, lignes:[{c:[8 chaînes]}]}` — une ligne flash peut avoir des doubles/triples (flash « malin » FDJ)
+- `flash/{gid}_{NOM}` : `{g, j, prix, lignes:[{c:[n chaînes]}]}` — une ligne flash peut avoir des doubles/triples (flash « malin » FDJ)
 - `joueurs/{NOM}` → `{uid}` et `users/{uid}` → `{nom}` (étape 2)
+- `meta/robot` : compte rendu du robot `{at, ok, message, nouvelles, majs, retirees}` (lecture seule pour les deux ; affiché dans « Grilles à venir »)
 
 ## Règlement FDJ (lu le 05/12/2026)
 
 Source : règlement « Loto Sports », https://cdn-media.fdj.fr/static/contrib/files/pdf/reglement-loto-sports-31-juillet-2026.pdf (dernière modification 8 juin 2026).
-- Grille simple Loto Foot 8 : **1 €** ; double ×2, triple ×3 (art. 7.2). **Grilles autorisées** (art. 5.2.7) : 0 triple → 5 doubles max ; 1 → 3 ; 2 → 2 ; 3 → 0. Maximum **36 €** par grille (2 doubles + 2 triples). Un bulletin a 2 grilles LF8 ; un flash peut générer jusqu'à 10 jeux. → `config.js LF8_MAX_DOUBLES`, avertissement « refusée par la FDJ ».
-- **2 rangs** : 8/8 et 7/8 (art. 10.1.2).
-- **Match annulé/reporté = réputé gagnant pour tous** (art. 6.1) → résultat « A ». 3 annulés ou plus (5 matchs restants) → événement annulé (art. 6.3) : seulement un avertissement ; ce que devient la mise n'a pas été vérifié.
-- Exceptionnellement 7 matchs : 8ᵉ ligne neutralisée (art. 4.2) — pas géré (saisir « A » sur le 8ᵉ donne le même calcul).
+- Combinaison simple **1 €** ; double ×2, triple ×3. **Grilles autorisées** (nombre de triples → doubles maximum, art. 7.1 à 7.4 ; mêmes limites `maxDouble`/`maxTriple` dans les données de la page FDJ) → `config.js FORMULES[…].maxDoubles`, avertissement « refusée par la FDJ » :
+  LF7 {0:4,1:3,2:1,3:0} · LF8 {0:5,1:3,2:2,3:0} (36 € max) · LF12 {0:8,1:6,2:5,3:3,4:2,5:0} · LF15 {0:9,1:8,2:6,3:4,4:3,5:1,6:0}.
+- **Rangs payés** (page des résultats FDJ) : LF7 7/6 ; LF8 8/7 ; LF12 12/11/10/9 ; LF15 15/14/13/12.
+- **Match annulé/reporté = réputé gagnant pour tous** (art. 6.1) → résultat « A ». Événement annulé à partir de `annuleSi` matchs annulés (LF7 et LF8 : 3 ; LF12 : 5 ; LF15 : 7 ; art. 6.3) : seulement un avertissement ; ce que devient la mise n'a pas été vérifié.
+- Exceptionnellement un match de moins : ligne neutralisée (art. 4.2) — pas géré (saisir « A » donne le même calcul).
 - Flash FDJ : « malin » (terminal PMU et appli, simples/doubles/triples selon les choix des autres joueurs), « prudent » et « audacieux » (appli ParionsSport seulement, grilles simples, cotes les plus faibles / les plus fortes).
 
 ## Calculs (`calc`)
 
-Combinaisons = produit du nombre de signes ; mise = combinaisons × prix. Polynôme match par match (bons·x + mauvais) : x⁸ = lignes à 8 bons, x⁷ = à 7 bons. Gains seulement quand les 8 résultats sont saisis. Dépenses : commune pour le payeur (moitié chacun si PARTAGE, rien si non jouée) ; flash pour leur joueur.
+Combinaisons = produit du nombre de signes ; mise = combinaisons × prix. Polynôme match par match (bons·x + mauvais) : coefficient de xᵏ = lignes à k bons, pour chaque rang de la formule (`rg[k]`). Gains seulement quand les n résultats sont saisis. Rapports perso : taux de bons (bons / matchs), car les formules n'ont pas le même nombre de matchs. Dépenses : commune pour le payeur (moitié chacun si PARTAGE, rien si non jouée) ; flash pour leur joueur.
 
 ## Avancement
 
@@ -82,9 +94,14 @@ Combinaisons = produit du nombre de signes ; mise = combinaisons × prix. Polyn�
 2. ✅ Firebase : connexion Google, « Qui es-tu ? », adaptateur Firestore (05/12/2026). Testé avec l'émulateur, **pas encore avec le vrai projet ni sur un vrai téléphone** (popup Google dans l'appli posée sur l'écran d'accueil d'un iPhone : non vérifié).
 3. ✅ Règles strictes écrites et testées (émulateur). L'utilisateur avait collé des règles provisoires (seulement les deux e-mails) le 05/12 ; les règles complètes sont à coller dans la console (avec les vraies adresses).
 4. GitHub Pages (Settings → Pages → Deploy from a branch → main / root) : à faire par l'utilisateur (l'API Pages est refusée depuis l'environnement cloud). Domaine `outilsmalins.github.io` à autoriser dans Firebase Auth (demandé à l'utilisateur, pas vérifié).
-5. Workflow de récupération des grilles (lundi et jeudi ~10h12 Paris + manuel) : Pronosoft (vérifier ses conditions d'utilisation avant) + numéro FDJ ; compte de service en secret GitHub ; ne touche jamais résultats/rapports/prix/pronos/validations/flash ; matchs changés avec pronos existants → champ `alerte`.
+5. ✅ (code et tests, 05/12/2026) Toutes les formules + onglet « Grilles à venir » + robot FDJ. **Pas encore lancé sur GitHub** : il faut le secret `FIREBASE_SERVICE_ACCOUNT` (clé du compte de service, à créer par l'utilisateur) et les nouvelles règles collées dans la console. Inconnu : est-ce que le site FDJ laisse passer les serveurs GitHub (protection anti-robots) ? → lancer d'abord « Run workflow » avec la case « essai ».
+   - Source : JSON intégré aux pages `https://www.pointdevente.parionssport.fdj.fr/grilles/prochaines` et `/grilles/resultats` (`<script id="serverApp-state">`, `&q;`=`"`…). `gridsResolver.grids[]` : `gridNumber`, `endValidationDate` (ISO UTC), `product.deeplink` (`lotofoot7|8|12|15` ; la page contient aussi Loto Basket/Rugby, ignorés), `events[] {opponents:[dom,ext], startDate, result: null|firstOpponentWinner|draw|secondOpponentWinner}`, `winranks[] {rankNumberMarket (nb de bons), rankNumberGrid (nb de gagnants), rankAmount (CENTIMES : vérifié 2424000 = « 24 240,00 € » affiché)}`, `drawCancelled`. Valeur de `result` pour un match annulé : **inconnue** (pas vue) → laissée vide, notée dans le journal.
+   - Pas de pré-listes : la FDJ ne publie que les grilles officielles.
+   - Résultats et rapports : remplis **seulement dans les cases vides** (`ROBOT_RESULTATS` dans config.js, false = jamais). Le cahier des charges disait « ne jamais toucher aux résultats/rapports » : changement annoncé à l'utilisateur, désactivable.
+   - Ne touche jamais : pronos, validations, flash, prix, payeur, `choisie` d'une grille existante. Grille FDJ jamais choisie et clôturée → supprimée (sauf pronos/flash).
+   - GitHub désactive les tâches planifiées d'un dépôt public après 60 jours sans activité sur le dépôt (à réactiver dans l'onglet Actions).
 6. Scan de ticket **gratuit** : Tesseract.js dans le navigateur, testé sur une vraie photo ; sinon IA à offre gratuite derrière un relais gratuit (à vérifier). Toujours une vérification avant d'enregistrer.
-7. Flash « prudent / audacieux / malin » à nous (source gratuite de cotes ou de classement à trouver).
+7. Flash « prudent / audacieux / malin » à nous (source gratuite de cotes ou de classement à trouver). Les pages FDJ donnent `outcomes[].percentagePlayed` (répartition des joueurs, à 0 sur les grilles vues le 05/12) : pas encore enregistré par le robot.
 
 ## Environnement cloud
 

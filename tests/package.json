@@ -4,7 +4,8 @@
   "type": "commonjs",
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-prono \"node rules.test.js\"",
-    "test:web": "firebase emulators:exec --only firestore,auth --project demo-prono \"node web.test.js\""
+    "test:web": "firebase emulators:exec --only firestore,auth --project demo-prono \"node web.test.js\"",
+    "test:robot": "firebase emulators:exec --only firestore --project demo-prono \"node robot.test.js\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "3.0.4",

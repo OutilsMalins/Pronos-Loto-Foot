@@ -23,15 +23,26 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
 
   console.log('Calculs');
   const r = await page.goto(URL).then(() => page.evaluate(() => {
-    const { calc, legal } = window.__prono;
-    const g = { res: ['1', 'N', '2', '1', 'A', '2', '1', 'N'], r8: 100, r7: 10 };
+    const { calc, legal, FORM, estL2 } = window.__prono;
+    const g = { res: ['1', 'N', '2', '1', 'A', '2', '1', 'N'], r8: 100, r7: 10 };   // ancienne grille (r8 / r7, sans « formule »)
     const a = calc(['1', 'N', '2', '1', '2', '2', '1', 'N'], g, 1);           // tout bon (match 5 annulé)
     const b = calc(['1N', 'N', '2', '1', '1N2', '2', '1', '2'], g, 1);        // 1 double + 1 triple, 1 faux
-    return { legal: [legal(2, 2), legal(3, 2), legal(5, 0), legal(6, 0), legal(0, 3), legal(1, 3)], a, b };
+    // Loto Foot 15 : rangs 15 à 12 ; 1 double faux à moitié + 1 match faux
+    const g15 = { formule: 'lf15', res: Array(15).fill('1'), rapports: { 15: 1000, 14: 50, 13: 5, 12: 1 } };
+    const c15 = Array(15).fill('1'); c15[0] = '1N'; c15[1] = '2';
+    const e = calc(c15, g15, 1);
+    const f12 = FORM.lf12, f7 = FORM.lf7;
+    return { legal: [legal(2, 2), legal(3, 2), legal(5, 0), legal(6, 0), legal(0, 3), legal(1, 3)], a, b, e,
+      lf: [legal(8, 0, f12), legal(9, 0, f12), legal(2, 4, f12), legal(0, 6, f12), legal(4, 0, f7), legal(5, 0, f7)],
+      l2: [estL2('AS Saint-Etienne'), estL2('Red Star FC'), estL2('Lyon'), estL2('Cadeau'), estL2('Stade Lavallois')] };
   }));
   check(JSON.stringify(r.legal) === JSON.stringify([true, false, true, false, true, false]), 'grilles autorisées FDJ (2D+2T oui, 3D+2T non, 5D oui, 6D non, 3T oui, 1D+3T non)');
-  check(r.a.n8 === 1 && r.a.hits === 8 && r.a.gain === 100, 'match annulé compté bon : 1 ligne à 8 bons, 100 €');
-  check(r.b.comb === 6 && r.b.mise === 6 && r.b.n8 === 0 && r.b.n7 === 3 && r.b.gain === 30, '1 double + 1 triple = 6 € ; match 8 faux, double à moitié bon → 3 lignes à 7 bons = 30 €');
+  check(r.a.rg[8] === 1 && r.a.hits === 8 && r.a.gain === 100, 'match annulé compté bon : 1 ligne à 8 bons, 100 €');
+  check(r.b.comb === 6 && r.b.mise === 6 && r.b.rg[8] === 0 && r.b.rg[7] === 3 && r.b.gain === 30, '1 double + 1 triple = 6 € ; match 8 faux, double à moitié bon → 3 lignes à 7 bons = 30 €');
+
+  check(r.e.n === 15 && r.e.comb === 2 && r.e.rg[15] === 0 && r.e.rg[14] === 1 && r.e.rg[13] === 1 && r.e.gain === 55, 'Loto Foot 15 : 1 double + 1 faux → 1 ligne à 14 bons, 1 à 13 bons = 55 €');
+  check(JSON.stringify(r.lf) === JSON.stringify([true, false, true, false, true, false]), 'grilles autorisées LF12 (8D oui, 9D non, 4T+2D oui, 6T non) et LF7 (4D oui, 5D non)');
+  check(JSON.stringify(r.l2) === JSON.stringify([true, true, false, false, true]), 'clubs de Ligue 2 reconnus (alias, sans accents, mot entier)');
 
   console.log('Bulletin (Tani)');
   await page.evaluate(() => localStorage.clear()); await page.reload(); await wait(200);
@@ -68,8 +79,10 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.click('[data-pay=PARTAGE]'); await wait();
   const res = ['1', '1', '1', '1', '1', '1', 'A', '2'];
   for (let i = 0; i < 8; i++) await page.click(`[data-res="${i}"][data-s="${res[i]}"]`);
-  await page.fill('#r8', '250'); await page.press('#r8', 'Tab');
-  await page.fill('#r7', '12,5'); await page.press('#r7', 'Tab'); await wait(500);
+  await page.fill('#rap8', '250'); await page.press('#rap8', 'Tab');
+  await page.fill('#rap7', '12,5'); await page.press('#rap7', 'Tab'); await wait(500);
+  const gr = (await S()).g[gid];
+  check(gr.rapports && gr.rapports[8] === 250 && gr.rapports[7] === 12.5, 'rapports enregistrés par rang');
   const comText = await page.locator('.pk').nth(2).innerText();
   check(/8 bons : 0/.test(comText) && /7 bons : 1/.test(comText) && /\+10,5/.test(comText), 'grille commune : 0 ligne à 8 bons, 1 à 7 bons, bilan +10,50 € (2 € misés, 12,50 € gagnés)');
   check(await page.locator('.b.miss').count() > 0 && await page.locator('.b.hit').count() > 0, 'cases vertes (bon) et rouges (perdu) affichées');
@@ -88,6 +101,34 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const titre = await page.locator('h2').first().innerText();
   check(/\+8,50 € au total sur 1 grille/.test(titre), 'Rapports : « ' + titre + ' » (commune +10,50 €, flash de Julien −2 €)');
   await page.screenshot({ path: path.join(OUT, 'tel-4-rapports.png'), fullPage: true });
+
+  console.log('Grilles à venir');
+  await page.evaluate(() => { location.hash = '#grilles'; }); await wait(300);
+  await page.click('[data-act=exemplescat]'); await wait(300);
+  check(await page.locator('.cat').count() === 3, '3 grilles d’exemple à venir (LF7, LF12, LF15)');
+  check(await page.locator('.gc').filter({ hasText: 'Loto Foot 12' }).count() === 0, 'pas encore dans le Bulletin');
+  await page.click('[data-catf=lf15]'); await wait();
+  check(await page.locator('.cat').count() === 1, 'filtre LF15');
+  check(await page.locator('.cat .cm li').count() === 15, '15 matchs listés');
+  await page.screenshot({ path: path.join(OUT, 'tel-5-grilles-a-venir.png'), fullPage: true });
+  await page.click('[data-catf=""]'); await wait();
+  const g12 = await page.locator('.cat').filter({ hasText: 'Loto Foot 12' }).locator('[data-jouer]').getAttribute('data-jouer');
+  await page.click(`[data-jouer="${g12}"]`); await wait(300);
+  check(await page.evaluate(() => location.hash) === '#bulletin' && (await S()).g[g12].choisie === true, '« Jouer cette grille » : la grille LF12 passe dans le Bulletin');
+  check(await page.locator('.mr').count() === 12, 'bulletin LF12 : 12 matchs');
+  for (let i = 0; i < 12; i++) await page.click(`[data-pick="${i}"][data-k=JULIEN][data-s="1"]`);
+  await wait(500);
+  check(await page.locator('[data-act=valid]:not([disabled])').count() === 1, 'LF12 : « Valider » actif une fois les 12 matchs remplis');
+  check(await page.locator('#rap12').count() === 1 && await page.locator('#rap9').count() === 1, 'LF12 : 4 rapports (12 à 9 bons)');
+  await page.click('[data-act=fladd]'); await wait();
+  for (let i = 0; i < 12; i++) { await page.click('[data-flp="2"]'); await page.click('[data-act=flnext]'); }
+  await wait(500);
+  const f12 = (await S()).f[g12 + '_JULIEN'];
+  check(f12 && f12.lignes[0].c.length === 12 && f12.lignes[0].c[11] === '2', 'flash LF12 : ligne de 12 matchs');
+  await page.screenshot({ path: path.join(OUT, 'tel-6-bulletin-lf12.png'), fullPage: true });
+  await page.click('[data-act=new]'); await wait();
+  await page.selectOption('#ff', 'lf15'); await wait();
+  check(await page.locator('.mrf').count() === 15, 'grille à la main : la formule LF15 donne 15 matchs');
 
   console.log('Ordinateur (1280 px)');
   await page.setViewportSize({ width: 1280, height: 900 });
