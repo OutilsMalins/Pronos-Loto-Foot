@@ -1,3 +1,4 @@
 node_modules/
 tests/captures/
 .DS_Store
+*-debug.log
