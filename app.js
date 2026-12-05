@@ -181,8 +181,8 @@ function genFlash(g,mode,rng){
   return{c,pr,P}}
 /* ---------- Scan d'un ticket du PMU ----------
    Gratuit : lecture du texte dans le téléphone (Tesseract.js, chargé depuis jsDelivr au premier scan seulement).
-   Ticket Loto Foot (photo du 05/12/2026) : « Loto Foot 8 N° 168 », puis une ligne par match
-   « 1 Toulouse / Paris SG --2|--2|… » : une colonne par grille jouée ; chaque case a 3 positions
+   Ticket Loto Foot (photo du 05/12/2026) : « Loto Foot 8 N° … », puis une ligne par match
+   « 1 Équipe A / Équipe B --2|--2|… » : une colonne par grille jouée ; chaque case a 3 positions
    « 1-- » = 1, « -N- » = N, « --2 » = 2 (un double aurait 2 positions marquées : supposé, pas encore vu).
    C'est la POSITION qui donne le signe : un « 2-- » mal lu reste un 1.
    La photo est lue 4 fois (couleur, gris contrasté, agrandie, noir et blanc) et chaque case est votée.
