@@ -73,7 +73,8 @@ Captures dans `tests/captures/` (ignorées par git).
 - `flash/{gid}_{NOM}` : `{g, j, prix, lignes:[{c:[n chaînes]}]}` — une ligne flash peut avoir des doubles/triples (flash « malin » FDJ)
 - `joueurs/{NOM}` → `{uid}` et `users/{uid}` → `{nom}` (étape 2)
 - `meta/robot` : compte rendu du robot `{at, ok, message, nouvelles, majs, retirees, matchs}` (lecture seule pour les deux ; affiché dans « Grilles à venir »)
-- `meta/stats` : historique des matchs terminés, écrit par le robot : `{maj, n, json: '{"idMatchFDJ":[jour, domicile, extérieur, "1"|"N"|"2"]}'}` (texte JSON : un seul champ indexé). Matchs annulés exclus, plus de 400 jours retirés.
+- Grilles : `proba: [{'1','N','2' (chances 0–1, 3 décimales), nd, ne (matchs connus de chaque équipe)}]×n` et `probaInfo: {n (matchs lus), deb (1er jour), maj}`, écrits par le robot pour les grilles pas encore clôturées, seulement si les chances changent.
+- **Pas d'historique gardé** (demande de l'utilisateur le 05/12/2026 : peur de payer ; on lui a dit que 555 matchs ≈ 40 Ko pour 1 Go gratuit, il a maintenu). L'ancien `meta/stats` est effacé par le robot.
 - Lignes flash : `{c, mode?: prudent|malin|audacieux, pr?: chance estimée d'avoir tout bon au moment du tirage}`
 
 ## Règlement FDJ (lu le 05/12/2026)
@@ -104,7 +105,7 @@ Combinaisons = produit du nombre de signes ; mise = combinaisons × prix. Polyn�
    - GitHub désactive les tâches planifiées d'un dépôt public après 60 jours sans activité sur le dépôt (à réactiver dans l'onglet Actions).
 6. Scan de ticket **gratuit** (redemandé le 05/12/2026 : « scanner et retransférer les tirages faits au PMU pour enregistrer les pronos, les mises, voir les rapports, et pour les stats ») : Tesseract.js dans le navigateur, à régler sur une **vraie photo de ticket** (format du ticket inconnu : ne pas l'inventer). Toujours une vérification avant d'enregistrer.
 7. ✅ Flash automatiques (05/12/2026, demande : « je choisis prudent, malin ou audacieux et l'appli met les résultats au hasard selon les stats »). Boutons dans la carte Loto Flash (`genFlash`, `probas`, `forme`), désactivés après la clôture.
-   - Données : seulement `meta/stats` (résultats FDJ des grilles Loto Foot ; le 05/12 : 555 matchs depuis le 06/10/2026, 4 à 12 matchs par équipe — peu, dit à l'utilisateur). `percentagePlayed` (répartition des joueurs) est à 0 partout, même 2 jours avant la clôture : inutilisable. Pas de cotes (aucune source gratuite autorisée).
+   - Données : le robot relit à chaque passage toutes les pages de résultats FDJ (`?page=2…8`, jusqu'à une page vide ; le 05/12 : 7 pages, 555 matchs depuis le 06/10/2026, 4 à 12 matchs par équipe — peu, dit à l'utilisateur), calcule (`forme`, `probasMatchs`, `ajouterProbas` dans robot/recup.js) et range les chances dans les grilles. L'appli (`probas`) ne fait que les lire. Le navigateur ne peut pas lire le site FDJ lui-même (autre site : lecture bloquée). `percentagePlayed` (répartition des joueurs) est à 0 partout, même 2 jours avant la clôture : inutilisable. Pas de cotes (aucune source gratuite autorisée).
    - Estimation d'un match : taux victoires/nuls/défaites des 10 derniers matchs de chaque équipe, lissés vers la moyenne (poids 4), moyenne des deux équipes, × avantage du terrain observé (1 vs 2), normalisé. Sans données : 1/3 chacun.
    - Prudent : poids p³, grille simple. Audacieux : poids √p, favori ×0,4, grille simple. Malin : poids p + doubles (2 signes les plus probables) sur les 2 (LF7/8) ou 3 (LF12/15) matchs les plus serrés.
    - Affiché : « chance estimée d'avoir tout bon : 1 sur N ». Jamais présenté comme une prédiction. L'appli ne joue pas : il faut recopier la ligne au PMU ou dans l'appli FDJ.

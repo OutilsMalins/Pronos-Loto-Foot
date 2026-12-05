@@ -53,6 +53,19 @@ verif('historique : matchs terminés gardés, annulés et autres sports exclus, 
 const can = R.convertir(grilleFdj('lotofoot7', 30, now - J, { res: ['canceled'] }), FORM, []);
 verif('« canceled » → match annulé « A »', can.res[0] === 'A', can.res);
 
+console.log('— Chances des flash');
+const hf = {};
+for (let i = 0; i < 12; i++) { hf['a' + i] = ['2026-11-' + (10 + i), 'Fort', 'X' + i, '1']; hf['b' + i] = ['2026-11-' + (10 + i), 'Y' + i, 'Faible', '1']; }
+const Fo = R.forme(hf), pm = R.probasMatchs(Fo, [{ d: 'FORT', e: 'faible' }, { d: 'Inconnu', e: 'Autre' }]);
+verif('équipe qui gagne tout contre équipe qui perd tout : « 1 » nettement favori (10 derniers matchs comptés)', pm[0]['1'] > 0.6 && pm[0]['2'] < 0.2 && pm[0].nd === 10 && pm[0].ne === 10, pm[0]);
+verif('équipes inconnues : moyennes générales, total 100 %', pm[1].nd === 0 && Math.abs(pm[1]['1'] + pm[1].N + pm[1]['2'] - 1) < 0.002, pm[1]);
+const gA = { date: '2026-12-08', cloture: iso(now + J), matchs: [{ d: 'Fort', e: 'Faible' }] }, gP = { ...gA, cloture: iso(now - J) };
+let opsP = []; const nbP = R.ajouterProbas(opsP, { a: gA, p: gP }, hf, now, iso(now));
+verif('chances rangées seulement dans les grilles pas encore clôturées', nbP === 1 && opsP.length === 1 && opsP[0].id === 'a' && opsP[0].data.proba.length === 1 && opsP[0].data.probaInfo.n === 24, opsP);
+opsP = []; R.ajouterProbas(opsP, { a: { ...gA, proba: R.probasMatchs(Fo, gA.matchs) } }, hf, now, iso(now));
+verif('chances inchangées : rien n’est réécrit', opsP.length === 0, opsP);
+opsP = []; verif('aucun match lu sur le site : rien', R.ajouterProbas(opsP, { a: gA }, {}, now, iso(now)) === 0 && !opsP.length);
+
 console.log('— Planification');
 const base = { FORM, prix: 1, remplirResultats: true, maintenant: now, utilises: new Set() };
 const plan = o => R.planifier({ ...base, ...o });
@@ -112,6 +125,7 @@ verif('même numéro un an plus tard : nouvelle grille (identifiant avec la date
     if (!getApps().length) initializeApp({ projectId: 'demo-prono' });
     const db = getFirestore();
     for (const c of ['grilles', 'meta']) for (const d of (await db.collection(c).get()).docs) await d.ref.delete();
+    await db.doc('meta/stats').set({ n: 1, json: '{}' }); // ancien historique : doit être effacé
     await db.doc('grilles/lf8-perso').set({ formule: 'lf8', numero: '160', date: R.jourParis(new Date(t0 - J).toISOString()), choisie: true, matchs: [], res: Array(8).fill('') });
     const log = console.log; const sortie = []; console.log = (...a) => sortie.push(a.join(' '));
     await R.principal(); await R.principal();
@@ -123,8 +137,8 @@ verif('même numéro un an plus tard : nouvelle grille (identifiant avec la date
     verif('Loto Basket pas écrit', Object.keys(gs).length === 2, Object.keys(gs));
     verif('résultats écrits dans la grille choisie', gs['lf8-perso'].res.join('') === 'NNNNNNNN' && gs['lf8-perso'].fdj === 160, gs['lf8-perso']);
     verif('compte rendu meta/robot (2e passage : rien de nouveau)', meta && meta.ok === true && meta.nouvelles === 0 && meta.majs === 0, meta);
-    const st = (await db.doc('meta/stats').get()).data();
-    verif('historique des matchs écrit dans meta/stats (8 matchs de la grille LF8 terminée)', st && st.n === 8 && Object.keys(JSON.parse(st.json)).length === 8, st);
+    verif('chances des flash rangées dans la grille à venir (12 matchs, d’après les 8 matchs terminés lus)', id108 && gs[id108].proba && gs[id108].proba.length === 12 && gs[id108].probaInfo.n === 8, gs[id108] && gs[id108].probaInfo);
+    verif('aucun historique gardé (meta/stats absent)', !(await db.doc('meta/stats').get()).exists);
     global.fetch = async () => ({ ok: false, status: 403, text: async () => 'bloqué' });
     let e2 = ''; console.log = () => {}; try { await R.principal(); } catch (e) { e2 = e.message; } console.log = log;
     const m2 = (await db.doc('meta/robot').get()).data();

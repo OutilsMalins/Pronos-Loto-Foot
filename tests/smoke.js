@@ -127,22 +127,17 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(f12 && f12.lignes[0].c.length === 12 && f12.lignes[0].c[11] === '2', 'flash LF12 : ligne de 12 matchs');
   console.log('Flash automatiques');
   const fx = await page.evaluate(() => {
-    const P = window.__prono, m = {};
-    // historique fictif : « Fort » gagne tout, « Faible » perd tout, « Moyen » fait des nuls
-    for (let i = 0; i < 12; i++) { m['a' + i] = ['2026-11-' + String(10 + i).padStart(2, '0'), 'Fort', 'X' + i, '1']; m['b' + i] = ['2026-11-' + String(10 + i).padStart(2, '0'), 'Y' + i, 'Faible', '1']; m['c' + i] = ['2026-11-' + String(10 + i).padStart(2, '0'), 'Moyen', 'Z' + i, 'N']; }
-    P.setStats(null);
-    const g = { formule: 'lf8', matchs: Array.from({ length: 8 }, () => ({ d: 'Fort', e: 'Faible' })) };
-    const sans = P.probas(g)[0];
-    P.setStats({ json: JSON.stringify(m) });
-    const avec = P.probas(g)[0], inconnu = P.probas({ formule: 'lf8', matchs: [{ d: 'Inconnu', e: 'Autre' }] })[0];
+    const P = window.__prono;
+    const sansP = { formule: 'lf8', matchs: Array.from({ length: 8 }, () => ({ d: 'A', e: 'B' })) };
+    // chances rangées dans la grille par le robot : « 1 » favori à 70 %
+    const g = { ...sansP, proba: Array.from({ length: 8 }, () => ({ '1': 0.7, N: 0.2, '2': 0.1, nd: 8, ne: 8 })) };
     const part = mode => { let u = 0, t = 0; for (let k = 0; k < 200; k++) P.genFlash(g, mode).c.forEach(v => { t++; if (v === '1') u++; }); return u / t; };
-    const ml = P.genFlash(g, 'malin'), ml15 = P.genFlash({ formule: 'lf15', matchs: Array.from({ length: 15 }, () => ({ d: 'Moyen', e: 'Fort' })) }, 'malin');
+    const ml = P.genFlash(g, 'malin'), ml15 = P.genFlash({ formule: 'lf15', matchs: [] }, 'malin');
     const calc = P.calc(ml.c, { formule: 'lf8', res: Array(8).fill('') }, 1);
-    return { sans, avec, inconnu, prudent: part('prudent'), audacieux: part('audacieux'), malin: ml.c.filter(v => v.length === 2).length, legal: calc.legal, mise: calc.mise, m15: ml15.c.filter(v => v.length === 2).length, pr: ml.pr };
+    return { sans: P.probas(sansP)[0], avec: P.probas(g)[0], prudent: part('prudent'), audacieux: part('audacieux'), malin: ml.c.filter(v => v.length === 2).length, legal: calc.legal, mise: calc.mise, m15: ml15.c.filter(v => v.length === 2).length, pr: ml.pr };
   });
-  check(Math.abs(fx.sans['1'] - 1 / 3) < 1e-9 && Math.abs(fx.sans.N - 1 / 3) < 1e-9, 'sans statistiques : 1 chance sur 3 pour chaque signe');
-  check(fx.avec['1'] > 0.6 && fx.avec['2'] < 0.2, 'équipe en forme contre équipe qui perd tout : « 1 » nettement favori (' + Math.round(fx.avec['1'] * 100) + ' %)');
-  check(fx.inconnu.nd === 0 && Math.abs(fx.inconnu['1'] + fx.inconnu.N + fx.inconnu['2'] - 1) < 1e-9, 'équipes inconnues : moyennes générales');
+  check(Math.abs(fx.sans['1'] - 1 / 3) < 1e-9 && Math.abs(fx.sans.N - 1 / 3) < 1e-9, 'grille sans chances calculées : 1 chance sur 3 pour chaque signe');
+  check(Math.abs(fx.avec['1'] - 0.7) < 1e-9, 'chances rangées par le robot lues dans la grille');
   check(fx.prudent > 0.85, 'Prudent : surtout le favori (' + Math.round(fx.prudent * 100) + ' % de « 1 »)');
   check(fx.audacieux < fx.avec['1'] - 0.25, 'Audacieux : bien plus de surprises que la probabilité (' + Math.round(fx.audacieux * 100) + ' % de « 1 » pour un favori à ' + Math.round(fx.avec['1'] * 100) + ' %)');
   check(fx.malin === 2 && fx.legal && fx.mise === 4 && fx.m15 === 3, 'Malin : 2 doubles en LF8 (4 €, grille autorisée), 3 en LF15');

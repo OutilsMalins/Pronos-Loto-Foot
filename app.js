@@ -83,7 +83,7 @@ function firebaseDB(fs){
 /* ---------- État ---------- */
 let S={g:{},p:{},v:{},f:{},j:{}},db=null,moi=null,local=true,ready=false;
 let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase (Firebase) : load | login | refus | erreur | gate | ok
-let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null,histo=null;
+let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null;
 const subs=[],pronoSubs={},essais={};
 const app=document.getElementById('app'),noteEl=document.getElementById('note'),note=t=>noteEl.textContent=t;
 let fT;const flash=t=>{note(t);clearTimeout(fT);fT=setTimeout(()=>note(''),3500)};
@@ -102,7 +102,7 @@ const withPend=(col,o)=>{Object.keys(PEND).forEach(p=>{if(p.startsWith(col+'/'))
 function stopData(){
   subs.splice(0).forEach(u=>u());Object.keys(pronoSubs).forEach(k=>{pronoSubs[k]();delete pronoSubs[k]});
   if(jSub){jSub();jSub=null}
-  S={g:{},p:{},v:{},f:{},j:{}};ready=false;flEdit=null;meta=null;histo=null;
+  S={g:{},p:{},v:{},f:{},j:{}};ready=false;flEdit=null;meta=null;
 }
 function startData(){
   stopData();
@@ -110,7 +110,6 @@ function startData(){
   subs.push(db.listenCol('valid',o=>{S.v=o;syncPronos();render()},()=>{}));
   subs.push(db.listenCol('flash',o=>{S.f=withPend('flash',o);render()},()=>{}));
   subs.push(db.listenDoc('meta/robot',d=>{meta=d;render()},()=>{})); // compte rendu du robot de récupération (GitHub)
-  subs.push(db.listenDoc('meta/stats',d=>{histo=d;render()},()=>{})); // matchs passés (résultats FDJ), pour les flash automatiques
 }
 /* Une écoute par document de pronos : Firestore refuse une écoute de toute la collection
    dès qu'un seul document est illisible. Un refus = « cachée » ; on réécoute au dévoilement. */
@@ -157,28 +156,14 @@ const played=g=>!!g.payeur&&stats(g,'COMMUNE').full;
 const multTxt=x=>`${x.d} double${x.d>1?'s':''}${x.t?`, ${x.t} triple${x.t>1?'s':''}`:''}`;
 
 /* ---------- Flash automatiques ----------
-   Données : meta/stats écrit par le robot = matchs passés des grilles Loto Foot (résultats FDJ) :
-   m = {idMatch: [jour, domicile, extérieur, '1'|'N'|'2']}. Rien d'autre (la FDJ ne publie pas la répartition des joueurs).
-   Probabilités estimées d'un match : forme des deux équipes sur leurs 10 derniers matchs connus (victoires, nuls, défaites),
-   lissée vers les moyennes générales (une équipe avec peu de matchs reste proche de la moyenne), plus l'avantage du terrain observé.
-   Ce n'est pas une prédiction : un tirage au sort pondéré par ces estimations. */
-const LISSAGE=4,DERNIERS=10;
-let FM={src:undefined};
-function forme(){
-  if(FM.src===histo)return FM;let m={};try{m=histo?histo.m||JSON.parse(histo.json||'{}'):{}}catch(e){}const E={},c={'1':0,N:0,'2':0};let n=0,deb='';
-  Object.values(m).forEach(x=>{if(!Array.isArray(x)||!c.hasOwnProperty(x[3]))return;const[dt,d,e,r]=x;n++;c[r]++;if(!deb||dt<deb)deb=dt;
-    const ad=(k,v)=>{const t=nrm(k);if(!t)return;(E[t]=E[t]||[]).push({dt,r:v})};
-    ad(d,r==='1'?'V':r==='N'?'N':'D');ad(e,r==='2'?'V':r==='N'?'N':'D')});
-  Object.values(E).forEach(a=>a.sort((x,y)=>y.dt.localeCompare(x.dt)));
-  // moyennes générales (+1 pour ne jamais avoir 0) ; sans aucune donnée : 1/3 chacun
-  const b={'1':(c['1']+1)/(n+3),N:(c.N+1)/(n+3),'2':(c['2']+1)/(n+3)};
-  FM={src:histo,E,b,n,deb};return FM}
+   Les chances de chaque match sont calculées par le robot GitHub (robot/recup.js, « probasMatchs ») : à chaque passage,
+   il relit les résultats sur le site FDJ, calcule, et range seulement 3 pourcentages par match dans la grille
+   (« proba », « probaInfo »). Aucun historique n'est gardé (demande de l'utilisateur, 05/12/2026).
+   Sans chances calculées : 1 chance sur 3 pour chaque signe. Ce n'est pas une prédiction : un tirage au sort pondéré. */
 function probas(g){
-  const F=forme(),b=F.b,moy=(b['1']+b['2'])/2,pri={V:moy,N:b.N,D:moy};
-  const taux=nom=>{const a=(F.E[nrm(nom)]||[]).slice(0,DERNIERS),t={};['V','N','D'].forEach(k=>t[k]=(a.filter(x=>x.r===k).length+LISSAGE*pri[k])/(a.length+LISSAGE));t.n=a.length;return t};
-  return(Array.isArray(g.matchs)?g.matchs:[]).slice(0,nOf(g)).map(m=>{const d=taux(m&&m.d),e=taux(m&&m.e);
-    let p1=(d.V+e.D)/2*b['1']/moy,pN=(d.N+e.N)/2,p2=(d.D+e.V)/2*b['2']/moy;const t=p1+pN+p2;
-    return{'1':p1/t,N:pN/t,'2':p2/t,nd:d.n,ne:e.n}})}
+  const n=nOf(g),P=Array.isArray(g.proba)?g.proba:[];
+  return Array.from({length:n},(_,i)=>{const p=P[i]||{},a=+p['1'],b=+p.N,c=+p['2'],t=a+b+c;
+    return t>0&&a>=0&&b>=0&&c>=0?{'1':a/t,N:b/t,'2':c/t,nd:+p.nd||0,ne:+p.ne||0}:{'1':1/3,N:1/3,'2':1/3,nd:0,ne:0}})}
 const MODES={prudent:'Prudent',malin:'Malin',audacieux:'Audacieux'};
 const tirer=(w,rng)=>{const t=SG.reduce((a,s)=>a+w[s],0);let x=rng()*t;for(const s of SG){x-=w[s];if(x<0)return s}return SG[2]};
 /* prudent : surtout les favoris (poids = probabilité³) ; grille simple.
@@ -338,8 +323,8 @@ function viewFlash(g){
       return`<div class="fl8"><span class="k">${li+1}</span>${cells}<span class="sc">${s.known?s.hits+'/'+s.known:''}${s.full&&s.comb>1?`<small>${eur(s.mise)}</small>`:''}</span>${md?`<span class="md">Flash ${md}${inf.pr?` · chance estimée d’avoir tout bon : ${chance(inf.pr)}`:''}</span>`:''}${ed?`<button class="x" data-fldel="${li}" aria-label="Supprimer la ligne ${li+1}">Suppr.</button>`:''}${s.full&&!s.legal?`<span class="warn">${multTxt(s)} : la FDJ refuse cette ligne.</span>`:''}${pick}</div>`}).join(''):'<p class="empty" style="padding:4px 0">Aucune ligne flash.</p>'}</div>
     ${ed?`${passee(g)?'<p class="leg" style="margin:10px 0 0">Grille clôturée : plus de tirage de flash.</p>':`<div class="gen">${Object.entries(MODES).map(([k,l])=>`<button data-gen="${k}">${l}<small>${k==='malin'?eur((nOf(g)<=8?4:8)*flashOf(g.id,moi).prix):eur(flashOf(g.id,moi).prix)}</small></button>`).join('')}</div>`}
     <div class="row" style="margin-top:10px"><button data-act="fladd">+ Ligne à la main</button><label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id,moi).prix)}" style="width:80px"></label></div>`:''}</div>`};
-  const F=forme(),P=probas(g),bien=P.filter(p=>p.nd>=5&&p.ne>=5).length;
-  const src=F.n?`d’après la forme des équipes sur leurs derniers matchs (résultats officiels FDJ : ${F.n} matchs depuis le ${fdate(F.deb)} ; ici ${bien}/${n} match${bien>1?'s':''} où les deux équipes ont au moins 5 matchs connus, les autres restent proches de la moyenne)`:'sans statistiques pour l’instant (le robot ne les a pas encore récupérées) : chaque signe a la même chance';
+  const I=g.probaInfo,P=probas(g),bien=P.filter(p=>p.nd>=5&&p.ne>=5).length;
+  const src=I&&I.n?`d’après la forme des équipes sur leurs derniers matchs (chances calculées par le robot le ${fjour(I.maj)} à ${fheure(I.maj)}, à partir des résultats officiels FDJ lus sur internet : ${I.n} matchs depuis le ${fdate(I.deb)} ; ici ${bien}/${n} match${bien>1?'s':''} où les deux équipes ont au moins 5 matchs connus, les autres restent proches de la moyenne)`:'sans statistiques pour cette grille (le robot ne les a pas encore calculées) : chaque signe a la même chance';
   return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2><p class="sub">Choisis <b>Prudent</b>, <b>Malin</b> ou <b>Audacieux</b> : l’appli remplit la ligne toute seule, par un tirage au sort ${src}.</p></div></div>
   <p class="leg" style="margin:0 0 10px"><b>Prudent</b> : surtout les favoris. <b>Malin</b> : tirage selon les chances, avec des doubles sur les matchs les plus serrés. <b>Audacieux</b> : plus de surprises. Ce n’est pas une prédiction : aucun tirage ne garantit un gain. L’appli ne joue pas pour vous : recopiez la ligne sur un bulletin au PMU ou dans l’appli FDJ. Une case se touche pour changer un signe.</p>
   <div class="two" style="margin-top:0">${ME.map(col).join('')}</div></div>`;
@@ -514,6 +499,6 @@ const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
 render();
 if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
 else fbStart();
-window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,genFlash,probas,setStats:d=>{histo=d;render()}};
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,genFlash,probas};
 if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();

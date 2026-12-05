@@ -18,8 +18,9 @@
    - grille jamais choisie dont la clôture est passée → supprimée (sauf si des pronos ou des flash existent) ;
    - ne touche jamais : pronos, validations, flash, prix, payeur, « choisie » d'une grille existante ;
    - écrit un compte rendu dans meta/robot (affiché dans l'appli) ;
-   - garde l'historique des matchs terminés (toutes les grilles Loto Foot, pages de résultats 1 à 8) dans meta/stats :
-     il sert aux flash automatiques de l'appli (forme des équipes). Matchs de plus de 400 jours retirés.
+   - pour les flash automatiques de l'appli : relit à chaque passage toutes les pages de résultats du site FDJ,
+     calcule les chances de chaque match des grilles pas encore clôturées et range seulement ces chances dans la grille
+     (« proba », « probaInfo »). Aucun historique n'est gardé (demande de l'utilisateur, 05/12/2026).
    Une valeur inconnue (résultat jamais vu, page changée…) n'est jamais devinée : elle est laissée vide et notée dans le journal. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -171,8 +172,8 @@ function planifier({ existants, prochaines, resultats, utilises, FORM, prix, rem
   return { ops, journal };
 }
 
-/* Historique des matchs terminés : {idMatch FDJ: [jour, domicile, extérieur, '1'|'N'|'2']} (matchs annulés exclus).
-   Rangé dans meta/stats sous forme de texte JSON (« json ») : un seul champ, pas des milliers. */
+/* Matchs terminés lus sur le site (en mémoire seulement) : {idMatch FDJ: [jour, domicile, extérieur, '1'|'N'|'2']}
+   (matchs annulés exclus : on ne sait pas qui aurait gagné). */
 function historique(ancien, grilles, maintenant) {
   const m = { ...(ancien || {}) };
   (grilles || []).forEach(x => {
@@ -186,7 +187,45 @@ function historique(ancien, grilles, maintenant) {
   Object.keys(m).forEach(k => { if (!Array.isArray(m[k]) || m[k][0] < limite) delete m[k]; });
   return m;
 }
-const lireHisto = d => { try { return d && d.json ? JSON.parse(d.json) : {}; } catch (e) { return {}; } };
+/* Chances estimées de chaque match (flash automatiques) : taux de victoires / nuls / défaites des 10 derniers matchs
+   connus de chaque équipe, lissés vers la moyenne générale (une équipe avec peu de matchs reste proche de la moyenne),
+   moyenne des deux équipes, puis avantage du terrain observé (part des « 1 » et des « 2 »). Sans aucun match : 1/3 chacun.
+   Ce n'est pas une prédiction. */
+const LISSAGE = 4, DERNIERS = 10;
+function forme(histo) {
+  const E = {}, c = { '1': 0, N: 0, '2': 0 }; let n = 0, deb = '';
+  Object.values(histo || {}).forEach(x => { if (!Array.isArray(x) || !(x[3] in c)) return; const [dt, d, e, r] = x; n++; c[r]++; if (!deb || dt < deb) deb = dt;
+    const ad = (k, v) => { const t = nrm(k); if (t) (E[t] = E[t] || []).push({ dt, r: v }); };
+    ad(d, r === '1' ? 'V' : r === 'N' ? 'N' : 'D'); ad(e, r === '2' ? 'V' : r === 'N' ? 'N' : 'D'); });
+  Object.values(E).forEach(a => a.sort((x, y) => y.dt.localeCompare(x.dt)));
+  return { E, n, deb, b: { '1': (c['1'] + 1) / (n + 3), N: (c.N + 1) / (n + 3), '2': (c['2'] + 1) / (n + 3) } };
+}
+function probasMatchs(F, matchs) {
+  const b = F.b, moy = (b['1'] + b['2']) / 2, pri = { V: moy, N: b.N, D: moy }, r3 = v => Math.round(v * 1000) / 1000;
+  const taux = nom => { const a = (F.E[nrm(nom)] || []).slice(0, DERNIERS), t = { n: a.length };
+    ['V', 'N', 'D'].forEach(k => { t[k] = (a.filter(x => x.r === k).length + LISSAGE * pri[k]) / (a.length + LISSAGE); }); return t; };
+  return (matchs || []).map(m => { const d = taux(m && m.d), e = taux(m && m.e);
+    const p1 = (d.V + e.D) / 2 * b['1'] / moy, pN = (d.N + e.N) / 2, p2 = (d.D + e.V) / 2 * b['2'] / moy, t = p1 + pN + p2;
+    return { '1': r3(p1 / t), N: r3(pN / t), '2': r3(p2 / t), nd: d.n, ne: e.n }; });
+}
+/* Ajoute aux opérations les chances des grilles pas encore clôturées (seulement si elles ont changé). */
+function ajouterProbas(ops, existants, histo, maintenant, at) {
+  const F = forme(histo); if (!F.n) return 0;
+  const parId = {}; ops.forEach(o => { parId[o.id] = o; });
+  let nb = 0;
+  Object.keys(existants).forEach(id => {
+    const o = parId[id]; if (o && o.type === 'delete') return;
+    const d = { ...existants[id], ...(o && o.data || {}) };
+    const fin = d.cloture ? Date.parse(d.cloture) : Date.parse((d.date || '1970-01-01') + 'T23:59:59Z');
+    if (!(fin > maintenant) || !Array.isArray(d.matchs) || !d.matchs.length) return;
+    const proba = probasMatchs(F, d.matchs);
+    if (JSON.stringify(proba) === JSON.stringify(existants[id].proba) && !(o && o.data && o.data.matchs)) return;
+    const patch = { proba, probaInfo: { n: F.n, deb: F.deb, maj: at } };
+    if (o) Object.assign(o.data, patch); else ops.push({ type: 'update', id, data: patch });
+    nb++;
+  });
+  return nb;
+}
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
 async function telecharger(url) {
@@ -205,21 +244,16 @@ async function principal() {
       if (p.incomplet && k === 'prochaines') erreurs.push(`page ${k} : ${p.incomplet} grilles annoncées, seule la première page (${p.grilles.length}) est lue`);
     } catch (e) { erreurs.push(`page ${k} : ${e.message}`); }
   }
-  // Pages suivantes des résultats (pour l'historique des flash) : jusqu'à une page vide, ou une page sans match nouveau.
-  let db = null, histo = {};
-  if (!essai) db = await base();
-  if (db) histo = lireHisto((await db.doc('meta/stats').get()).data());
-  const plusTard = [];let pages = lu.resultats ? 1 : 0;
+  // Pages suivantes des résultats (chances des flash) : jusqu'à une page vide (8 au plus), relues à chaque passage.
+  const plusTard = []; let pages = lu.resultats ? 1 : 0;
   if (lu.resultats) for (let k = 2; k <= PAGES_RESULTATS; k++) {
     let gr; try { await pause(1500); gr = lirePage(await telecharger(PAGES.resultats + '?page=' + k)).grilles; } catch (e) { break; }
     if (!gr.length) break;
     pages++; plusTard.push(...gr);
-    const neufs = gr.some(x => /^lotofoot/.test(x.product && x.product.deeplink || '') && (x.events || []).some(e => e.eventId != null && !histo[String(e.eventId)]));
-    if (!neufs) break;
   }
-  const histo2 = historique(histo, [...(lu.resultats || []), ...plusTard], Date.now());
+  const histo = historique({}, [...(lu.resultats || []), ...plusTard], Date.now());
   if (essai) {
-    console.log(`\n== historique pour les flash : ${Object.keys(histo2).length} matchs terminés (${pages} page(s) de résultats lues)`);
+    console.log(`\n== matchs terminés lus pour les chances des flash : ${Object.keys(histo).length} (${pages} page(s) de résultats)`);
     const j = [];
     for (const k of Object.keys(PAGES)) {
       console.log(`\n== ${k} : ${lu[k] ? lu[k].length + ' grilles (tous jeux)' : 'ILLISIBLE'}`);
@@ -232,7 +266,7 @@ async function principal() {
     return;
   }
 
-  const meta = db.doc('meta/robot'), at = new Date().toISOString();
+  const db = await base(), meta = db.doc('meta/robot'), at = new Date().toISOString();
   if (!lu.prochaines && !lu.resultats) {
     await meta.set({ at, ok: false, message: erreurs.join(' ; ') });
     throw new Error(erreurs.join(' ; '));
@@ -242,14 +276,16 @@ async function principal() {
   for (const col of ['pronos', 'flash']) (await db.collection(col).select().get()).forEach(d => { const m = /^(.*)_[A-Z]+$/.exec(d.id); if (m) utilises.add(m[1]); });
   const { ops, journal } = planifier({ existants, prochaines: lu.prochaines, resultats: [...(lu.resultats || []), ...plusTard], utilises, FORM,
     prix: CFG.PRIX_DEFAUT || 1, remplirResultats: CFG.ROBOT_RESULTATS !== false });
+  const tous = { ...existants }; ops.forEach(o => { if (o.type === 'set') tous[o.id] = {}; });
+  const nbProbas = ajouterProbas(ops, tous, histo, Date.now(), at);
   const b = db.batch();
   ops.forEach(o => { const r = db.doc('grilles/' + o.id); if (o.type === 'set') b.set(r, o.data); else if (o.type === 'update') b.update(r, o.data); else b.delete(r); });
-  const compte = t => ops.filter(o => o.type === t).length, nh = Object.keys(histo2).length, nouveauxMatchs = nh - Object.keys(histo).length;
-  if (JSON.stringify(histo2) !== JSON.stringify(histo)) b.set(db.doc('meta/stats'), { maj: at, n: nh, json: JSON.stringify(histo2) });
+  const compte = t => ops.filter(o => o.type === t).length, nh = Object.keys(histo).length;
+  if ((await db.doc('meta/stats').get()).exists) b.delete(db.doc('meta/stats')); // ancien historique (05/12/2026) : plus gardé
   b.set(meta, { at, ok: erreurs.length === 0, message: erreurs.join(' ; '), nouvelles: compte('set'), majs: compte('update'), retirees: compte('delete'), matchs: nh });
   await b.commit();
   [...journal, ...erreurs.map(e => 'ERREUR ' + e)].forEach(t => console.log(t));
-  console.log(`Historique : ${nh} matchs terminés (${nouveauxMatchs >= 0 ? '+' : ''}${nouveauxMatchs}).`);
+  console.log(`Chances des flash : ${nbProbas} grille(s) recalculée(s), à partir de ${nh} matchs terminés lus sur le site.`);
   console.log(`Fini : ${compte('set')} nouvelle(s), ${compte('update')} mise(s) à jour, ${compte('delete')} retirée(s).`);
   if (erreurs.length) process.exitCode = 1;
 }
@@ -268,5 +304,5 @@ async function base() {
   return getFirestore();
 }
 
-module.exports = { lirePage, convertir, planifier, historique, lireConfig, jourParis, heureParis, principal };
+module.exports = { lirePage, convertir, planifier, historique, forme, probasMatchs, ajouterProbas, lireConfig, jourParis, heureParis, principal };
 if (require.main === module) principal().catch(e => { console.error('ERREUR ' + e.message); process.exit(1); });
