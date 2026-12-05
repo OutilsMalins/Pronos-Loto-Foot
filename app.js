@@ -83,7 +83,7 @@ function firebaseDB(fs){
 /* ---------- État ---------- */
 let S={g:{},p:{},v:{},f:{},j:{}},db=null,moi=null,local=true,ready=false;
 let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase (Firebase) : load | login | refus | erreur | gate | ok
-let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null;
+let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null,histo=null;
 const subs=[],pronoSubs={},essais={};
 const app=document.getElementById('app'),noteEl=document.getElementById('note'),note=t=>noteEl.textContent=t;
 let fT;const flash=t=>{note(t);clearTimeout(fT);fT=setTimeout(()=>note(''),3500)};
@@ -102,7 +102,7 @@ const withPend=(col,o)=>{Object.keys(PEND).forEach(p=>{if(p.startsWith(col+'/'))
 function stopData(){
   subs.splice(0).forEach(u=>u());Object.keys(pronoSubs).forEach(k=>{pronoSubs[k]();delete pronoSubs[k]});
   if(jSub){jSub();jSub=null}
-  S={g:{},p:{},v:{},f:{},j:{}};ready=false;flEdit=null;meta=null;
+  S={g:{},p:{},v:{},f:{},j:{}};ready=false;flEdit=null;meta=null;histo=null;
 }
 function startData(){
   stopData();
@@ -110,6 +110,7 @@ function startData(){
   subs.push(db.listenCol('valid',o=>{S.v=o;syncPronos();render()},()=>{}));
   subs.push(db.listenCol('flash',o=>{S.f=withPend('flash',o);render()},()=>{}));
   subs.push(db.listenDoc('meta/robot',d=>{meta=d;render()},()=>{})); // compte rendu du robot de récupération (GitHub)
+  subs.push(db.listenDoc('meta/stats',d=>{histo=d;render()},()=>{})); // matchs passés (résultats FDJ), pour les flash automatiques
 }
 /* Une écoute par document de pronos : Firestore refuse une écoute de toute la collection
    dès qu'un seul document est illisible. Un refus = « cachée » ; on réécoute au dévoilement. */
@@ -144,7 +145,9 @@ function calc(c,g,prix){
 }
 const prixOf=g=>+g.prix>0?+g.prix:(CFG.PRIX_DEFAUT||1);
 function stats(g,k){const c=picks(g.id,k);if(!c){const z=calc(Array(nOf(g)).fill(''),g,1);z.hidden=true;return z}return calc(c,g,prixOf(g))}
-const flashOf=(gid,k)=>{const d=S.f[gid+'_'+k];return{prix:d&&+d.prix>0?+d.prix:(CFG.PRIX_DEFAUT||1),lignes:d&&Array.isArray(d.lignes)?d.lignes.map(l=>norm(l&&l.c,nOf(G(gid)))):[]}};
+// lignes = signes ; info = {mode: ''|prudent|malin|audacieux, pr: chance estimée d'avoir tout bon, au moment du tirage}
+const flashOf=(gid,k)=>{const d=S.f[gid+'_'+k],L=d&&Array.isArray(d.lignes)?d.lignes:[];
+  return{prix:d&&+d.prix>0?+d.prix:(CFG.PRIX_DEFAUT||1),lignes:L.map(l=>norm(l&&l.c,nOf(G(gid)))),info:L.map(l=>({mode:l&&l.mode||'',pr:l&&+l.pr||0}))}};
 function fstats(g,k){const F=flashOf(g.id,k);let mise=0,gain=0,best=0,all=true;const L=F.lignes.map(c=>{const s=calc(c,g,F.prix);mise+=s.mise;gain+=s.gain;best=Math.max(best,s.hits);if(!s.done)all=false;return s});
   return{n:L.length,L,mise,gain,best,done:L.length>0&&all,F}}
 const grids=()=>Object.entries(S.g).map(([id,v])=>({id,...v})).sort((a,b)=>String(a.cloture||a.date||'').localeCompare(String(b.cloture||b.date||''))||String(a.numero||'').localeCompare(String(b.numero||'')));
@@ -152,6 +155,46 @@ const grids=()=>Object.entries(S.g).map(([id,v])=>({id,...v})).sort((a,b)=>Strin
 const mesGrilles=()=>grids().filter(g=>g.choisie!==false);
 const played=g=>!!g.payeur&&stats(g,'COMMUNE').full;
 const multTxt=x=>`${x.d} double${x.d>1?'s':''}${x.t?`, ${x.t} triple${x.t>1?'s':''}`:''}`;
+
+/* ---------- Flash automatiques ----------
+   Données : meta/stats écrit par le robot = matchs passés des grilles Loto Foot (résultats FDJ) :
+   m = {idMatch: [jour, domicile, extérieur, '1'|'N'|'2']}. Rien d'autre (la FDJ ne publie pas la répartition des joueurs).
+   Probabilités estimées d'un match : forme des deux équipes sur leurs 10 derniers matchs connus (victoires, nuls, défaites),
+   lissée vers les moyennes générales (une équipe avec peu de matchs reste proche de la moyenne), plus l'avantage du terrain observé.
+   Ce n'est pas une prédiction : un tirage au sort pondéré par ces estimations. */
+const LISSAGE=4,DERNIERS=10;
+let FM={src:undefined};
+function forme(){
+  if(FM.src===histo)return FM;let m={};try{m=histo?histo.m||JSON.parse(histo.json||'{}'):{}}catch(e){}const E={},c={'1':0,N:0,'2':0};let n=0,deb='';
+  Object.values(m).forEach(x=>{if(!Array.isArray(x)||!c.hasOwnProperty(x[3]))return;const[dt,d,e,r]=x;n++;c[r]++;if(!deb||dt<deb)deb=dt;
+    const ad=(k,v)=>{const t=nrm(k);if(!t)return;(E[t]=E[t]||[]).push({dt,r:v})};
+    ad(d,r==='1'?'V':r==='N'?'N':'D');ad(e,r==='2'?'V':r==='N'?'N':'D')});
+  Object.values(E).forEach(a=>a.sort((x,y)=>y.dt.localeCompare(x.dt)));
+  // moyennes générales (+1 pour ne jamais avoir 0) ; sans aucune donnée : 1/3 chacun
+  const b={'1':(c['1']+1)/(n+3),N:(c.N+1)/(n+3),'2':(c['2']+1)/(n+3)};
+  FM={src:histo,E,b,n,deb};return FM}
+function probas(g){
+  const F=forme(),b=F.b,moy=(b['1']+b['2'])/2,pri={V:moy,N:b.N,D:moy};
+  const taux=nom=>{const a=(F.E[nrm(nom)]||[]).slice(0,DERNIERS),t={};['V','N','D'].forEach(k=>t[k]=(a.filter(x=>x.r===k).length+LISSAGE*pri[k])/(a.length+LISSAGE));t.n=a.length;return t};
+  return(Array.isArray(g.matchs)?g.matchs:[]).slice(0,nOf(g)).map(m=>{const d=taux(m&&m.d),e=taux(m&&m.e);
+    let p1=(d.V+e.D)/2*b['1']/moy,pN=(d.N+e.N)/2,p2=(d.D+e.V)/2*b['2']/moy;const t=p1+pN+p2;
+    return{'1':p1/t,N:pN/t,'2':p2/t,nd:d.n,ne:e.n}})}
+const MODES={prudent:'Prudent',malin:'Malin',audacieux:'Audacieux'};
+const tirer=(w,rng)=>{const t=SG.reduce((a,s)=>a+w[s],0);let x=rng()*t;for(const s of SG){x-=w[s];if(x<0)return s}return SG[2]};
+/* prudent : surtout les favoris (poids = probabilité³) ; grille simple.
+   audacieux : plus de surprises (poids = √probabilité, favori ×0,4) ; grille simple.
+   malin : tirage selon les probabilités, et un double (les 2 signes les plus probables) sur les matchs les plus serrés :
+   2 doubles en LF7/LF8 (4 €), 3 en LF12/LF15 (8 €) ; toujours dans les grilles autorisées (config.js). */
+function genFlash(g,mode,rng){
+  rng=rng||Math.random;const P=probas(g),n=nOf(g),f=fOf(g);
+  const c=P.map(p=>{const w={};SG.forEach(s=>{w[s]=mode==='prudent'?Math.pow(p[s],3):mode==='audacieux'?Math.sqrt(p[s]):p[s]});
+    if(mode==='audacieux'){const fav=SG.reduce((a,s)=>p[s]>p[a]?s:a,'1');w[fav]*=0.4}return tirer(w,rng)});
+  if(mode==='malin'){const nd=Math.min(n<=8?2:3,(f.maxDoubles||{})[0]||0);
+    P.map((p,i)=>({i,m:Math.max(p['1'],p.N,p['2'])})).sort((a,b)=>a.m-b.m).slice(0,nd).forEach(({i})=>{
+      const deux=SG.slice().sort((a,b)=>P[i][b]-P[i][a]).slice(0,2);c[i]=SG.filter(s=>deux.includes(s)).join('')})}
+  const pr=P.reduce((a,p,i)=>a*[...c[i]].reduce((x,s)=>x+p[s],0),1);
+  return{c,pr,P}}
+const chance=pr=>pr>0?(pr>=0.5?'1 sur 2':'1 sur '+Math.round(1/pr).toLocaleString('fr-FR')):'';
 
 /* ---------- En-tête ---------- */
 function renderTop(){
@@ -291,11 +334,15 @@ function viewFlash(g){
       const cells=c.map((v,i)=>{const cl='b'+(v?' on':'')+(v&&r[i]?(r[i]==='A'||v.includes(r[i])?' hit':' miss'):'')+(ed?'':' ro')+(open&&flEdit.i===i?' sel':'');
         return ed?`<button class="${cl}" style="--x:${p.c}" data-fl="${li}" data-cell="${i}" aria-label="Ligne ${li+1}, match ${i+1} : ${v||'vide'}">${sig(v)||'·'}</button>`:`<span class="${cl}" style="--x:${p.c}">${esc(sig(v))||'·'}</span>`}).join('');
       const pick=open?(()=>{const i=flEdit.i,m=M[i]||{},v=c[i];return`<div class="pick"><span>Match ${i+1} : <b>${esc(m.d)} – ${esc(m.e)}</b></span>${SG.map(x=>`<button class="b${v.includes(x)?' on':''}" style="--x:${p.c}" data-flp="${x}" aria-pressed="${v.includes(x)}" aria-label="Match ${i+1} : ${x}">${x}</button>`).join('')}<button class="ok" data-act="flnext">${i<n-1?'Match suivant':'Terminé'}</button></div>`})():'';
-      return`<div class="fl8"><span class="k">${li+1}</span>${cells}<span class="sc">${s.known?s.hits+'/'+s.known:''}${s.full&&s.comb>1?`<small>${eur(s.mise)}</small>`:''}</span>${ed?`<button class="x" data-fldel="${li}" aria-label="Supprimer la ligne ${li+1}">Suppr.</button>`:''}${s.full&&!s.legal?`<span class="warn">${multTxt(s)} : la FDJ refuse cette ligne.</span>`:''}${pick}</div>`}).join(''):'<p class="empty" style="padding:4px 0">Aucune ligne flash.</p>'}</div>
-    ${ed?`<div class="row" style="margin-top:10px"><button data-act="fladd">+ Ligne à la main</button><label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id,moi).prix)}" style="width:80px"></label></div>`:''}</div>`};
-  return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2><p class="sub">Les flash joués au PMU, chacun les siens. Touche une case pour choisir le ou les signes de ce match (un double ou un triple est possible).</p></div></div>
-  <div class="two" style="margin-top:0">${ME.map(col).join('')}</div>
-  <div class="scan"><h3 style="font-size:22px;margin-bottom:6px">Scanner un ticket</h3><p class="sub">Bientôt : prendre le ticket en photo pour que l’appli recopie les lignes jouées (solution gratuite en préparation). En attendant, ajoute les lignes à la main.</p></div></div>`;
+      const inf=f.F.info[li]||{},md=MODES[inf.mode];
+      return`<div class="fl8"><span class="k">${li+1}</span>${cells}<span class="sc">${s.known?s.hits+'/'+s.known:''}${s.full&&s.comb>1?`<small>${eur(s.mise)}</small>`:''}</span>${md?`<span class="md">Flash ${md}${inf.pr?` · chance estimée d’avoir tout bon : ${chance(inf.pr)}`:''}</span>`:''}${ed?`<button class="x" data-fldel="${li}" aria-label="Supprimer la ligne ${li+1}">Suppr.</button>`:''}${s.full&&!s.legal?`<span class="warn">${multTxt(s)} : la FDJ refuse cette ligne.</span>`:''}${pick}</div>`}).join(''):'<p class="empty" style="padding:4px 0">Aucune ligne flash.</p>'}</div>
+    ${ed?`${passee(g)?'<p class="leg" style="margin:10px 0 0">Grille clôturée : plus de tirage de flash.</p>':`<div class="gen">${Object.entries(MODES).map(([k,l])=>`<button data-gen="${k}">${l}<small>${k==='malin'?eur((nOf(g)<=8?4:8)*flashOf(g.id,moi).prix):eur(flashOf(g.id,moi).prix)}</small></button>`).join('')}</div>`}
+    <div class="row" style="margin-top:10px"><button data-act="fladd">+ Ligne à la main</button><label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id,moi).prix)}" style="width:80px"></label></div>`:''}</div>`};
+  const F=forme(),P=probas(g),bien=P.filter(p=>p.nd>=5&&p.ne>=5).length;
+  const src=F.n?`d’après la forme des équipes sur leurs derniers matchs (résultats officiels FDJ : ${F.n} matchs depuis le ${fdate(F.deb)} ; ici ${bien}/${n} match${bien>1?'s':''} où les deux équipes ont au moins 5 matchs connus, les autres restent proches de la moyenne)`:'sans statistiques pour l’instant (le robot ne les a pas encore récupérées) : chaque signe a la même chance';
+  return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2><p class="sub">Choisis <b>Prudent</b>, <b>Malin</b> ou <b>Audacieux</b> : l’appli remplit la ligne toute seule, par un tirage au sort ${src}.</p></div></div>
+  <p class="leg" style="margin:0 0 10px"><b>Prudent</b> : surtout les favoris. <b>Malin</b> : tirage selon les chances, avec des doubles sur les matchs les plus serrés. <b>Audacieux</b> : plus de surprises. Ce n’est pas une prédiction : aucun tirage ne garantit un gain. L’appli ne joue pas pour vous : recopiez la ligne sur un bulletin au PMU ou dans l’appli FDJ. Une case se touche pour changer un signe.</p>
+  <div class="two" style="margin-top:0">${ME.map(col).join('')}</div></div>`;
 }
 
 /* ---------- Grilles à venir (récupérées sur le site FDJ par le robot GitHub) ---------- */
@@ -367,7 +414,8 @@ function drawCum(){
 /* ---------- Actions ---------- */
 function setGrid(id,patch){S.g[id]={...S.g[id],...patch};save('grilles/'+id,patch,true);render()}
 function setPick(k,c){const key=sel+'_'+k,d={g:sel,j:k,c};S.p[key]=d;save('pronos/'+key,d);render()}
-function setFlash(lignes,prix){const F=flashOf(sel,moi),key=sel+'_'+moi,d={g:sel,j:moi,prix:prix??F.prix,lignes:lignes.map(c=>({c}))};S.f[key]=d;save('flash/'+key,d);render()}
+function setFlash(lignes,prix,info){const F=flashOf(sel,moi),I=info||F.info,key=sel+'_'+moi;
+  const d={g:sel,j:moi,prix:prix??F.prix,lignes:lignes.map((c,i)=>{const o={c},x=I[i];if(x&&x.mode){o.mode=x.mode;if(x.pr)o.pr=x.pr}return o})};S.f[key]=d;save('flash/'+key,d);render()}
 const num=v=>{const n=parseFloat(String(v).replace(',','.').replace(/\s/g,''));return isFinite(n)&&n>=0?n:null};
 async function valider(){
   const g={id:sel,...S.g[sel]};if(!stats(g,moi).full||validated(sel,moi))return;
@@ -407,7 +455,9 @@ document.addEventListener('click',e=>{
   if(ds.pay!==undefined&&sel){setGrid(sel,{payeur:ds.pay});return}
   if(ds.fl!==undefined&&sel){const li=+ds.fl,i=+ds.cell;flEdit=flEdit&&flEdit.li===li&&flEdit.i===i?null:{li,i};render();return}
   if(ds.flp&&sel&&flEdit){const L=flashOf(sel,moi).lignes,l=L[flEdit.li];if(!l)return;let v=l[flEdit.i];v=v.includes(ds.flp)?v.replace(ds.flp,''):v+ds.flp;l[flEdit.i]=SG.filter(x=>v.includes(x)).join('');setFlash(L);return}
-  if(ds.fldel!==undefined&&sel){const L=flashOf(sel,moi).lignes;L.splice(+ds.fldel,1);flEdit=null;setFlash(L);return}
+  if(ds.fldel!==undefined&&sel){const F=flashOf(sel,moi);F.lignes.splice(+ds.fldel,1);F.info.splice(+ds.fldel,1);flEdit=null;setFlash(F.lignes,undefined,F.info);return}
+  if(ds.gen&&MODES[ds.gen]&&sel){const g=G(sel);if(passee(g))return;const F=flashOf(sel,moi),x=genFlash(g,ds.gen);
+    F.lignes.push(x.c);F.info.push({mode:ds.gen,pr:x.pr});flEdit=null;setFlash(F.lignes,undefined,F.info);flash('Flash '+MODES[ds.gen]+' ajouté.');return}
   const a=ds.act;
   if(a==='login'){login();return}
   if(a==='logout'){flushAll().then(()=>auth.signOut());return}
@@ -416,7 +466,7 @@ document.addEventListener('click',e=>{
   if(a==='flnext'){if(flEdit&&flEdit.i<nOf(G(sel))-1)flEdit={li:flEdit.li,i:flEdit.i+1};else flEdit=null;render();return}
   if(a==='valid'&&sel){valider();return}
   if(a==='unvalid'&&sel){if(revealed(sel))return;del('valid/'+sel+'_'+moi);return}
-  if(a==='fladd'&&sel){const L=flashOf(sel,moi).lignes;L.push(Array(nOf(G(sel))).fill(''));flEdit={li:L.length-1,i:0};setFlash(L);return}
+  if(a==='fladd'&&sel){const F=flashOf(sel,moi);F.lignes.push(Array(nOf(G(sel))).fill(''));F.info.push({});flEdit={li:F.lignes.length-1,i:0};setFlash(F.lignes,undefined,F.info);return}
   if(a==='exemple'){exemple();return}
   if(a==='exemplescat'){exemplesCat();return}
   if(a==='new'){creating=true;draft={f:'lf8',num:'',date:today(),heure:'',m:[]};location.hash='#bulletin';render();return}
@@ -464,6 +514,6 @@ const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
 render();
 if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
 else fbStart();
-window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2};
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,genFlash,probas,setStats:d=>{histo=d;render()}};
 if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();

@@ -16,7 +16,7 @@ function grilleFdj(deeplink, num, cloture, o = {}) {
     gridNumber: num, endValidationDate: iso(cloture), drawCancelled: !!o.annulee,
     product: { deeplink, numberEvents: nb, label: 'x' },
     events: Array.from({ length: nb }, (_, i) => ({
-      startDate: o.debut === false ? '' : iso(cloture + 3600e3), result: (o.res || [])[i] ?? null,
+      eventId: num * 100 + i, startDate: o.debut === false ? '' : iso(cloture + 3600e3), result: (o.res || [])[i] ?? null,
       opponents: (o.matchs || [])[i] || ['Équipe A' + (i + 1), 'Équipe B' + (i + 1)]
     })),
     winranks: o.winranks || []
@@ -46,6 +46,12 @@ const cr = R.convertir(grilleFdj('lotofoot12', 14, now - J, {
 verif('résultats 1 / N / 2, valeur inconnue laissée vide et notée', cr.res.slice(0, 5).join(',') === '1,N,2,,' && j.some(t => /quelqueChose/.test(t)), cr.res);
 verif('rapports : centimes → euros, rang inconnu ignoré', cr.rapports[12] === 24240 && cr.rapports[9] === 4.4 && !(3 in cr.rapports), cr.rapports);
 verif('mauvais nombre de matchs → ignorée', R.convertir({ ...grilleFdj('lotofoot8', 15, now), events: [] }, FORM, j) === null);
+
+const hz = R.historique({ ancien: ['2026-12-01', 'V', 'W', 'N'], vieux: ['2025-01-01', 'V', 'W', '1'] }, [
+  grilleFdj('lotofoot8', 20, now - J, { res: ['draw', 'canceled', 'secondOpponentWinner'] }), grilleFdj('lotobasket7', 3, now - J, { res: ['draw'] })], now);
+verif('historique : matchs terminés gardés, annulés et autres sports exclus, plus de 400 jours retirés', hz.ancien && !hz.vieux && Object.keys(hz).length === 3 && Object.values(hz).some(x => x[3] === '2' && x[1] === 'Équipe A3'), hz);
+const can = R.convertir(grilleFdj('lotofoot7', 30, now - J, { res: ['canceled'] }), FORM, []);
+verif('« canceled » → match annulé « A »', can.res[0] === 'A', can.res);
 
 console.log('— Planification');
 const base = { FORM, prix: 1, remplirResultats: true, maintenant: now, utilises: new Set() };
@@ -102,7 +108,7 @@ verif('même numéro un an plus tard : nouvelle grille (identifiant avec la date
       resultats: page([grilleFdj('lotofoot8', 160, t0 - J, { res: Array(8).fill('draw') })])
     };
     const vrai = global.fetch;
-    global.fetch = async url => ({ ok: true, status: 200, text: async () => pages[/resultats/.test(url) ? 'resultats' : 'prochaines'] });
+    global.fetch = async url => ({ ok: true, status: 200, text: async () => /page=/.test(url) ? page([]) : pages[/resultats/.test(url) ? 'resultats' : 'prochaines'] });
     if (!getApps().length) initializeApp({ projectId: 'demo-prono' });
     const db = getFirestore();
     for (const c of ['grilles', 'meta']) for (const d of (await db.collection(c).get()).docs) await d.ref.delete();
@@ -117,6 +123,8 @@ verif('même numéro un an plus tard : nouvelle grille (identifiant avec la date
     verif('Loto Basket pas écrit', Object.keys(gs).length === 2, Object.keys(gs));
     verif('résultats écrits dans la grille choisie', gs['lf8-perso'].res.join('') === 'NNNNNNNN' && gs['lf8-perso'].fdj === 160, gs['lf8-perso']);
     verif('compte rendu meta/robot (2e passage : rien de nouveau)', meta && meta.ok === true && meta.nouvelles === 0 && meta.majs === 0, meta);
+    const st = (await db.doc('meta/stats').get()).data();
+    verif('historique des matchs écrit dans meta/stats (8 matchs de la grille LF8 terminée)', st && st.n === 8 && Object.keys(JSON.parse(st.json)).length === 8, st);
     global.fetch = async () => ({ ok: false, status: 403, text: async () => 'bloqué' });
     let e2 = ''; console.log = () => {}; try { await R.principal(); } catch (e) { e2 = e.message; } console.log = log;
     const m2 = (await db.doc('meta/robot').get()).data();

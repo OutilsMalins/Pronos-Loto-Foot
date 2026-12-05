@@ -17,7 +17,9 @@
      ROBOT_RESULTATS n'est pas false dans config.js ;
    - grille jamais choisie dont la clôture est passée → supprimée (sauf si des pronos ou des flash existent) ;
    - ne touche jamais : pronos, validations, flash, prix, payeur, « choisie » d'une grille existante ;
-   - écrit un compte rendu dans meta/robot (affiché dans l'appli).
+   - écrit un compte rendu dans meta/robot (affiché dans l'appli) ;
+   - garde l'historique des matchs terminés (toutes les grilles Loto Foot, pages de résultats 1 à 8) dans meta/stats :
+     il sert aux flash automatiques de l'appli (forme des équipes). Matchs de plus de 400 jours retirés.
    Une valeur inconnue (résultat jamais vu, page changée…) n'est jamais devinée : elle est laissée vide et notée dans le journal. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -25,7 +27,9 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const SITE = 'https://www.pointdevente.parionssport.fdj.fr/grilles/';
 const PAGES = { prochaines: SITE + 'prochaines', resultats: SITE + 'resultats' };
 // Résultats tels que la FDJ les écrit → signes de l'appli. Toute autre valeur est notée dans le journal.
-const RESULTATS = { firstOpponentWinner: '1', draw: 'N', secondOpponentWinner: '2' };
+// « canceled » vu le 05/12/2026 sur la page des résultats → match annulé, réputé gagnant pour tous (art. 6.1) : « A ».
+const RESULTATS = { firstOpponentWinner: '1', draw: 'N', secondOpponentWinner: '2', canceled: 'A' };
+const PAGES_RESULTATS = 8;
 
 function lireConfig(fichier) {
   const ctx = { window: {} };
@@ -167,6 +171,24 @@ function planifier({ existants, prochaines, resultats, utilises, FORM, prix, rem
   return { ops, journal };
 }
 
+/* Historique des matchs terminés : {idMatch FDJ: [jour, domicile, extérieur, '1'|'N'|'2']} (matchs annulés exclus).
+   Rangé dans meta/stats sous forme de texte JSON (« json ») : un seul champ, pas des milliers. */
+function historique(ancien, grilles, maintenant) {
+  const m = { ...(ancien || {}) };
+  (grilles || []).forEach(x => {
+    if (!/^lotofoot\d+$/.test(x && x.product && x.product.deeplink || '') || !x.endValidationDate) return;
+    const jour = jourParis(x.endValidationDate);
+    (x.events || []).forEach(e => { const r = RESULTATS[e.result], o = e.opponents || [];
+      if (!r || r === 'A' || e.eventId == null || !o[0] || !o[1]) return;
+      m[String(e.eventId)] = [jour, String(o[0]), String(o[1]), r]; });
+  });
+  const limite = jourParis(new Date((maintenant || Date.now()) - 400 * 864e5).toISOString());
+  Object.keys(m).forEach(k => { if (!Array.isArray(m[k]) || m[k][0] < limite) delete m[k]; });
+  return m;
+}
+const lireHisto = d => { try { return d && d.json ? JSON.parse(d.json) : {}; } catch (e) { return {}; } };
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
 async function telecharger(url) {
   const r = await fetch(url, { headers: { 'accept': 'text/html', 'accept-language': 'fr-FR,fr;q=0.9' }, redirect: 'follow' });
   const html = await r.text();
@@ -180,11 +202,24 @@ async function principal() {
   const lu = {}, erreurs = [];
   for (const [k, url] of Object.entries(PAGES)) {
     try { const p = lirePage(await telecharger(url)); lu[k] = p.grilles;
-      // la page des résultats a toujours plusieurs pages : la première (les plus récentes) suffit
       if (p.incomplet && k === 'prochaines') erreurs.push(`page ${k} : ${p.incomplet} grilles annoncées, seule la première page (${p.grilles.length}) est lue`);
     } catch (e) { erreurs.push(`page ${k} : ${e.message}`); }
   }
+  // Pages suivantes des résultats (pour l'historique des flash) : jusqu'à une page vide, ou une page sans match nouveau.
+  let db = null, histo = {};
+  if (!essai) db = await base();
+  if (db) histo = lireHisto((await db.doc('meta/stats').get()).data());
+  const plusTard = [];let pages = lu.resultats ? 1 : 0;
+  if (lu.resultats) for (let k = 2; k <= PAGES_RESULTATS; k++) {
+    let gr; try { await pause(1500); gr = lirePage(await telecharger(PAGES.resultats + '?page=' + k)).grilles; } catch (e) { break; }
+    if (!gr.length) break;
+    pages++; plusTard.push(...gr);
+    const neufs = gr.some(x => /^lotofoot/.test(x.product && x.product.deeplink || '') && (x.events || []).some(e => e.eventId != null && !histo[String(e.eventId)]));
+    if (!neufs) break;
+  }
+  const histo2 = historique(histo, [...(lu.resultats || []), ...plusTard], Date.now());
   if (essai) {
+    console.log(`\n== historique pour les flash : ${Object.keys(histo2).length} matchs terminés (${pages} page(s) de résultats lues)`);
     const j = [];
     for (const k of Object.keys(PAGES)) {
       console.log(`\n== ${k} : ${lu[k] ? lu[k].length + ' grilles (tous jeux)' : 'ILLISIBLE'}`);
@@ -197,6 +232,29 @@ async function principal() {
     return;
   }
 
+  const meta = db.doc('meta/robot'), at = new Date().toISOString();
+  if (!lu.prochaines && !lu.resultats) {
+    await meta.set({ at, ok: false, message: erreurs.join(' ; ') });
+    throw new Error(erreurs.join(' ; '));
+  }
+  const existants = {}; (await db.collection('grilles').get()).forEach(d => { existants[d.id] = d.data(); });
+  const utilises = new Set();
+  for (const col of ['pronos', 'flash']) (await db.collection(col).select().get()).forEach(d => { const m = /^(.*)_[A-Z]+$/.exec(d.id); if (m) utilises.add(m[1]); });
+  const { ops, journal } = planifier({ existants, prochaines: lu.prochaines, resultats: [...(lu.resultats || []), ...plusTard], utilises, FORM,
+    prix: CFG.PRIX_DEFAUT || 1, remplirResultats: CFG.ROBOT_RESULTATS !== false });
+  const b = db.batch();
+  ops.forEach(o => { const r = db.doc('grilles/' + o.id); if (o.type === 'set') b.set(r, o.data); else if (o.type === 'update') b.update(r, o.data); else b.delete(r); });
+  const compte = t => ops.filter(o => o.type === t).length, nh = Object.keys(histo2).length, nouveauxMatchs = nh - Object.keys(histo).length;
+  if (JSON.stringify(histo2) !== JSON.stringify(histo)) b.set(db.doc('meta/stats'), { maj: at, n: nh, json: JSON.stringify(histo2) });
+  b.set(meta, { at, ok: erreurs.length === 0, message: erreurs.join(' ; '), nouvelles: compte('set'), majs: compte('update'), retirees: compte('delete'), matchs: nh });
+  await b.commit();
+  [...journal, ...erreurs.map(e => 'ERREUR ' + e)].forEach(t => console.log(t));
+  console.log(`Historique : ${nh} matchs terminés (${nouveauxMatchs >= 0 ? '+' : ''}${nouveauxMatchs}).`);
+  console.log(`Fini : ${compte('set')} nouvelle(s), ${compte('update')} mise(s) à jour, ${compte('delete')} retirée(s).`);
+  if (erreurs.length) process.exitCode = 1;
+}
+
+async function base() {
   const { initializeApp, getApps, cert } = require('firebase-admin/app'), { getFirestore } = require('firebase-admin/firestore');
   if (!getApps().length) {
     if (process.env.FIRESTORE_EMULATOR_HOST) initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-prono' });
@@ -207,25 +265,8 @@ async function principal() {
       initializeApp({ credential: cert(cle) });
     }
   }
-  const db = getFirestore(), meta = db.doc('meta/robot'), at = new Date().toISOString();
-  if (!lu.prochaines && !lu.resultats) {
-    await meta.set({ at, ok: false, message: erreurs.join(' ; ') });
-    throw new Error(erreurs.join(' ; '));
-  }
-  const existants = {}; (await db.collection('grilles').get()).forEach(d => { existants[d.id] = d.data(); });
-  const utilises = new Set();
-  for (const col of ['pronos', 'flash']) (await db.collection(col).select().get()).forEach(d => { const m = /^(.*)_[A-Z]+$/.exec(d.id); if (m) utilises.add(m[1]); });
-  const { ops, journal } = planifier({ existants, prochaines: lu.prochaines, resultats: lu.resultats, utilises, FORM,
-    prix: CFG.PRIX_DEFAUT || 1, remplirResultats: CFG.ROBOT_RESULTATS !== false });
-  const b = db.batch();
-  ops.forEach(o => { const r = db.doc('grilles/' + o.id); if (o.type === 'set') b.set(r, o.data); else if (o.type === 'update') b.update(r, o.data); else b.delete(r); });
-  const compte = t => ops.filter(o => o.type === t).length;
-  b.set(meta, { at, ok: erreurs.length === 0, message: erreurs.join(' ; '), nouvelles: compte('set'), majs: compte('update'), retirees: compte('delete') });
-  await b.commit();
-  [...journal, ...erreurs.map(e => 'ERREUR ' + e)].forEach(t => console.log(t));
-  console.log(`Fini : ${compte('set')} nouvelle(s), ${compte('update')} mise(s) à jour, ${compte('delete')} retirée(s).`);
-  if (erreurs.length) process.exitCode = 1;
+  return getFirestore();
 }
 
-module.exports = { lirePage, convertir, planifier, lireConfig, jourParis, heureParis, principal };
+module.exports = { lirePage, convertir, planifier, historique, lireConfig, jourParis, heureParis, principal };
 if (require.main === module) principal().catch(e => { console.error('ERREUR ' + e.message); process.exit(1); });
