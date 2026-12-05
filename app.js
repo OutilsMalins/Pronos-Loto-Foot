@@ -164,7 +164,7 @@ function probas(g){
   const n=nOf(g),P=Array.isArray(g.proba)?g.proba:[];
   return Array.from({length:n},(_,i)=>{const p=P[i]||{},a=+p['1'],b=+p.N,c=+p['2'],t=a+b+c;
     return t>0&&a>=0&&b>=0&&c>=0?{'1':a/t,N:b/t,'2':c/t,nd:+p.nd||0,ne:+p.ne||0}:{'1':1/3,N:1/3,'2':1/3,nd:0,ne:0}})}
-const MODES={prudent:'Prudent',malin:'Malin',audacieux:'Audacieux'};
+const MODES={prudent:'Prudent',malin:'Malin',audacieux:'Audacieux'},LIB={...MODES,pmu:'PMU (ticket scanné)'};
 const tirer=(w,rng)=>{const t=SG.reduce((a,s)=>a+w[s],0);let x=rng()*t;for(const s of SG){x-=w[s];if(x<0)return s}return SG[2]};
 /* prudent : surtout les favoris (poids = probabilité³) ; grille simple.
    audacieux : plus de surprises (poids = √probabilité, favori ×0,4) ; grille simple.
@@ -179,6 +179,116 @@ function genFlash(g,mode,rng){
       const deux=SG.slice().sort((a,b)=>P[i][b]-P[i][a]).slice(0,2);c[i]=SG.filter(s=>deux.includes(s)).join('')})}
   const pr=P.reduce((a,p,i)=>a*[...c[i]].reduce((x,s)=>x+p[s],0),1);
   return{c,pr,P}}
+/* ---------- Scan d'un ticket du PMU ----------
+   Gratuit : lecture du texte dans le téléphone (Tesseract.js, chargé depuis jsDelivr au premier scan seulement).
+   Ticket Loto Foot (photo du 05/12/2026) : « Loto Foot 8 N° 168 », puis une ligne par match
+   « 1 Toulouse / Paris SG --2|--2|… » : une colonne par grille jouée ; chaque case a 3 positions
+   « 1-- » = 1, « -N- » = N, « --2 » = 2 (un double aurait 2 positions marquées : supposé, pas encore vu).
+   C'est la POSITION qui donne le signe : un « 2-- » mal lu reste un 1.
+   La photo est lue 4 fois (couleur, gris contrasté, agrandie, noir et blanc) et chaque case est votée.
+   Toujours un écran de vérification avant d'enregistrer. */
+const POS=['1','N','2'];
+function casesTicket(s){
+  s=s.replace(/[–—_=~−]/g,'-').replace(/n/g,'N').replace(/[lI]/g,'1').replace(/[Zz]/g,'2');
+  const out=[];
+  s.split(/[^12N-]+/).filter(t=>t.includes('-')||t==='1N2').forEach(t=>{
+    if(t.length%3===0)for(let i=0;i<t.length;i+=3)out.push(t.slice(i,i+3));
+    else if(t.length===4)out.push(t.slice(1));
+    else out.push(null)});
+  return out.map(c=>{if(!c)return'?';const v=[...c].map((x,i)=>x!=='-'?POS[i]:'').join('');return v||'?'});
+}
+const RANG=/(?:^|[^0-9A-Za-z])([1-9]|1[0-5])\s+([A-Za-zÀ-ÿ][^\/¥]*?)\s*[\/¥]\s*(.*)$/;
+function lignesTexte(t){
+  const rangs={};
+  String(t||'').split('\n').forEach(l=>{
+    // dernier « numéro + nom » avant la barre (des débris peuvent précéder : « [+4 S 4 Annecy FC / … »)
+    let m=null,s=l;for(;;){const x=RANG.exec(s);if(!x)break;if(/^[A-Za-zÀ-ÿ]/.test(x[2]))m=x;s=s.slice(x.index+1+(x[0].length-x[0].trimStart().length))}
+    if(!m)return;const reste=m[3],k=reste.search(/\S*[-–—_=~−]/);if(k<0)return;
+    const net=v=>v.replace(/^[^A-Za-zÀ-ÿ0-9]+|[^A-Za-zÀ-ÿ0-9.]+$/g,'').replace(/\s+/g,' ').trim();
+    const r={num:+m[1],d:net(m[2]),e:net(reste.slice(0,k)),c:casesTicket(reste.slice(k))};
+    if(!rangs[r.num]||rangs[r.num].c.length<r.c.length)rangs[r.num]=r});
+  return rangs;
+}
+function lireTicket(textes){
+  const passes=textes.map(lignesTexte),lg={};
+  // cases illisibles en fin de ligne = débris après le tableau : retirées
+  passes.forEach(p=>Object.values(p).forEach(r=>{while(r.c.length&&r.c[r.c.length-1]==='?')r.c.pop();if(r.c.length)lg[r.c.length]=(lg[r.c.length]||0)+1}));
+  const L=+Object.keys(lg).sort((a,b)=>lg[b]-lg[a]||b-a)[0]||0;
+  const nums=[...new Set(passes.flatMap(p=>Object.keys(p).map(Number)))].sort((a,b)=>a-b),n=nums.length?nums[nums.length-1]:0;
+  const maj=a=>{const c={};a.filter(Boolean).forEach(v=>c[v]=(c[v]||0)+1);const k=Object.keys(c).sort((x,y)=>c[y]-c[x]);return{v:k[0]||'',accord:k.length<=1,nb:k.length?c[k[0]]:0}};
+  const rangs=[];
+  for(let i=1;i<=n;i++){
+    const C=passes.map(p=>p[i]).filter(Boolean),ok=C.filter(r=>r.c.length===L);
+    const cel=Array.from({length:L},(_,j)=>maj(ok.map(r=>r.c[j]).filter(v=>v!=='?')));
+    rangs.push({num:i,d:maj(C.map(r=>r.d)).v,e:maj(C.map(r=>r.e)).v,c:cel.map(x=>x.v),doute:cel.map(x=>!x.v||!x.accord||x.nb<2)});
+  }
+  return{n,L,rangs,lignes:Array.from({length:L},(_,j)=>rangs.map(r=>r.c[j]||'')),doutes:Array.from({length:L},(_,j)=>rangs.map(r=>r.doute[j]))};
+}
+// Grilles de l'appli qui ressemblent au ticket (mêmes équipes), la meilleure d'abord
+const egalNom=(a,b)=>{const x=nrm(a),y=nrm(b);return!!x&&!!y&&(x===y||x.includes(y)||y.includes(x))};
+function grillesTicket(t){
+  return grids().filter(g=>nOf(g)===t.n).map(g=>{const M=Array.isArray(g.matchs)?g.matchs:[];let s=0;
+    t.rangs.forEach((r,i)=>{const m=M[i]||{};if(egalNom(r.d,m.d))s++;if(egalNom(r.e,m.e))s++});return{g,s}})
+    .sort((a,b)=>b.s-a.s||String(b.g.cloture||b.g.date).localeCompare(String(a.g.cloture||a.g.date)));
+}
+// Lecteur de texte (Tesseract.js, logiciel libre), chargé seulement au premier scan ; versions fixées
+const OCR=Object.assign({script:'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js',workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js',
+  corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0',langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'},window.__PRONO_OCR||{});
+let scan=null;
+// Photo → toile tournée de rot degrés, réduite à 2016 px de large au plus ; v : couleur | gris | grand | nb
+function variante(img,rot,v){
+  const W0=img.naturalWidth||img.width,H0=img.naturalHeight||img.height,k=Math.min(1,2016/Math.max(W0,H0))*(v==='grand'?1.5:1);
+  const w=Math.round(W0*k),h=Math.round(H0*k),c=document.createElement('canvas'),tour=rot%180!==0;c.width=tour?h:w;c.height=tour?w:h;
+  const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.drawImage(img,-w/2,-h/2,w,h);
+  if(v!=='couleur'){const d=x.getImageData(0,0,c.width,c.height),p=d.data,H=new Uint32Array(256),N=p.length/4;
+    for(let i=0;i<p.length;i+=4){const g=Math.round(0.299*p[i]+0.587*p[i+1]+0.114*p[i+2]);p[i]=g;H[g]++}
+    let lo=0,hi=255,a=0;while(lo<255&&(a+=H[lo])<N*0.01)lo++;a=0;while(hi>0&&(a+=H[hi])<N*0.01)hi--;if(hi<=lo){lo=0;hi=255}
+    for(let i=0;i<p.length;i+=4){let g=Math.max(0,Math.min(255,(p[i]-lo)*255/(hi-lo)));if(v==='nb')g=g>140?255:0;p[i]=p[i+1]=p[i+2]=g}
+    x.putImageData(d,0,0)}
+  return c;
+}
+const chargerImage=file=>new Promise((ok,ko)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{URL.revokeObjectURL(u);ok(i)};i.onerror=()=>{URL.revokeObjectURL(u);ko(new Error('photo illisible'))};i.src=u});
+const scanMsg=t=>{if(scan)scan.msg=t;const el=document.getElementById('scMsg');if(el)el.textContent=t;else render()};
+async function scanner(file){
+  scan={etat:'lecture',msg:'Préparation de la photo…'};render();let w=null;
+  try{
+    const img=await chargerImage(file);
+    scanMsg('Chargement du lecteur (la première fois, quelques Mo)…');
+    if(!window.Tesseract)await charger(OCR.script);
+    const o={};['workerPath','corePath','langPath'].forEach(k=>{if(OCR[k])o[k]=OCR[k]});
+    let etape='';o.logger=m=>{if(m&&m.status==='recognizing text')scanMsg(etape+' '+Math.round((m.progress||0)*100)+' %')};
+    w=await Tesseract.createWorker('eng',1,o);await w.setParameters({tessedit_pageseg_mode:'6'});
+    const textes=[];let rot=null;
+    for(const r of[0,90,270,180]){etape=`Recherche du sens du ticket${r?' ('+r+'°)':''} :`;const t=(await w.recognize(variante(img,r,'gris'))).data.text;
+      if(Object.keys(lignesTexte(t)).length>=3){rot=r;textes.push(t);break}}
+    if(rot===null)throw new Error('aucune ligne de match trouvée sur la photo');
+    const V=['couleur','grand','nb'];for(let i=0;i<V.length;i++){etape=`Lecture ${i+2}/4 :`;textes.push((await w.recognize(variante(img,rot,V[i]))).data.text)}
+    await w.terminate();w=null;
+    const t=lireTicket(textes);
+    if(!t.L||!FKEYS.some(k=>FORM[k].n===t.n))throw new Error(t.n?`${t.n} matchs trouvés : ce n’est pas une formule Loto Foot`:'aucune grille lue');
+    const C=grillesTicket(t);
+    scan={etat:'verif',n:t.n,rangs:t.rangs,lignes:t.lignes,doutes:t.doutes,cands:C.map(x=>({id:x.g.id,s:x.s})),gid:C.length&&C[0].s>=t.n/2?C[0].g.id:''};render();
+  }catch(e){if(w)try{await w.terminate()}catch(x){}scan={etat:'erreur',msg:e&&e.message||String(e)};render()}
+}
+function viewScan(){
+  if(!scan)return'';
+  if(scan.etat==='lecture')return`<div class="card scan"><h2>Lecture du ticket…</h2><p class="sub" id="scMsg">${esc(scan.msg)}</p><p class="leg">La photo est lue 4 fois dans le téléphone (rien n’est envoyé ailleurs). Cela peut prendre une minute.</p></div>`;
+  if(scan.etat==='erreur')return`<div class="card scan"><p class="alerte"><b>Ticket pas lu</b> : ${esc(scan.msg)}.</p><p class="sub">Reprends la photo bien à plat, avec de la lumière, le tableau des matchs entier. Sinon ajoute les lignes à la main.</p><div class="row"><button data-act="scanno">Fermer</button></div></div>`;
+  const g=scan.gid&&S.g[scan.gid]?G(scan.gid):null,F=g?flashOf(g.id,moi):null,prix=F?F.prix:(CFG.PRIX_DEFAUT||1);
+  const opts=scan.cands.map(c=>{const x=G(c.id);return`<option value="${esc(c.id)}"${c.id===scan.gid?' selected':''}>${gname(x)} · clôture ${fdate(x.date)} · ${c.s}/${2*scan.n} équipes reconnues</option>`}).join('');
+  const VALS=['','1','N','2','1N','12','N2','1N2'];
+  const L=scan.lignes.map(c=>calc(c,g||{formule:FKEYS.find(k=>FORM[k].n===scan.n),res:[]},prix));
+  const deja=F?scan.lignes.filter(c=>F.lignes.some(l=>l.join('|')===c.join('|'))).length:0,vides=scan.lignes.some(c=>c.some(v=>!v)),nd=scan.doutes.flat().filter(Boolean).length;
+  return`<div class="card scan"><h2>Vérifie le ticket</h2>
+  <p class="sub">${scan.lignes.length} ligne${scan.lignes.length>1?'s':''} lue${scan.lignes.length>1?'s':''} sur ${scan.n} matchs. Compare avec le ticket : ${nd?`<b>${nd} case${nd>1?'s':''} en orange</b> à vérifier en priorité (lecture pas sûre).`:'toutes les cases ont été lues de la même façon par plusieurs lectures.'} Touche une case pour la corriger.</p>
+  <label>Grille<select id="scG"><option value="">— choisir la grille —</option>${opts}</select></label>
+  ${scan.cands.length&&!scan.gid?'<p class="warn">Grille pas reconnue : choisis-la dans la liste (ou ajoute-la d’abord dans « Grilles à venir »).</p>':''}
+  <div class="scm">${scan.rangs.map(r=>`<span>${r.num}. ${esc(r.d)} – ${esc(r.e)}</span>`).join('')}</div>
+  <div class="fx">${scan.lignes.map((c,j)=>`<div class="fl8"><span class="k">${j+1}</span>${c.map((v,i)=>`<select class="scc${scan.doutes[j][i]?' doute':''}" data-scl="${j}" data-sci="${i}" aria-label="Ligne ${j+1}, match ${i+1}">${VALS.map(x=>`<option value="${x}"${x===v?' selected':''}>${x?sig(x):'?'}</option>`).join('')}</select>`).join('')}<span class="sc">${L[j].full?eur(L[j].mise):''}</span>${L[j].full&&!L[j].legal?`<span class="warn">${multTxt(L[j])} : la FDJ refuse cette ligne.</span>`:''}</div>`).join('')}</div>
+  <p class="sub" style="margin-top:10px">Mise : <b>${eur(L.reduce((a,x)=>a+x.mise,0))}</b> (${eur(prix)} la combinaison). Elle doit être égale au « montant total » imprimé sur le ticket.</p>
+  ${deja?`<p class="warn">${deja} de ces lignes sont déjà dans tes flash de cette grille (ticket déjà scanné ?).</p>`:''}
+  <div class="row"><button class="go" data-act="scanok"${!g||vides?' disabled':''}>${!g?'Choisis la grille':vides?'Complète les cases « ? »':'Enregistrer dans mes flash'}</button><button data-act="scanno">Annuler</button></div></div>`;
+}
 const chance=pr=>pr>0?(pr>=0.5?'1 sur 2':'1 sur '+Math.round(1/pr).toLocaleString('fr-FR')):'';
 
 /* ---------- En-tête ---------- */
@@ -256,7 +366,7 @@ function viewBul(){
     return`<button class="gc" data-sel="${esc(g.id)}" aria-current="${g.id===sel&&!creating}"><b>LF${fk(g).slice(2)} ${g.numero?'n°'+esc(g.numero):'pré-liste'}</b><small>${fdate(g.date)} · ${st}</small></button>`}).join('')}<a class="gc add" href="#grilles"><b>+ Choisir</b><small>dans les grilles à venir</small></a><button class="gc" data-act="new"><b>+ À la main</b><small>une grille pas encore listée</small></button></div>`;
   const apercu=local?`<p class="pre"><b>Aperçu</b> : tout reste dans cette page, rien n’est enregistré ni partagé (sans « ?apercu » dans l’adresse, l’appli utilise la vraie base). Touche « Tani » ou « Julien » en haut pour voir l’écran de chacun.</p>`:'';
   const vide=`<div class="card"><h2>Aucune grille choisie</h2><p class="sub">Choisis une grille dans l’onglet « Grilles à venir », ou ajoute-la à la main avec le bouton ci-dessus.</p>${local?'<div class="row"><button data-act="exemple">Créer une grille d’exemple (fictive)</button></div>':''}</div>`;
-  return apercu+rail+(creating?viewForm():sel?viewGrid({id:sel,...S.g[sel]}):vide);
+  return apercu+viewScan()+rail+(creating?viewForm():sel?viewGrid({id:sel,...S.g[sel]}):vide);
 }
 // Brouillon du formulaire : gardé quand on change de formule (la page est redessinée)
 function lireForm(){const q=id=>document.getElementById(id);if(!draft||!q('fd'))return;const n=FORM[draft.f].n;
@@ -319,10 +429,10 @@ function viewFlash(g){
       const cells=c.map((v,i)=>{const cl='b'+(v?' on':'')+(v&&r[i]?(r[i]==='A'||v.includes(r[i])?' hit':' miss'):'')+(ed?'':' ro')+(open&&flEdit.i===i?' sel':'');
         return ed?`<button class="${cl}" style="--x:${p.c}" data-fl="${li}" data-cell="${i}" aria-label="Ligne ${li+1}, match ${i+1} : ${v||'vide'}">${sig(v)||'·'}</button>`:`<span class="${cl}" style="--x:${p.c}">${esc(sig(v))||'·'}</span>`}).join('');
       const pick=open?(()=>{const i=flEdit.i,m=M[i]||{},v=c[i];return`<div class="pick"><span>Match ${i+1} : <b>${esc(m.d)} – ${esc(m.e)}</b></span>${SG.map(x=>`<button class="b${v.includes(x)?' on':''}" style="--x:${p.c}" data-flp="${x}" aria-pressed="${v.includes(x)}" aria-label="Match ${i+1} : ${x}">${x}</button>`).join('')}<button class="ok" data-act="flnext">${i<n-1?'Match suivant':'Terminé'}</button></div>`})():'';
-      const inf=f.F.info[li]||{},md=MODES[inf.mode];
+      const inf=f.F.info[li]||{},md=LIB[inf.mode];
       return`<div class="fl8"><span class="k">${li+1}</span>${cells}<span class="sc">${s.known?s.hits+'/'+s.known:''}${s.full&&s.comb>1?`<small>${eur(s.mise)}</small>`:''}</span>${md?`<span class="md">Flash ${md}${inf.pr?` · chance estimée d’avoir tout bon : ${chance(inf.pr)}`:''}</span>`:''}${ed?`<button class="x" data-fldel="${li}" aria-label="Supprimer la ligne ${li+1}">Suppr.</button>`:''}${s.full&&!s.legal?`<span class="warn">${multTxt(s)} : la FDJ refuse cette ligne.</span>`:''}${pick}</div>`}).join(''):'<p class="empty" style="padding:4px 0">Aucune ligne flash.</p>'}</div>
     ${ed?`${passee(g)?'<p class="leg" style="margin:10px 0 0">Grille clôturée : plus de tirage de flash.</p>':`<div class="gen">${Object.entries(MODES).map(([k,l])=>`<button data-gen="${k}">${l}<small>${k==='malin'?eur((nOf(g)<=8?4:8)*flashOf(g.id,moi).prix):eur(flashOf(g.id,moi).prix)}</small></button>`).join('')}</div>`}
-    <div class="row" style="margin-top:10px"><button data-act="fladd">+ Ligne à la main</button><label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id,moi).prix)}" style="width:80px"></label></div>`:''}</div>`};
+    <div class="row" style="margin-top:10px"><label class="scanbtn">Scanner un ticket du PMU<input type="file" id="scanFile" accept="image/*" hidden></label><button data-act="fladd">+ Ligne à la main</button><label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id,moi).prix)}" style="width:80px"></label></div>`:''}</div>`};
   const I=g.probaInfo,P=probas(g),bien=P.filter(p=>p.nd>=5&&p.ne>=5).length;
   const src=I&&I.n?`d’après la forme des équipes sur leurs derniers matchs (chances calculées par le robot le ${fjour(I.maj)} à ${fheure(I.maj)}, à partir des résultats officiels FDJ lus sur internet : ${I.n} matchs depuis le ${fdate(I.deb)} ; ici ${bien}/${n} match${bien>1?'s':''} où les deux équipes ont au moins 5 matchs connus, les autres restent proches de la moyenne)`:'sans statistiques pour cette grille (le robot ne les a pas encore calculées) : chaque signe a la même chance';
   return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2><p class="sub">Choisis <b>Prudent</b>, <b>Malin</b> ou <b>Audacieux</b> : l’appli remplit la ligne toute seule, par un tirage au sort ${src}.</p></div></div>
@@ -444,6 +554,11 @@ document.addEventListener('click',e=>{
   if(ds.gen&&MODES[ds.gen]&&sel){const g=G(sel);if(passee(g))return;const F=flashOf(sel,moi),x=genFlash(g,ds.gen);
     F.lignes.push(x.c);F.info.push({mode:ds.gen,pr:x.pr});flEdit=null;setFlash(F.lignes,undefined,F.info);flash('Flash '+MODES[ds.gen]+' ajouté.');return}
   const a=ds.act;
+  if(a==='scanno'){scan=null;render();return}
+  if(a==='scanok'&&scan&&scan.etat==='verif'&&scan.gid&&S.g[scan.gid]){const id=scan.gid;if(scan.lignes.some(c=>c.some(v=>!v)))return;
+    if(S.g[id].choisie===false)setGrid(id,{choisie:true});sel=id;sv('sel',id);creating=false;flEdit=null;
+    const F=flashOf(id,moi);scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
+    setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash.');window.scrollTo(0,0);return}
   if(a==='login'){login();return}
   if(a==='logout'){flushAll().then(()=>auth.signOut());return}
   if(a==='retry'){identifier();return}
@@ -469,6 +584,9 @@ document.addEventListener('click',e=>{
     S.g[id]=doc;db.set('grilles/'+id,doc).catch(e=>flash(msgErr(e)));sel=id;sv('sel',id);creating=false;draft=null;render()}
 });
 document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='scanFile'&&t.files&&t.files[0]){const f=t.files[0];t.value='';window.scrollTo(0,0);scanner(f);return}
+  if(t.id==='scG'&&scan){scan.gid=t.value;render();return}
+  if(t.dataset&&t.dataset.scl!==undefined&&scan&&scan.etat==='verif'){const j=+t.dataset.scl,i=+t.dataset.sci;scan.lignes[j][i]=t.value;scan.doutes[j][i]=false;render();return}
   if(t.id==='ff'&&draft){lireForm();draft.f=FORM[t.value]?t.value:'lf8';render();return}
   if(!sel||!S.g[sel])return;
   if(t.id==='fp'){const v=num(t.value);if(!v){flash('Prix non valide.');return}setFlash(flashOf(sel,moi).lignes,v);return}
@@ -499,6 +617,6 @@ const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
 render();
 if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
 else fbStart();
-window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,genFlash,probas};
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,genFlash,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan}};
 if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();

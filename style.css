@@ -160,3 +160,9 @@ a.gc{display:block;text-decoration:none;color:inherit}
 .cm li.l2{color:var(--ink);font-weight:700}
 .cat .alerte,.card>.alerte{margin-top:10px}
 @media(max-width:480px){.tabs a{padding:10px 12px;font-size:15px}}
+/* scan d'un ticket */
+.scan{margin-bottom:14px;border:2px solid var(--co)}
+.scanbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--co);color:#fff;font-weight:600;cursor:pointer;font-size:16px}
+.scm{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 16px;font-size:14px;color:var(--mut);margin:10px 0}
+.scc{width:52px;min-height:40px;padding:0 4px;font-size:16px;text-align:center}
+.scc.doute{background:light-dark(#fff3e0,#3a2508);border:2px solid #e07b16}

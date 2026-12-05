@@ -157,6 +157,29 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.selectOption('#ff', 'lf15'); await wait();
   check(await page.locator('.mrf').count() === 15, 'grille à la main : la formule LF15 donne 15 matchs');
 
+  console.log('Lecture d\'un ticket (texte lu par la photo)');
+  const tk = await page.evaluate(() => {
+    const P = window.__prono;
+    // 4 lectures d'un faux ticket LF7, 3 grilles jouées ; équipes fictives ; erreurs du même genre que sur une vraie photo
+    const L = (n, d, e, c) => n + ' ' + d + ' / ' + e + ' ' + c;
+    const bon = ['--2|1--|-N-', '1--|1--|--2', '-N-|-N-|1--', '--2|--2|--2', '1--|-N-|--2', '1--|1--|1--', '-N-|--2|1--'];
+    const eq = [['Riverton', 'Lakeside'], ['Port Ilda', 'Valmont'], ['Corbel', 'Saint Aube'], ['Hautrive', 'Brenne FC'], ['Ostel', 'Mirande'], ['Fauvel', 'Ardoise'], ['Quentel', 'Gaudry']];
+    const t1 = bon.map((c, i) => 'Ne | 0] > ' + L(i + 1, eq[i][0], eq[i][1], c) + ' | 83 | py').join('\n');
+    const t2 = bon.map((c, i) => L(i + 1, eq[i][0], eq[i][1], i === 2 ? '-N-[-N-]1--' : i === 4 ? '1--|N=|--2' : c.replace(/\|/g, ']|')) + ' ~ 3').join('\n');
+    const t3 = bon.map((c, i) => '[+4 S ' + L(i + 1, eq[i][0], eq[i][1], i === 4 ? '1--|-N-|--2' : i === 6 ? '—N-|--2|1——' : c) + ' Sap').join('\n');
+    const t4 = 'MONTANT TOTAL 3\n' + bon.map((c, i) => L(i + 1, eq[i][0], eq[i][1], i === 1 ? '1--|1--|' : c)).join('\n');
+    const r = P.lireTicket([t1, t2, t3, t4]);
+    const casse = P.lireTicket(['1 Riverton / Lakeside --2|1--\n2 Port Ilda / Valmont 1--|ZZZZZ']);
+    return { n: r.n, L: r.L, l0: r.lignes[0], l1: r.lignes[1], l2: r.lignes[2], noms: [r.rangs[0].d, r.rangs[0].e, r.rangs[1].d], doutes: r.doutes.flat().filter(Boolean).length, cases: P.lignesTexte('5 Ostel / Mirande -N-|--2|1N-|1-2|1N2')[5].c, casse: casse.doutes[1] };
+  });
+  check(tk.n === 7 && tk.L === 3, 'ticket : 7 matchs et 3 grilles reconnus');
+  if (tk.l0.join('') !== '21N211N') console.log('    lu :', tk.l0, tk.l1, tk.l2);
+  check(tk.l0.join('') === '21N211N' && tk.l1.join('') === '11N2N12' && tk.l2.join('') === 'N212211', 'ticket : les 21 cases lues justes malgré les erreurs de lecture');
+  check(tk.noms.join('|') === 'Riverton|Lakeside|Port Ilda', 'ticket : noms des équipes nettoyés');
+  check(tk.doutes === 0, 'ticket : aucune case douteuse quand les lectures sont d\'accord');
+  check(tk.cases.join(',') === 'N,2,1N,12,1N2', 'ticket : cases doubles et triples (1N-, 1-2, 1N2) lues par la position');
+  check(tk.casse[1] === true, 'ticket : case illisible marquée « à vérifier »');
+
   console.log('Ordinateur (1280 px)');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);

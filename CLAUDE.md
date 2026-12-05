@@ -33,10 +33,11 @@ app.js          toute l'appli (rendu innerHTML + délégation d'événements, co
 firestore.rules COPIE DE RÉFÉRENCE des règles (adresses FACTICES ; les vraies se collent dans la console)
 robot/recup.js  robot de récupération FDJ (firebase-admin) ; robot/package.json + package-lock.json
 .github/workflows/grilles.yml   lance le robot 2 fois par jour (6h23 et 17h53 UTC) + à la demande (case « essai »)
-tests/smoke.js       Playwright, mode aperçu (?apercu) : calculs (LF8, LF15, LF12, LF7), secret, commune, flash, rapports, grilles à venir (35)
+tests/smoke.js       Playwright, mode aperçu (?apercu) : calculs (LF8, LF15, LF12, LF7), secret, commune, flash, rapports, grilles à venir, flash automatiques, lecture d'un ticket (texte fabriqué) (51)
 tests/rules.test.js  règles dans l'émulateur Firestore (56 cas)
 tests/web.test.js    page réelle + émulateur (auth + base) + deux navigateurs Tani/Julien, grilles à venir (30 vérifications)
-tests/robot.test.js  robot : pages FDJ fabriquées (équipes fictives), planification, écriture dans l'émulateur (27)
+tests/robot.test.js  robot : pages FDJ fabriquées (équipes fictives), planification, écriture dans l'émulateur (36)
+tests/scan.test.js   scan de bout en bout : photo fabriquée d'un faux ticket (droite et tournée), Tesseract.js servi en local, vérification, enregistrement (12)
 tests/package.json, tests/firebase.json   outils de test (firebase-tools, rules-unit-testing, SDK servi en local)
 ```
 
@@ -47,6 +48,7 @@ cd tests && npm install             # une fois (Java requis pour l'émulateur)
 npm run test:rules
 npm run test:web
 npm run test:robot                  # après : cd robot && npm install
+npm run test:scan                   # lecteur de ticket (Tesseract.js en local, sans Internet)
 cd robot && node recup.js --essai   # lit le vrai site FDJ sans rien écrire (hôte autorisé dans l'environnement cloud)
 ```
 Captures dans `tests/captures/` (ignorées par git).
@@ -75,7 +77,7 @@ Captures dans `tests/captures/` (ignorées par git).
 - `meta/robot` : compte rendu du robot `{at, ok, message, nouvelles, majs, retirees, matchs}` (lecture seule pour les deux ; affiché dans « Grilles à venir »)
 - Grilles : `proba: [{'1','N','2' (chances 0–1, 3 décimales), nd, ne (matchs connus de chaque équipe)}]×n` et `probaInfo: {n (matchs lus), deb (1er jour), maj}`, écrits par le robot pour les grilles pas encore clôturées, seulement si les chances changent.
 - **Pas d'historique gardé** (demande de l'utilisateur le 05/12/2026 : peur de payer ; on lui a dit que 555 matchs ≈ 40 Ko pour 1 Go gratuit, il a maintenu). L'ancien `meta/stats` est effacé par le robot.
-- Lignes flash : `{c, mode?: prudent|malin|audacieux, pr?: chance estimée d'avoir tout bon au moment du tirage}`
+- Lignes flash : `{c, mode?: prudent|malin|audacieux|pmu, pr?: chance estimée d'avoir tout bon au moment du tirage}` (`pmu` = ligne venue d'un ticket scanné)
 
 ## Règlement FDJ (lu le 05/12/2026)
 
@@ -98,12 +100,17 @@ Combinaisons = produit du nombre de signes ; mise = combinaisons × prix. Polyn�
 3. ✅ Règles strictes écrites et testées (émulateur). Règles complètes (avec formules et `meta`) collées dans la console par l'utilisateur le 05/12/2026 (d'après lui).
 4. ✅ GitHub Pages activé (https://outilsmalins.github.io/Pronos-Loto-Foot/ ; nom exact du dépôt : `OutilsMalins/Pronos-Loto-Foot`). L'utilisateur voit les grilles dans l'appli (05/12/2026).
 5. ✅ Toutes les formules + onglet « Grilles à venir » + robot FDJ (05/12/2026). Secret `FIREBASE_SERVICE_ACCOUNT` créé par l'utilisateur ; premier passage réel lancé par Claude (`gh api … /dispatches`) : 9 grilles écrites. Le site FDJ a laissé passer les serveurs GitHub ce jour-là (pas garanti ensuite). Claude ne peut pas lire la liste des secrets GitHub (refusé par le proxy), mais peut lancer le robot et lire ses journaux.
-   - Source : JSON intégré aux pages `https://www.pointdevente.parionssport.fdj.fr/grilles/prochaines` et `/grilles/resultats` (`<script id="serverApp-state">`, `&q;`=`"`…). `gridsResolver.grids[]` : `gridNumber`, `endValidationDate` (ISO UTC), `product.deeplink` (`lotofoot7|8|12|15` ; la page contient aussi Loto Basket/Rugby, ignorés), `events[] {opponents:[dom,ext], startDate, result: null|firstOpponentWinner|draw|secondOpponentWinner}`, `winranks[] {rankNumberMarket (nb de bons), rankNumberGrid (nb de gagnants), rankAmount (CENTIMES : vérifié 2424000 = « 24 240,00 € » affiché)}`, `drawCancelled`. Valeur de `result` pour un match annulé : **inconnue** (pas vue) → laissée vide, notée dans le journal.
+   - Source : JSON intégré aux pages `https://www.pointdevente.parionssport.fdj.fr/grilles/prochaines` et `/grilles/resultats` (`<script id="serverApp-state">`, `&q;`=`"`…). `gridsResolver.grids[]` : `gridNumber`, `endValidationDate` (ISO UTC), `product.deeplink` (`lotofoot7|8|12|15` ; la page contient aussi Loto Basket/Rugby, ignorés), `events[] {opponents:[dom,ext], startDate, result: null|firstOpponentWinner|draw|secondOpponentWinner}`, `winranks[] {rankNumberMarket (nb de bons), rankNumberGrid (nb de gagnants), rankAmount (CENTIMES : vérifié 2424000 = « 24 240,00 € » affiché)}`, `drawCancelled`. Match annulé : `result: canceled` (vu dans les données) → « A ».
    - Pas de pré-listes : la FDJ ne publie que les grilles officielles.
    - Résultats et rapports : remplis **seulement dans les cases vides** (`ROBOT_RESULTATS` dans config.js, false = jamais). Le cahier des charges disait « ne jamais toucher aux résultats/rapports » : changement annoncé à l'utilisateur, désactivable.
    - Ne touche jamais : pronos, validations, flash, prix, payeur, `choisie` d'une grille existante. Grille FDJ jamais choisie et clôturée → supprimée (sauf pronos/flash).
    - GitHub désactive les tâches planifiées d'un dépôt public après 60 jours sans activité sur le dépôt (à réactiver dans l'onglet Actions).
-6. Scan de ticket **gratuit** (redemandé le 05/12/2026 : « scanner et retransférer les tirages faits au PMU pour enregistrer les pronos, les mises, voir les rapports, et pour les stats ») : Tesseract.js dans le navigateur, à régler sur une **vraie photo de ticket** (format du ticket inconnu : ne pas l'inventer). Toujours une vérification avant d'enregistrer.
+6. ✅ Scan d'un ticket du PMU (05/12/2026, demande : « scanner et retransférer les tirages faits au PMU pour enregistrer les pronos, les mises, voir les rapports, et pour les stats »). Bouton « Scanner un ticket du PMU » dans la carte Loto Flash d'une grille ; les lignes deviennent des lignes flash du joueur (`mode:'pmu'`), donc mises, rapports et stats comme les autres flash.
+   - **Format du ticket** (une seule vraie photo vue : Loto Foot 8, 8 grilles simples ; la photo de l'utilisateur n'est **jamais** mise dans le dépôt : QR code et numéros d'encaissement) : une ligne par match « 1 Toulouse / Paris SG --2|--2|1--|… », **une colonne par grille jouée**, chaque case = 3 positions `1--` / `-N-` / `--2` : **c'est la position qui donne le signe**. Doubles/triples supposés `1N-`, `1-2`, `-N2`, `1N2` (**jamais vus sur un vrai ticket**). Le titre « Loto Foot 8 N° 168 » et le « MONTANT TOTAL » sont imprimés de travers : pas lus ; l'appli affiche la mise calculée et demande de la comparer au ticket.
+   - Lecture : Tesseract.js 7.0.0 (logiciel libre, gratuit) **dans le téléphone**, rien n'est envoyé ailleurs ; chargé depuis jsDelivr au premier scan seulement (script, worker, cœur `tesseract.js-core@7.0.0`, langue `@tesseract.js-data/eng@1.0.0/4.0.0_best_int` ; adresses dans `OCR`, remplaçables par `window.__PRONO_OCR` pour les tests). **jsDelivr bloqué depuis l'environnement cloud : le chargement réel n'a pas été vérifié ici.** Mode de lecture 6 (`tessedit_pageseg_mode`).
+   - `scanner(file)` : sens de la photo cherché (0°, 90°, 270°, 180° sur la version grise, garde le premier avec ≥ 3 lignes), puis 4 lectures (`variante` : gris contrasté, couleur, agrandie ×1,5, noir et blanc seuil 140) ; `lignesTexte` (dernier « numéro + nom » de chaque ligne, nom de l'extérieur coupé au premier tiret), `casesTicket` (morceaux de 3 positions), `lireTicket` (nombre de colonnes le plus fréquent, **vote case par case**, case douteuse si pas d'accord ou moins de 2 lectures), `grillesTicket` (grille de l'appli reconnue par les noms des équipes, présélectionnée si au moins la moitié des noms correspondent). Sur la vraie photo : **64/64 cases justes** avec les 4 lectures (une lecture seule en ratait).
+   - Écran « Vérifie le ticket » (`viewScan`) : grille, noms lus, une liste par case (cases douteuses en orange), mise, avertissement si les lignes sont déjà dans les flash ; « Enregistrer dans mes flash » passe la grille en `choisie:true` si besoin. **Toujours vérifier** : la lecture n'est pas garantie (photo floue, pliée, mal éclairée).
+   - Pas vérifié : vrai téléphone, ticket avec doubles/triples, autres formules (LF7, LF12, LF15 : même format supposé).
 7. ✅ Flash automatiques (05/12/2026, demande : « je choisis prudent, malin ou audacieux et l'appli met les résultats au hasard selon les stats »). Boutons dans la carte Loto Flash (`genFlash`, `probas`, `forme`), désactivés après la clôture.
    - Données : le robot relit à chaque passage toutes les pages de résultats FDJ (`?page=2…8`, jusqu'à une page vide ; le 05/12 : 7 pages, 555 matchs depuis le 06/10/2026, 4 à 12 matchs par équipe — peu, dit à l'utilisateur), calcule (`forme`, `probasMatchs`, `ajouterProbas` dans robot/recup.js) et range les chances dans les grilles. L'appli (`probas`) ne fait que les lire. Le navigateur ne peut pas lire le site FDJ lui-même (autre site : lecture bloquée). `percentagePlayed` (répartition des joueurs) est à 0 partout, même 2 jours avant la clôture : inutilisable. Pas de cotes (aucune source gratuite autorisée).
    - Estimation d'un match : taux victoires/nuls/défaites des 10 derniers matchs de chaque équipe, lissés vers la moyenne (poids 4), moyenne des deux équipes, × avantage du terrain observé (1 vs 2), normalisé. Sans données : 1/3 chacun.
