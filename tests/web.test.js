@@ -1,0 +1,125 @@
+/* Test de bout en bout : la vraie page + l'émulateur Firebase (comptes + base) + deux navigateurs (Tani et Julien).
+   Usage : cd tests && npm install && npm run test:web
+   Le SDK Firebase est servi depuis node_modules (pas d'accès à gstatic ici) ; le projet est remplacé par « demo-prono ». */
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const { initializeTestEnvironment } = require('@firebase/rules-unit-testing');
+
+const ROOT = path.join(__dirname, '..'), PROJET = 'demo-prono';
+const TANI = 'tani@exemple.invalid', JULIEN = 'julien@exemple.invalid';
+let n = 0, ko = 0;
+const verif = (nom, cond, detail) => { n++; if (!cond) ko++; console.log((cond ? 'ok    ' : 'ÉCHEC ') + nom + (cond || detail == null ? '' : ' — ' + detail)); };
+const attendre = ms => new Promise(r => setTimeout(r, ms));
+async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (ms || 10000)) { try { if (await fn()) return true; } catch (e) {} await attendre(150); } return false; }
+
+(async () => {
+  const rules = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+  const env = await initializeTestEnvironment({ projectId: PROJET, firestore: { rules, host: '127.0.0.1', port: 8080 } });
+  await env.clearFirestore();
+  await fetch('http://127.0.0.1:9099/emulator/v1/projects/' + PROJET + '/accounts', { method: 'DELETE' });
+
+  const NM = path.join(__dirname, 'node_modules', 'firebase');
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css' };
+  const srv = http.createServer((req, res) => {
+    const u = decodeURIComponent(req.url.split('?')[0]);
+    let f = u.startsWith('/sdk/') ? path.join(NM, u.slice(5)) : path.join(ROOT, u === '/' ? 'index.html' : u);
+    if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    let body = fs.readFileSync(f);
+    if (u === '/config.js') body = body.toString().replace(/loto-foot-171b8/g, PROJET);
+    res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); res.end(body);
+  }).listen(5088);
+
+  const browser = await chromium.launch();
+  const erreurs = [];
+  async function telephone(nom) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addInitScript(() => { window.__PRONO_EMU = true; window.__PRONO_SDK = '/sdk/'; });
+    await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    const p = await ctx.newPage();
+    p.on('pageerror', e => erreurs.push(nom + ' : ' + e));
+    p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|PERMISSION_DENIED|permission/i.test(m.text())) erreurs.push(nom + ' : ' + m.text()); });
+    await p.goto('http://127.0.0.1:5088/');
+    return p;
+  }
+  const S = p => p.evaluate(() => window.__prono.S);
+  const phase = p => p.evaluate(() => window.__prono.phase);
+
+  console.log('— Connexion');
+  const t = await telephone('Tani'), j = await telephone('Julien');
+  verif('écran « Se connecter avec Google »', await jusqua(async () => await t.locator('[data-act=login]').count() === 1));
+  await t.evaluate(e => window.__prono.connexionTest(e), TANI);
+  verif('Tani : « Qui es-tu ? »', await jusqua(async () => await phase(t) === 'gate'));
+  await t.click('[data-claim=TANI]');
+  verif('Tani : connecté comme Tani', await jusqua(async () => (await t.locator('#me').innerText()).includes('Connecté : Tani')));
+  await j.evaluate(e => window.__prono.connexionTest(e), JULIEN);
+  verif('Julien : « Tani (déjà pris) » désactivé', await jusqua(async () => await j.locator('[data-claim=TANI][disabled]').count() === 1));
+  await j.click('[data-claim=JULIEN]');
+  verif('Julien : connecté comme Julien', await jusqua(async () => (await j.locator('#me').innerText()).includes('Connecté : Julien')));
+
+  const intrus = await telephone('Intrus');
+  await intrus.evaluate(() => window.__prono.connexionTest('quelquun@exemple.invalid'));
+  verif('autre compte Google : « Compte non autorisé »', await jusqua(async () => await phase(intrus) === 'refus'));
+  await intrus.context().close();
+
+  console.log('— Grille ajoutée par Tani, vue par Julien');
+  await t.click('[data-act=new]');
+  await t.fill('#fn', '172'); await t.fill('#fd', '2026-12-12'); await t.fill('#fh', '19h55');
+  const clubs = ['Nancy', 'Metz', 'Reims', 'Pau', 'Annecy', 'Red Star', 'Dijon', 'Dunkerque', 'Guingamp', 'Boulogne', 'Nantes', 'Rodez', 'Laval', 'Sochaux', 'Clermont', 'Grenoble'];
+  for (let i = 0; i < 8; i++) { await t.fill('#fa' + i, clubs[2 * i]); await t.fill('#fb' + i, clubs[2 * i + 1]); }
+  await t.click('[data-act=create]');
+  const G = 'lf8-2026-12-12';
+  verif('Julien voit la grille n°172 apparaître', await jusqua(async () => (await j.locator('.gc').first().innerText()).includes('172')));
+
+  console.log('— Grilles perso cachées');
+  for (let i = 0; i < 8; i++) await t.click(`[data-pick="${i}"][data-k=TANI][data-s="1"]`);
+  await t.click('[data-act=valid]');
+  verif('Tani a validé', await jusqua(async () => !!(await S(j)).v[G + '_TANI']));
+  verif('chez Julien, la grille de Tani est REFUSÉE par Firestore (cachée)', await jusqua(async () => { const x = (await S(j)).p[G + '_TANI']; return x && x.cachee === true; }));
+  verif('chez Julien, colonne de Tani « cachée »', await j.locator('.hid').filter({ hasText: 'cachée' }).count() >= 8);
+  for (let i = 0; i < 8; i++) await j.click(`[data-pick="${i}"][data-k=JULIEN][data-s="${i < 4 ? '1' : '2'}"]`);
+  verif('chez Tani, la grille de Julien est cachée', await jusqua(async () => { const x = (await S(t)).p[G + '_JULIEN']; return x && x.cachee === true; }));
+  await j.click('[data-act=valid]');
+  verif('dévoilement chez Julien : il lit la grille de Tani', await jusqua(async () => { const x = (await S(j)).p[G + '_TANI']; return x && Array.isArray(x.c) && x.c[0] === '1'; }));
+  verif('dévoilement chez Tani : elle lit la grille de Julien', await jusqua(async () => { const x = (await S(t)).p[G + '_JULIEN']; return x && Array.isArray(x.c) && x.c[7] === '2'; }));
+  verif('compteur « d’accord sur 4/8 »', await jusqua(async () => await t.locator('text=d’accord sur 4/8').count() === 1));
+
+  console.log('— Grille commune, résultats, flash');
+  await t.click('[data-copy=JULIEN]');
+  verif('Julien voit la grille commune de Tani', await jusqua(async () => { const x = (await S(j)).p[G + '_COMMUNE']; return x && x.c && x.c[7] === '2'; }));
+  await j.click('[data-pay=JULIEN]');
+  await j.click('[data-res="0"][data-s="1"]');
+  verif('Tani voit le payeur et le 1er résultat', await jusqua(async () => { const g = (await S(t)).g[G]; return g && g.payeur === 'JULIEN' && g.res[0] === '1'; }));
+  await t.click('[data-act=fladd]');
+  for (let i = 0; i < 8; i++) { await t.click('[data-flp="N"]'); await t.click('[data-act=flnext]'); }
+  verif('Julien voit la ligne flash de Tani', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.lignes.length === 1 && f.lignes[0].c[7] === 'N'; }));
+  await t.screenshot({ path: path.join(__dirname, 'captures', 'web-tani.png'), fullPage: true }).catch(() => {});
+
+  console.log('— Rechargement : les données restent');
+  await j.reload();
+  verif('après rechargement, Julien est toujours connecté comme Julien', await jusqua(async () => (await j.locator('#me').innerText()).includes('Connecté : Julien'), 15000));
+  verif('… et retrouve la grille et la commune', await jusqua(async () => { const s = await S(j); return s.g[G] && s.p[G + '_COMMUNE'] && s.p[G + '_COMMUNE'].c; }, 15000));
+
+  console.log('— Suppression de la grille par Julien');
+  await j.click('[data-sel="' + G + '"]').catch(() => {});
+  await j.click('[data-act=del]'); await j.click('[data-act=delok]');
+  verif('la grille disparaît chez Tani', await jusqua(async () => !(await S(t)).g[G]));
+  let restes = -1;
+  await jusqua(async () => {
+    await env.withSecurityRulesDisabled(async c => {
+      const f = c.firestore(); restes = 0;
+      for (const col of ['pronos', 'valid', 'flash']) restes += (await f.collection(col).get()).size;
+    });
+    return restes === 0;
+  });
+  verif('pronos, validations et flash effacés aussi', restes === 0, restes + ' document(s) restant(s)');
+
+  console.log('— Changer de joueur');
+  await j.click('[data-act=quit]');
+  verif('Julien revient à « Qui es-tu ? »', await jusqua(async () => await phase(j) === 'gate'));
+  verif('« Julien » est de nouveau libre', await jusqua(async () => await j.locator('[data-claim=JULIEN]:not([disabled])').count() === 1));
+
+  verif('aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
+  await browser.close(); srv.close(); await env.cleanup();
+  console.log(`\n${n - ko} réussies, ${ko} échouées`);
+  process.exit(ko ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

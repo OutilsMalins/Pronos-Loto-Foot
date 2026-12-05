@@ -1,0 +1,95 @@
+/* Règles Firestore (../firestore.rules) dans l'émulateur.
+   Usage : cd tests && npm install && npm run test:rules
+   Point essentiel : la grille perso de l'un reste illisible pour l'autre tant que les deux n'ont pas validé. */
+const fs = require('fs'), path = require('path');
+const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
+
+const TANI = 'tani@exemple.invalid', JULIEN = 'julien@exemple.invalid';
+let n = 0, ko = 0;
+async function cas(nom, promesse, doitReussir) {
+  n++;
+  try { await (doitReussir ? assertSucceeds(promesse) : assertFails(promesse)); console.log('ok    ' + nom); }
+  catch (e) { ko++; console.log('ÉCHEC ' + nom + ' — ' + (e && e.message || e)); }
+}
+const oui = (nom, p) => cas(nom, p, true), non = (nom, p) => cas(nom, p, false);
+
+(async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-prono',
+    firestore: { rules: fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8'), host: '127.0.0.1', port: 8080 }
+  });
+  await env.clearFirestore();
+  const t = env.authenticatedContext('uidT', { email: TANI, email_verified: true }).firestore();
+  const j = env.authenticatedContext('uidJ', { email: JULIEN, email_verified: true }).firestore();
+  const intrus = env.authenticatedContext('uidX', { email: 'quelquun@exemple.invalid', email_verified: true }).firestore();
+  const nonVerifie = env.authenticatedContext('uidT2', { email: TANI, email_verified: false }).firestore();
+  const anonyme = env.unauthenticatedContext().firestore();
+  const G = 'lf8-2026-12-08';
+  const c8 = v => Array(8).fill(v);
+
+  console.log('— Accès réservé aux deux comptes');
+  await non('anonyme : lire les grilles', anonyme.collection('grilles').get());
+  await non('autre compte Google : lire les grilles', intrus.collection('grilles').get());
+  await non('adresse non vérifiée : lire les grilles', nonVerifie.collection('grilles').get());
+  await oui('Tani : lire les grilles', t.collection('grilles').get());
+
+  console.log('— Qui es-tu ?');
+  await oui('Tani prend « TANI »', t.doc('joueurs/TANI').set({ uid: 'uidT' }));
+  await oui('Tani enregistre son nom', t.doc('users/uidT').set({ nom: 'TANI' }));
+  await non('Julien ne peut pas prendre « TANI » (déjà pris)', j.doc('joueurs/TANI').set({ uid: 'uidJ' }));
+  await non('Tani ne peut pas être aussi « JULIEN »', t.doc('joueurs/JULIEN').set({ uid: 'uidT' }));
+  await non('Julien ne peut pas prendre « JULIEN » au nom de Tani', j.doc('joueurs/JULIEN').set({ uid: 'uidT' }));
+  await oui('Julien prend « JULIEN »', j.doc('joueurs/JULIEN').set({ uid: 'uidJ' }));
+  await oui('Julien enregistre son nom', j.doc('users/uidJ').set({ nom: 'JULIEN' }));
+  await non('Julien ne lit pas users/ de Tani', j.doc('users/uidT').get());
+  await non('Julien ne peut pas libérer « TANI »', j.doc('joueurs/TANI').delete());
+
+  console.log('— Grilles');
+  await oui('Tani crée une grille', t.doc('grilles/' + G).set({ numero: '', date: '2026-12-08', matchs: [], res: c8('') }));
+  await non('identifiant de grille invalide refusé', t.doc('grilles/autre-chose').set({ numero: '' }));
+  await oui('Julien saisit un résultat', j.doc('grilles/' + G).set({ res: ['1', '', '', '', '', '', '', ''] }, { merge: true }));
+
+  console.log('— Grilles perso cachées');
+  await oui('Tani écrit sa grille', t.doc('pronos/' + G + '_TANI').set({ g: G, j: 'TANI', c: c8('1') }));
+  await non('Julien ne peut pas écrire la grille de Tani', j.doc('pronos/' + G + '_TANI').set({ g: G, j: 'TANI', c: c8('2') }));
+  await non('grille mal formée (7 matchs) refusée', t.doc('pronos/' + G + '_TANI').set({ g: G, j: 'TANI', c: Array(7).fill('1') }));
+  await oui('Tani relit sa grille', t.doc('pronos/' + G + '_TANI').get());
+  await non('Julien NE LIT PAS la grille de Tani', j.doc('pronos/' + G + '_TANI').get());
+  await oui('Julien lit sa propre grille (pas encore créée)', j.doc('pronos/' + G + '_JULIEN').get());
+  await non('grille commune avant validation : refusée', t.doc('pronos/' + G + '_COMMUNE').set({ g: G, j: 'COMMUNE', c: c8('1') }));
+  await non('Julien ne peut pas valider à la place de Tani', j.doc('valid/' + G + '_TANI').set({ at: 1 }));
+  await oui('Tani valide', t.doc('valid/' + G + '_TANI').set({ at: 1 }));
+  await non('Tani ne peut plus modifier sa grille validée', t.doc('pronos/' + G + '_TANI').set({ g: G, j: 'TANI', c: c8('N') }));
+  await non('Julien ne lit toujours pas la grille de Tani', j.doc('pronos/' + G + '_TANI').get());
+  await oui('Tani annule sa validation (Julien n’a pas validé)', t.doc('valid/' + G + '_TANI').delete());
+  await oui('Tani modifie de nouveau sa grille', t.doc('pronos/' + G + '_TANI').set({ g: G, j: 'TANI', c: c8('1') }));
+  await oui('Tani revalide', t.doc('valid/' + G + '_TANI').set({ at: 2 }));
+  await non('Julien ne peut pas valider sans grille', j.doc('valid/' + G + '_JULIEN').set({ at: 3 }));
+  await oui('Julien écrit sa grille', j.doc('pronos/' + G + '_JULIEN').set({ g: G, j: 'JULIEN', c: c8('2') }));
+  await non('Tani NE LIT PAS la grille de Julien', t.doc('pronos/' + G + '_JULIEN').get());
+  await oui('Julien valide', j.doc('valid/' + G + '_JULIEN').set({ at: 3 }));
+  await oui('dévoilement : Julien lit la grille de Tani', j.doc('pronos/' + G + '_TANI').get());
+  await oui('dévoilement : Tani lit la grille de Julien', t.doc('pronos/' + G + '_JULIEN').get());
+  await non('Tani ne peut plus annuler sa validation', t.doc('valid/' + G + '_TANI').delete());
+  await oui('grille commune : Julien l’écrit', j.doc('pronos/' + G + '_COMMUNE').set({ g: G, j: 'COMMUNE', c: c8('1') }));
+  await oui('grille commune : Tani la lit', t.doc('pronos/' + G + '_COMMUNE').get());
+
+  console.log('— Loto Flash');
+  await oui('Tani écrit ses flash', t.doc('flash/' + G + '_TANI').set({ g: G, j: 'TANI', prix: 1, lignes: [{ c: c8('1') }] }));
+  await non('Julien ne modifie pas les flash de Tani', j.doc('flash/' + G + '_TANI').set({ g: G, j: 'TANI', prix: 1, lignes: [] }));
+  await oui('Julien voit les flash de Tani', j.doc('flash/' + G + '_TANI').get());
+
+  console.log('— Suppression d’une grille');
+  await non('pas de ménage tant que la grille existe (pronos de l’autre)', t.doc('pronos/' + G + '_JULIEN').delete());
+  await oui('Tani supprime la grille', t.doc('grilles/' + G).delete());
+  await oui('puis les pronos de Julien', t.doc('pronos/' + G + '_JULIEN').delete());
+  await oui('puis la validation de Julien', t.doc('valid/' + G + '_JULIEN').delete());
+  await oui('puis les flash', t.doc('flash/' + G + '_TANI').delete());
+
+  console.log('— Changer de joueur');
+  await oui('Julien libère « JULIEN »', j.doc('joueurs/JULIEN').delete());
+
+  await env.cleanup();
+  console.log(`\n${n - ko} réussies, ${ko} échouées`);
+  process.exit(ko ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

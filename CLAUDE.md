@@ -17,7 +17,7 @@ Projet **indépendant** des applis Budget et factures (dépôts `OutilsMalins/Bu
 ## Hébergement et comptes
 
 - Dépôt : `OutilsMalins/Pronos-Loto-Foot` (public). Adresse prévue : https://outilsmalins.github.io/Pronos-Loto-Foot/ (GitHub Pages, branche `main`, dossier racine — à activer par l'utilisateur).
-- Firebase : projet `prono-a-deux` (créé par l'utilisateur), connexion Google, Firestore. Config web à mettre dans `config.js` (`FIREBASE`), elle n'est pas secrète.
+- Firebase : projet « Loto Foot » (id `loto-foot-171b8`, formule Spark), connexion Google, Firestore `(default)`. Config web dans `config.js` (`FIREBASE`), elle n'est pas secrète.
 - Comptes autorisés : Tani et Julien (adresses Gmail, **jamais dans le dépôt**).
 
 ## Fichiers
@@ -27,16 +27,30 @@ index.html      la page (en-tête pelouse, onglets Bulletin / Rapports)
 style.css       style de la maquette (Barlow / Barlow Condensed, clair/sombre, cases 34 px, cartes < 760 px)
 config.js       réglages : clubs de Ligue 2 de la saison, prix d'une combinaison, grilles autorisées, config Firebase
 app.js          toute l'appli (rendu innerHTML + délégation d'événements, comme la maquette)
-tests/smoke.js  test Playwright (aperçu en mémoire) : calculs, secret des grilles, commune, flash, rapports, captures 390 px et 1280 px
+firestore.rules COPIE DE RÉFÉRENCE des règles (adresses FACTICES ; les vraies se collent dans la console)
+tests/smoke.js       Playwright, mode aperçu (?apercu) : calculs, secret des grilles, commune, flash, rapports, captures 390/1280 px
+tests/rules.test.js  règles dans l'émulateur Firestore (48 cas)
+tests/web.test.js    page réelle + émulateur (auth + base) + deux navigateurs Tani/Julien (24 vérifications)
+tests/package.json, tests/firebase.json   outils de test (firebase-tools, rules-unit-testing, SDK servi en local)
 ```
 
-Commande : `node tests/smoke.js` (Playwright est déjà installé dans l'environnement cloud). Captures dans `tests/captures/` (ignorées par git).
+Commandes :
+```bash
+node tests/smoke.js                 # Playwright déjà installé dans l'environnement cloud
+cd tests && npm install             # une fois (Java requis pour l'émulateur)
+npm run test:rules
+npm run test:web
+```
+Captures dans `tests/captures/` (ignorées par git).
 
 ## Architecture de `app.js`
 
 - **Adaptateur de données `db`** : `listenCol(col, cb, err)`, `listenDoc(chemin, cb, err)`, `set(chemin, données, {merge})`, `del(chemin)`.
   - `memoireDB()` = mode **aperçu** (config `FIREBASE: null`) : en mémoire, et il **imite les règles Firestore** (grille de l'autre illisible avant les deux validations, écriture interdite après sa validation, commune seulement après le dévoilement). Le bouton « Aperçu, je suis Tani / Julien » simule l'autre téléphone (`setUser` + `startData()`).
-  - Adaptateur Firebase : **à écrire (étape 2)**, même interface.
+  - `firebaseDB(fs)` : Firestore, SDK « compat » 10.14.1 chargé depuis gstatic **seulement** en mode Firebase (`fbStart`). `window.__PRONO_EMU` / `__PRONO_SDK` (tests) : émulateur et SDK local ; `__prono.connexionTest(email)` connecte un faux compte Google dans l'émulateur.
+- **Mode** : `config.FIREBASE` rempli → Firebase ; `?apercu` dans l'adresse (ou `FIREBASE: null`) → aperçu en mémoire.
+- **Connexion** (`phase` : load | login | refus | erreur | gate | ok) : Google par popup (`signInWithPopup`, repli `signInWithRedirect` si popup bloquée). `identifier()` lit `users/{uid}.nom` et vérifie `joueurs/{nom}.uid` ; sinon écran « Qui es-tu ? » (`claim`). « Changer » (`quitter`) libère `joueurs/{nom}` et `users/{uid}`. Compte hors liste → refus des règles → écran « Compte non autorisé ».
+- **Dévoilement** : la validation de l'autre arrive du serveur → réécoute. Sa propre validation apparaît localement avant d'être enregistrée : la lecture est refusée un instant → nouvel essai (`essais`, jusqu'à 6 fois).
 - **Pronos écoutés document par document** (`syncPronos`) : une écoute de toute la collection `pronos` serait refusée par Firestore. Un refus = `HID` (« cachée ») ; quand les deux validations existent, l'écoute est relancée.
 - **Enregistrements regroupés** (`save`, 400 ms ; `PEND` = pas encore envoyé, `flushAll()` avant de valider). Les modifications `merge` d'une même grille s'additionnent dans `PEND`.
 - Suppression d'une grille : **la grille d'abord**, puis pronos / validations / flash (les règles n'autoriseront ce ménage que si la grille n'existe plus).
@@ -65,9 +79,9 @@ Combinaisons = produit du nombre de signes ; mise = combinaisons × prix. Polyn�
 ## Avancement
 
 1. ✅ Page tirée de la maquette, aperçu en mémoire, tests (05/12/2026).
-2. ⏳ Firebase : connexion Google, « Qui es-tu ? », adaptateur Firestore.
-3. Règles Firestore strictes + tests dans l'émulateur (secret des grilles perso ; suppression après la grille).
-4. GitHub Pages (Settings → Pages → Deploy from a branch → main / root) ; domaine `outilsmalins.github.io` déjà autorisé dans Firebase Auth.
+2. ✅ Firebase : connexion Google, « Qui es-tu ? », adaptateur Firestore (05/12/2026). Testé avec l'émulateur, **pas encore avec le vrai projet ni sur un vrai téléphone** (popup Google dans l'appli posée sur l'écran d'accueil d'un iPhone : non vérifié).
+3. ✅ Règles strictes écrites et testées (émulateur). L'utilisateur avait collé des règles provisoires (seulement les deux e-mails) le 05/12 ; les règles complètes sont à coller dans la console (avec les vraies adresses).
+4. GitHub Pages (Settings → Pages → Deploy from a branch → main / root) : à faire par l'utilisateur (l'API Pages est refusée depuis l'environnement cloud). Domaine `outilsmalins.github.io` à autoriser dans Firebase Auth (demandé à l'utilisateur, pas vérifié).
 5. Workflow de récupération des grilles (lundi et jeudi ~10h12 Paris + manuel) : Pronosoft (vérifier ses conditions d'utilisation avant) + numéro FDJ ; compte de service en secret GitHub ; ne touche jamais résultats/rapports/prix/pronos/validations/flash ; matchs changés avec pronos existants → champ `alerte`.
 6. Scan de ticket **gratuit** : Tesseract.js dans le navigateur, testé sur une vraie photo ; sinon IA à offre gratuite derrière un relais gratuit (à vérifier). Toujours une vérification avant d'enregistrer.
 7. Flash « prudent / audacieux / malin » à nous (source gratuite de cotes ou de classement à trouver).

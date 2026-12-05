@@ -49,10 +49,23 @@ function memoireDB(){
   };
 }
 
+/* ---------- Adaptateur Firebase (Firestore, SDK « compat ») ---------- */
+function firebaseDB(fs){
+  return{
+    local:false,
+    setUser(){},
+    listenCol(col,cb,err){return fs.collection(col).onSnapshot(s=>{const o={};s.forEach(d=>{o[d.id]=d.data()});cb(o)},e=>{if(err)err(e)})},
+    listenDoc(p,cb,err){return fs.doc(p).onSnapshot(d=>cb(d.exists?d.data():null),e=>{if(err)err(e)})},
+    set(p,data,o){return o&&o.merge?fs.doc(p).set(data,{merge:true}):fs.doc(p).set(data)},
+    del(p){return fs.doc(p).delete()}
+  };
+}
+
 /* ---------- État ---------- */
 let S={g:{},p:{},v:{},f:{},j:{}},db=null,moi=null,local=true,ready=false;
+let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase (Firebase) : load | login | refus | erreur | gate | ok
 let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null;
-const subs=[],pronoSubs={};
+const subs=[],pronoSubs={},essais={};
 const app=document.getElementById('app'),noteEl=document.getElementById('note'),note=t=>noteEl.textContent=t;
 let fT;const flash=t=>{note(t);clearTimeout(fT);fT=setTimeout(()=>note(''),3500)};
 const msgErr=e=>e&&e.code==='permission-denied'?'Refusé : cette modification n’est pas permise (grille déjà validée ?).':'Échec de l’enregistrement, réessaie.';
@@ -67,9 +80,13 @@ const del=path=>db.del(path).catch(e=>flash(msgErr(e)));
 // garde les modifications locales pas encore envoyées quand la base renvoie des données
 const withPend=(col,o)=>{Object.keys(PEND).forEach(p=>{if(p.startsWith(col+'/'))o[p.slice(col.length+1)]=PEND[p].merge?{...(o[p.slice(col.length+1)]||{}),...PEND[p].data}:PEND[p].data});return o};
 
-function startData(){
+function stopData(){
   subs.splice(0).forEach(u=>u());Object.keys(pronoSubs).forEach(k=>{pronoSubs[k]();delete pronoSubs[k]});
+  if(jSub){jSub();jSub=null}
   S={g:{},p:{},v:{},f:{},j:{}};ready=false;flEdit=null;
+}
+function startData(){
+  stopData();
   subs.push(db.listenCol('grilles',o=>{S.g=withPend('grilles',o);ready=true;syncPronos();render()},()=>{ready=true;note('Grilles indisponibles pour le moment.');render()}));
   subs.push(db.listenCol('valid',o=>{S.v=o;syncPronos();render()},()=>{}));
   subs.push(db.listenCol('flash',o=>{S.f=withPend('flash',o);render()},()=>{}));
@@ -80,7 +97,10 @@ function syncPronos(){
   Object.keys(S.g).forEach(gid=>P.forEach(p=>{const key=gid+'_'+p.k;
     if(pronoSubs[key]&&!(S.p[key]===HID&&revealed(gid)))return;
     if(pronoSubs[key])pronoSubs[key]();
-    pronoSubs[key]=db.listenDoc('pronos/'+key,d=>{if(PEND['pronos/'+key])return;S.p[key]=d;render()},()=>{S.p[key]=HID;render()})}));
+    pronoSubs[key]=db.listenDoc('pronos/'+key,d=>{essais[key]=0;if(PEND['pronos/'+key])return;S.p[key]=d;render()},()=>{S.p[key]=HID;render();
+      // Dévoilement vu avant que le serveur ait enregistré la 2e validation (affichage immédiat de Firestore) :
+      // la lecture est refusée une fraction de seconde trop tôt, on réessaie.
+      if(revealed(gid)&&(essais[key]=(essais[key]||0)+1)<=6)setTimeout(()=>{if(S.p[key]===HID&&revealed(gid)&&pronoSubs[key]){pronoSubs[key]();delete pronoSubs[key];syncPronos()}},800*essais[key])})}));
   Object.keys(pronoSubs).forEach(key=>{const m=KEYRE.exec(key);if(m&&!S.g[m[1]]){pronoSubs[key]();delete pronoSubs[key];delete S.p[key]}});
 }
 
@@ -115,16 +135,67 @@ function renderTop(){
   const el=document.getElementById('me');
   if(local){el.className='me';el.innerHTML='<span>Aperçu, je suis</span>'+ME.map(p=>`<button data-me="${p.k}" aria-pressed="${p.k===moi}" style="--x:${p.c}">${p.n}</button>`).join('')}
   else if(moi){el.className='who';el.innerHTML=`<span>Connecté : ${pname(moi)}</span><button data-act="quit">Changer</button>`}
+  else if(usr){el.className='who';el.innerHTML=`<button data-act="logout">Se déconnecter</button>`}
   else{el.className='';el.innerHTML=''}
   const r=location.hash==='#rapports';document.getElementById('tb').setAttribute('aria-current',r?'false':'page');document.getElementById('tr').setAttribute('aria-current',r?'page':'false');
 }
 const ro=typeof ResizeObserver==='function'?new ResizeObserver(()=>drawCum()):null;
 function render(){
   renderTop();const a=document.activeElement,aid=a&&a.id,val=a&&a.value;
-  app.innerHTML=!ready?'<p>Chargement…</p>':!moi?'<p>Connexion…</p>':location.hash==='#rapports'?viewRap():viewBul();
+  const pages=()=>!ready?'<p>Chargement…</p>':location.hash==='#rapports'?viewRap():viewBul();
+  app.innerHTML=local?(moi?pages():'<p>Chargement…</p>'):phase==='login'?viewLogin():phase==='refus'?viewRefus():phase==='erreur'?viewErreur():phase==='gate'?viewGate():phase==='ok'?pages():'<p>Chargement…</p>';
   if(aid&&a.tagName==='INPUT'&&a.type!=='file'){const n=document.getElementById(aid);if(n&&n!==a){n.value=val;n.focus()}}
   if(ro){ro.disconnect();const c=document.getElementById('cumfig');if(c)ro.observe(c)}
   drawCum();
+}
+
+/* ---------- Connexion ---------- */
+function viewLogin(){
+  return`<div class="card gate"><h2>Connecte-toi pour jouer</h2><p class="sub">Avec ton compte Google. L’appli est réservée à Tani et Julien.</p>
+  <div class="row"><button class="go" data-act="login">Se connecter avec Google</button></div></div>`;
+}
+function viewRefus(){
+  return`<div class="card gate"><h2>Compte non autorisé</h2><p class="sub">Le compte ${esc(usr&&usr.email)} n’a pas accès à cette appli. Elle est réservée aux comptes Google de Tani et Julien.</p>
+  <div class="row"><button data-act="logout">Changer de compte</button></div></div>`;
+}
+function viewErreur(){
+  return`<div class="card gate"><h2>Connexion impossible</h2><p class="sub">La base ne répond pas. Vérifie ta connexion internet, puis réessaie.</p>
+  <div class="row"><button class="go" data-act="retry">Réessayer</button><button data-act="logout">Se déconnecter</button></div></div>`;
+}
+function viewGate(){
+  return`<div class="card gate"><h2>Qui es-tu ?</h2><p class="sub">Ce choix est lié à ton compte Google (${esc(usr&&usr.email)}). Ta grille perso reste invisible pour l’autre tant que vous n’avez pas validé tous les deux.</p>
+  <div class="sw" style="margin-top:16px">${ME.map(p=>{const j=S.j[p.k],pris=!!(j&&j.uid&&j.uid!==usr.uid);return`<button data-claim="${p.k}" ${pris||claiming?'disabled':''} style="color:${p.c}">${p.n}${pris?' (déjà pris)':''}</button>`}).join('')}</div></div>`;
+}
+const loginErr=e=>{const c=e&&e.code||'';
+  if(c==='auth/unauthorized-domain')return'Ce site n’est pas autorisé dans Firebase : Authentication → Paramètres → Domaines autorisés → ajouter outilsmalins.github.io.';
+  if(c==='auth/network-request-failed')return'Pas de réseau : réessaie.';
+  return'Connexion impossible ('+c+').'};
+async function login(){
+  const pr=new firebase.auth.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
+  try{await auth.signInWithPopup(pr)}
+  catch(e){const c=e&&e.code;
+    if(c==='auth/popup-blocked'||c==='auth/operation-not-supported-in-this-environment'){try{await auth.signInWithRedirect(pr)}catch(e2){flash(loginErr(e2))}}
+    else if(c!=='auth/popup-closed-by-user'&&c!=='auth/cancelled-popup-request')flash(loginErr(e))}
+}
+async function identifier(){
+  phase='load';render();
+  try{
+    const d=await fsdb.doc('users/'+usr.uid).get(),nom=d.exists?d.data().nom:null;
+    if(nom&&ME.some(p=>p.k===nom)){const jd=await fsdb.doc('joueurs/'+nom).get();if(jd.exists&&jd.data().uid===usr.uid){entrer(nom);return}}
+    phase='gate';if(jSub)jSub();jSub=db.listenCol('joueurs',o=>{S.j=o;render()},()=>{});render();
+  }catch(e){phase=e&&e.code==='permission-denied'?'refus':'erreur';render()}
+}
+function entrer(nom){moi=nom;phase='ok';startData();render()}
+async function claim(k){
+  if(!usr||claiming)return;claiming=true;render();
+  try{const j=S.j[k];if(!(j&&j.uid===usr.uid))await fsdb.doc('joueurs/'+k).set({uid:usr.uid});await fsdb.doc('users/'+usr.uid).set({nom:k});claiming=false;entrer(k)}
+  catch(e){claiming=false;flash(e&&e.code==='permission-denied'?pname(k)+' est déjà pris par un autre compte.':'Impossible d’enregistrer ton choix, réessaie.');render()}
+}
+async function quitter(){
+  await flushAll();const k=moi;stopData();moi=null;
+  try{await fsdb.doc('joueurs/'+k).delete()}catch(e){}
+  try{await fsdb.doc('users/'+usr.uid).delete()}catch(e){}
+  identifier();
 }
 
 /* ---------- Bulletin ---------- */
@@ -270,6 +341,7 @@ function exemple(){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
+  if(ds.claim){claim(ds.claim);return}
   if(ds.me&&local){if(ds.me===moi)return;flushAll().then(()=>{moi=ds.me;sv('moi',moi);db.setUser(moi);startData()});return}
   if(ds.sel){sel=ds.sel;sv('sel',sel);creating=false;confirmDel=false;flEdit=null;render();return}
   if(ds.pick!==undefined&&sel){const k=ds.k;if(k===moi&&validated(sel,moi))return;if(k!==moi&&!(k==='COMMUNE'&&revealed(sel)))return;
@@ -281,6 +353,10 @@ document.addEventListener('click',e=>{
   if(ds.flp&&sel&&flEdit){const L=flashOf(sel,moi).lignes,l=L[flEdit.li];if(!l)return;let v=l[flEdit.i];v=v.includes(ds.flp)?v.replace(ds.flp,''):v+ds.flp;l[flEdit.i]=SG.filter(x=>v.includes(x)).join('');setFlash(L);return}
   if(ds.fldel!==undefined&&sel){const L=flashOf(sel,moi).lignes;L.splice(+ds.fldel,1);flEdit=null;setFlash(L);return}
   const a=ds.act;
+  if(a==='login'){login();return}
+  if(a==='logout'){flushAll().then(()=>auth.signOut());return}
+  if(a==='retry'){identifier();return}
+  if(a==='quit'&&!local){quitter();return}
   if(a==='flnext'){if(flEdit&&flEdit.i<7)flEdit={li:flEdit.li,i:flEdit.i+1};else flEdit=null;render();return}
   if(a==='valid'&&sel){valider();return}
   if(a==='unvalid'&&sel){if(revealed(sel))return;del('valid/'+sel+'_'+moi);return}
@@ -310,12 +386,24 @@ window.addEventListener('hashchange',render);
 window.addEventListener('beforeunload',()=>{flushAll()});
 
 /* ---------- Démarrage ---------- */
-render();
-if(!CFG.FIREBASE){
-  local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData();
-}else{
-  // Étape 2 : connexion Google + Firestore (à venir)
-  local=true;db=memoireDB();moi='TANI';db.setUser(moi);startData();
+const SDK='https://www.gstatic.com/firebasejs/10.14.1/';
+const charger=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>ko(new Error(src));document.head.appendChild(s)});
+async function fbStart(){
+  local=false;phase='load';render();
+  try{for(const f of['firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js'])await charger((window.__PRONO_SDK||SDK)+f)}
+  catch(e){phase='erreur';render();return}
+  firebase.initializeApp(CFG.FIREBASE);auth=firebase.auth();fsdb=firebase.firestore();
+  if(window.__PRONO_EMU){auth.useEmulator('http://127.0.0.1:9099',{disableWarnings:true});fsdb.useEmulator('127.0.0.1',8080)}
+  else fsdb.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+  db=firebaseDB(fsdb);
+  auth.getRedirectResult().catch(e=>flash(loginErr(e)));
+  auth.onAuthStateChanged(u=>{usr=u;stopData();moi=null;if(!u){phase='login';render();return}identifier()});
 }
-window.__prono={get S(){return S},get moi(){return moi},calc,legal};
+// « ?apercu » à la fin de l'adresse : mode aperçu (en mémoire) même quand Firebase est configuré.
+const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
+render();
+if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
+else fbStart();
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal};
+if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();

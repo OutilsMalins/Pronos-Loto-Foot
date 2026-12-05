@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 
-const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
+const URL = 'file://' + path.resolve(__dirname, '..', 'index.html') + '?apercu';
 const OUT = path.join(__dirname, 'captures');
 fs.mkdirSync(OUT, { recursive: true });
 let ok = 0, ko = 0;

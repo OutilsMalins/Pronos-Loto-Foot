@@ -36,7 +36,15 @@ window.PRONO_CONFIG = {
   // 2 doubles + 2 triples = 36 € (le maximum pour une grille).
   LF8_MAX_DOUBLES: { 0: 5, 1: 3, 2: 2, 3: 0 },
 
-  // Connexion Firebase (étape 2). Tant que c'est null, l'appli tourne en « aperçu » :
-  // données en mémoire seulement, rien n'est enregistré ni partagé.
-  FIREBASE: null
+  // Connexion Firebase (projet « Loto Foot »). Ce n'est pas un secret : ce sont les règles Firestore
+  // qui protègent les données. Mettre null pour revenir à l'« aperçu » (données en mémoire seulement).
+  // Ajouter « ?apercu » à l'adresse de la page donne aussi l'aperçu, sans toucher aux vraies données.
+  FIREBASE: {
+    apiKey: 'AIzaSyCETu69iehy1EUyOg0p-yp8WgBrZt5n074',
+    authDomain: 'loto-foot-171b8.firebaseapp.com',
+    projectId: 'loto-foot-171b8',
+    storageBucket: 'loto-foot-171b8.firebasestorage.app',
+    messagingSenderId: '922070922171',
+    appId: '1:922070922171:web:144a8d8ed0d4766fc04a9e'
+  }
 };
