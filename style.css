@@ -1,4 +1,4 @@
-/* Style repris de la maquette « Prono à deux ».
+/* Style repris de la maquette « Prono à deux » (appli renommée « Loto Foot » le 05/12/2026).
    Pelouse tondue, craie, bleu Tani, orange Julien, vert pour la grille commune, rouge carton.
    Polices : Barlow Condensed (titres, chiffres) et Barlow (texte). Clair ou sombre selon le téléphone. */
 :root{color-scheme:light dark;--bg:light-dark(#eef2ec,#08100c);--card:light-dark(#fff,#111b16);--soft:light-dark(#f5f8f4,#0d1612);--ink:light-dark(#0f1d16,#e4ede7);--mut:light-dark(#57695f,#8fa397);--line:light-dark(#dce4dd,#22302a);--pitch:light-dark(#0a4a2f,#07301f);--t:#2f6bff;--j:#e07b16;--co:light-dark(#0b7a4b,#2fbf77);--ok:#13924b;--ko:#d9443c;--sh:0 1px 2px rgba(0,0,0,.06),0 8px 24px -12px rgba(0,0,0,.18)}

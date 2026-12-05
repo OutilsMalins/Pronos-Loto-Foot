@@ -1,4 +1,4 @@
-# Prono à deux
+# Loto Foot (anciennement « Prono à deux »)
 
 Appli web de Tani et Julien pour leurs grilles **Loto Foot** (7, 8, 12 et 15) : grilles à venir récupérées sur le site FDJ, pronos perso cachés jusqu'à la validation des deux, grille commune, Loto Flash, résultats, dépenses et gains.
 

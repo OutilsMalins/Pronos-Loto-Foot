@@ -1,4 +1,4 @@
-# Prono à deux — récap pour Claude Code
+# Loto Foot (anciennement « Prono à deux ») — récap pour Claude Code
 
 Appli web de **Tani** et **Julien** pour leurs Loto Foot de la FDJ : **toutes les formules** (LF7, LF8, LF12, LF15 ; demande du 05/12/2026, au départ LF8 à dominante Ligue 2 seulement).
 Un robot GitHub récupère **toutes les grilles à venir** sur le site FDJ ; ils **choisissent** celles qu'ils jouent (« comme sur Pronosoft »).

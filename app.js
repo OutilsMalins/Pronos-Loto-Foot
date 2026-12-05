@@ -1,4 +1,4 @@
-/* Prono à deux : Loto Foot (7, 8, 12 et 15) pour Tani et Julien.
+/* Loto Foot (7, 8, 12 et 15) pour Tani et Julien.
    Repris de la maquette claude.ai. Les données passent par un « adaptateur » (db) :
    - aperçu (config FIREBASE = null) : en mémoire, avec les mêmes règles que Firestore (grilles perso cachées) ;
    - Firebase (étape 2) : même interface. */
