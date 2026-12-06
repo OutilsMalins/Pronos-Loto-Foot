@@ -143,4 +143,8 @@ Environnement « prono-a-deux » : hôtes autorisés www.fdj.fr, media.fdj.fr, c
    - Aucun pourcentage → `grillesHasard(n, nb, doubles, triples, déjà)` : chaque signe 1 chance sur 3, triples et doubles sur des matchs tirés au sort (paire du double au sort), **jamais deux fois la même grille ni une grille déjà dans les flash** (`mode:'hasard'`, étiquette « au hasard », pas de chance affichée). « Générer » à nouveau = autre tirage.
    - Au moins un pourcentage → `grillesPerso` (les plus probables, point 8 ; match vide = 1/3 chacun ; combinaisons déjà dans les flash pas refaites), `mode:'perso'` « selon tes pourcentages ».
    - Boutons « Remplir avec l’estimation de l’appli » (`ppestim`, chances du robot) et « Tout effacer (retour au hasard) » (`ppreset`).
+12. ✅ 06/12/2026, demande : « quand on met en commun nos grilles, mettre aussi en commun nos pourcentages et recalculer les grilles avec les pourcentages cumulés des deux ».
+   - Onglet Pronos, une fois les deux grilles dévoilées : carte « Grille commune selon vos pourcentages » (`viewCommunPct`). `ppCommun(g)` : pourcentages de Tani et de Julien (`flash.pp`, saisis dans Loto Flash), chacun ramené à 100 %, **moyenne** match par match ; un seul a rempli → ses chiffres ; personne → 1/3 (à égalité, l'ordre 1, N, 2 décide : le 1 est pris, ce n'est pas du hasard).
+   - Triples / doubles (limites FDJ) → « Calculer la grille commune » (`grillesPerso(ppCommun, 1, …)`) → aperçu, chance, mise → « Mettre dans la grille commune » (`setPick('COMMUNE')`, remplace l'actuelle, prévenu).
+   - Limite connue : les pourcentages sont dans `flash/…` (lisibles par l'autre avant le dévoilement, règles inchangées).
 

@@ -75,6 +75,20 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(await page.locator('[data-act=unvalid]').count() === 0, 'plus d’« Annuler ma validation » après le dévoilement');
   check(await page.locator('text=d’accord sur 0/8').count() === 1, 'compteur « d’accord sur 0/8 » (aucun prono identique)');
 
+  check(/Grille commune selon vos pourcentages/.test(await page.locator('#app').innerText()) && /Ni Tani ni Julien n’a mis de pourcentages/.test(await page.locator('#app').innerText()), 'après le dévoilement : carte « Grille commune selon vos pourcentages »');
+  const cm = await page.evaluate(() => {
+    const P = window.__prono, S = P.S, g = { id: 'lf7-test', formule: 'lf7' };
+    S.f['lf7-test_TANI'] = { pp: [{ '1': 80, N: 20, '2': '' }, { '1': 50, N: 50, '2': 0 }, {}, {}, {}, {}, {}] };
+    S.f['lf7-test_JULIEN'] = { pp: [{ '1': 60, N: 0, '2': 40 }, { '1': '', N: '', '2': '' }, { '1': 1, N: 1, '2': 2 }, {}, {}, {}, {}] };
+    const C = P.ppCommun(g), l = P.grillesPerso(C, 1, 0, 0).lignes[0];
+    delete S.f['lf7-test_TANI']; delete S.f['lf7-test_JULIEN'];
+    const r = x => [x['1'], x.N, x['2']].map(v => Math.round(v * 100)).join('/');
+    return { m0: r(C[0]), m1: r(C[1]), m2: r(C[2]), m3: r(C[3]), l: l.c.slice(0, 3).join('') };
+  });
+  check(cm.m0 === '70/10/20', 'pourcentages en commun : moyenne des deux (Tani 80/20/0 + Julien 60/0/40 → 70/10/20)');
+  check(cm.m1 === '50/50/0' && cm.m2 === '25/25/50' && cm.m3 === '33/33/33', '… un seul a rempli : ses chiffres ; personne : 1 chance sur 3');
+  check(cm.l === '112' || cm.l === 'N12', 'grille commune calculée sur les pourcentages en commun (' + cm.l + ')');
+
   console.log('Grille commune, résultats, rapports');
   await page.click('[data-copy=TANI]'); await wait(500);
   await vueTab('mise');
@@ -267,6 +281,20 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(tk.doutes === 0, 'ticket : aucune case douteuse quand les lectures sont d\'accord');
   check(tk.cases.join(',') === 'N,2,1N,12,1N2', 'ticket : cases doubles et triples (1N-, 1-2, 1N2) lues par la position');
   check(tk.casse[1] === true, 'ticket : case illisible marquée « à vérifier »');
+
+  console.log('Grille commune selon vos pourcentages (écran)');
+  await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(200);
+  await page.click(`[data-sel="${gid}"]`); await wait();
+  await vueTab('flash'); await page.click('.ppd summary'); await wait();
+  await page.fill('#pp0_2', '90'); await page.locator('#pp0_2').blur(); await wait(500);
+  await vueTab('pronos');
+  check(/1\/8 match rempli/.test(await page.locator('#app').innerText()), 'la carte voit le pourcentage de Julien (1/8 match)');
+  await page.selectOption('#cmDb', '1'); await wait();
+  await page.click('[data-act=cmcalc]'); await wait();
+  await page.screenshot({ path: path.join(OUT, 'tel-9-commune-pourcentages.png'), fullPage: true });
+  await page.click('[data-act=cmok]'); await wait(600);
+  const cmc = (await S()).p[gid + '_COMMUNE'].c;
+  check(cmc[0] === '2' && cmc.filter(v => v.length === 2).length === 1 && cmc.every(Boolean), 'grille commune remplie : le 2 à 90 % au match 1, un double, 8 matchs');
 
   console.log('Ordinateur (1280 px)');
   await page.setViewportSize({ width: 1280, height: 900 });

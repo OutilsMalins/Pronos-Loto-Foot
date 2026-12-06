@@ -222,3 +222,10 @@ button:active:not(:disabled){transform:scale(.97)}
   main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   .brand h1{font-size:32px}
 }
+/* grille commune selon vos pourcentages */
+.cpl{display:grid;gap:6px;margin:10px 0}
+.cpr{display:grid;grid-template-columns:1fr repeat(3,62px);gap:6px;align-items:center;padding:6px 8px;border-radius:12px;background:var(--soft)}
+.cpr small{display:block;color:var(--mut);font-size:12px}
+.cpv{text-align:center;font-weight:700;font-size:14px}
+.cpv i{display:block;font-style:normal;font-size:11px;color:var(--mut)}
+@media (max-width:520px){.cpr{grid-template-columns:repeat(3,1fr)}.cpr .ppm{grid-column:1/-1}}

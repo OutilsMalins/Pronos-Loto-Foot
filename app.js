@@ -83,6 +83,7 @@ function firebaseDB(fs){
 /* ---------- État ---------- */
 let S={g:{},p:{},v:{},f:{},j:{}},db=null,moi=null,local=true,ready=false;
 let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase (Firebase) : load | login | refus | erreur | gate | ok
+let cmDb=0,cmTr=0,cmRes=null;
 let reglages=null,reglErr=false,ppD=null,ppGid=null,ppNb='1',ppDb=0,ppTr=0,ppRes=null;
 let vue=ld('vue')||'pronos';
 let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null;
@@ -441,7 +442,7 @@ function viewGrid(g){
     <div class="row">${confirmDel?`<span>Supprimer la grille, ses pronos et ses flash ?</span><button class="danger" data-act="delok">Oui, supprimer</button><button data-act="delno">Non</button>`:'<button class="danger" data-act="del">Supprimer la grille</button>'}</div></div>
   <div class="card"><h2 style="font-size:28px;margin-bottom:12px">Résultat de la grille</h2><div class="pc">${cards}</div></div></div>`;
   return tete+`<div class="card" style="margin-top:12px"><div class="hd"><span>Match</span>${P.map(p=>`<span style="--x:${p.c}"><i></i>${p.k===moi?p.n+' (toi)':p.n}</span>`).join('')}<span>Résultat</span></div>
-  ${rows}${ft}${valBar(g)}</div>`;
+  ${rows}${ft}${valBar(g)}</div>${rv?viewCommunPct(g):''}`;
 }
 
 /* ---------- Loto Flash ---------- */
@@ -470,6 +471,33 @@ function viewFlash(g){
    pas encore couvertes par les précédentes (base = combinaison la plus probable restante, puis triples et doubles placés là où
    ils ajoutent le plus). Méthode « gloutonne » : pas garantie la meilleure possible, mais la chance affichée est exacte
    d'après les pourcentages (les combinaisons couvertes sont distinctes, leurs chances s'additionnent). */
+/* Pourcentages en commun (demande de l'utilisateur, 06/12/2026) : quand les deux grilles sont dévoilées, les pourcentages de Tani
+   et de Julien (saisis dans Loto Flash) sont mis en commun : moyenne des deux, match par match (chacun ramené à 100 % d'abord) ;
+   un match rempli par un seul : ses chiffres ; par aucun : 1 chance sur 3. La grille commune est recalculée avec ces chiffres. */
+const ppDe=(gid,k)=>{const d=S.f[gid+'_'+k];return d&&Array.isArray(d.pp)?d.pp:null};
+const pct1=x=>{if(!x||SG.every(s=>vide(x[s])))return null;const v=SG.map(s=>Math.max(0,+x[s]||0)),t=v[0]+v[1]+v[2];return t>0?{'1':v[0]/t,N:v[1]/t,'2':v[2]/t}:null};
+function ppCommun(g){const A=ppDe(g.id,'TANI'),B=ppDe(g.id,'JULIEN');
+  return Array.from({length:nOf(g)},(_,i)=>{const t=pct1(A&&A[i]),j=pct1(B&&B[i]),L=[t,j].filter(Boolean);
+    const m=L.length?Object.fromEntries(SG.map(s=>[s,L.reduce((a,x)=>a+x[s],0)/L.length])):{'1':1/3,N:1/3,'2':1/3};return{...m,t,j}})}
+function viewCommunPct(g){
+  const n=nOf(g),f=fOf(g),M=Array.isArray(g.matchs)?g.matchs:[],C=ppCommun(g),nb=C.filter(x=>x.t||x.j).length;
+  cmTr=Math.min(cmTr,maxTr(f));cmDb=Math.min(cmDb,maxDb(f,cmTr));
+  const pc=v=>Math.round(v*100);
+  const qui=x=>x.t&&x.j?`Tani ${SG.map(s=>pc(x.t[s])).join('/')} · Julien ${SG.map(s=>pc(x.j[s])).join('/')}`:x.t?'Tani seul':x.j?'Julien seul':'personne : 1 chance sur 3';
+  const rows=C.map((x,i)=>{const m=M[i]||{};return`<div class="cpr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}<small>${qui(x)}</small></span>${SG.map(s=>`<span class="cpv"><i>${s}</i>${pc(x[s])} %</span>`).join('')}</div>`}).join('');
+  const sel=(id,max,v)=>`<select id="${id}">${Array.from({length:max+1},(_,k)=>`<option value="${k}"${k===v?' selected':''}>${k}</option>`).join('')}</select>`;
+  const r=cmRes&&cmRes.gid===g.id?cmRes:null,com=picks(g.id,'COMMUNE')||[];
+  const res=r?`<div class="ppres"><div class="fl8"><span class="k">C</span>${r.c.map(v=>`<span class="b on ro" style="--x:var(--co)">${esc(sig(v))}</span>`).join('')}</div>
+    <p>Chance d’avoir les ${n} bons avec cette grille : <b>${chance(r.pr)||'quasi nulle'}</b>, d’après vos pourcentages en commun. Mise : <b>${eur(Math.pow(2,cmDb)*Math.pow(3,cmTr)*prixOf(g))}</b>.</p>
+    ${com.some(Boolean)?'<p class="warn">Elle remplacera la grille commune actuelle.</p>':''}
+    <div class="row"><button class="go" data-act="cmok">Mettre dans la grille commune</button><button data-act="cmno">Annuler</button></div></div>`:'';
+  return`<div class="card" style="margin-top:12px"><h2 style="font-size:26px">Grille commune selon vos pourcentages</h2>
+  <p class="sub">${nb?`Vos pourcentages (onglet Loto Flash) sont mis en commun : la moyenne des deux, match par match. ${nb}/${n} match${nb>1?'s':''} rempli${nb>1?'s':''} par au moins l’un de vous.`:'Ni Tani ni Julien n’a mis de pourcentages pour cette grille (onglet Loto Flash → « Pourcentages des matchs »).'}</p>
+  ${nb?`<div class="cpl">${rows}</div>
+  <div class="fl"><label>Triples${sel('cmTr',maxTr(f),cmTr)}</label><label>Doubles${sel('cmDb',maxDb(f,cmTr),cmDb)}</label></div>
+  <div class="row"><button class="go" data-act="cmcalc">Calculer la grille commune</button></div>${res}
+  <p class="leg">La grille prend les signes les plus probables d’après vos pourcentages en commun, puis place les triples et les doubles là où ils ajoutent le plus de chances. Ce n’est pas une prédiction.</p>`:''}</div>`;
+}
 function ppNorm(pp,n){return Array.from({length:n},(_,i)=>{const x=pp&&pp[i]||{},v=SG.map(s=>Math.max(0,+x[s]||0)),t=v[0]+v[1]+v[2];
   return t>0?{'1':v[0]/t,N:v[1]/t,'2':v[2]/t}:{'1':1/3,N:1/3,'2':1/3}})}
 // Pourcentages : vides par défaut (= grilles au hasard). Une case vide vaut 0 ; un match tout vide = 1 chance sur 3.
@@ -683,6 +711,9 @@ document.addEventListener('click',e=>{
     const F=flashOf(id,moi);scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
     setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash.');window.scrollTo(0,0);return}
   if(a==='ppno'){ppRes=null;render();return}
+  if(a==='cmcalc'&&sel&&revealed(sel)){const g=G(sel),x=grillesPerso(ppCommun(g),1,cmDb,cmTr);if(x.lignes[0])cmRes={gid:sel,c:x.lignes[0].c,pr:x.lignes[0].pr};render();return}
+  if(a==='cmok'&&sel&&cmRes&&cmRes.gid===sel&&revealed(sel)){setPick('COMMUNE',cmRes.c.slice());cmRes=null;flash('Grille commune remplie avec vos pourcentages.');return}
+  if(a==='cmno'){cmRes=null;render();return}
   if(a==='ppreset'&&sel){const key=sel+'_'+moi;if(S.f[key]){const d={...S.f[key]};delete d.pp;S.f[key]=d;save('flash/'+key,d)}ppD=null;ppRes=null;render();return}
   if(a==='ppestim'&&sel){ppD=ppEstim(G(sel));ppRes=null;const key=sel+'_'+moi;S.f[key]={...(S.f[key]||{g:sel,j:moi,lignes:[]}),pp:ppD.map(x=>({...x}))};save('flash/'+key,S.f[key]);render();return}
   if(a==='ppcalc'&&sel&&ppD){const g=G(sel);if(passee(g))return;const prix=flashOf(sel,moi).prix,nb=Math.min(200,Math.floor(num(ppNb)||0)),type={d:ppDb,t:ppTr,cout:Math.pow(2,ppDb)*Math.pow(3,ppTr)*prix};
@@ -725,6 +756,8 @@ document.addEventListener('change',e=>{const t=e.target;
     db.set('reglages/commun',{limite:v},{merge:true}).then(()=>flash(v?'Limite enregistrée.':'Limite retirée.'),e=>flash(e&&e.code==='permission-denied'?'Refusé : les règles Firebase doivent être mises à jour pour la limite.':'Échec de l’enregistrement, réessaie.'));render();return}
   if(t.id==='ppN'){const v=num(t.value);ppNb=v?String(Math.min(200,Math.floor(v))):'';ppRes=null;render();return}
   if(t.id==='ppB'){const v=num(t.value),c=Math.pow(2,ppDb)*Math.pow(3,ppTr)*flashOf(sel,moi).prix;ppNb=v?String(Math.min(200,Math.floor(v/c+1e-9))):'';if(v&&v<c)flash('Mise trop petite : une grille coûte '+eur(c)+'.');ppRes=null;render();return}
+  if(t.id==='cmTr'){cmTr=+t.value||0;cmRes=null;render();return}
+  if(t.id==='cmDb'){cmDb=+t.value||0;cmRes=null;render();return}
   if(t.id==='ppTr'){ppTr=+t.value||0;ppRes=null;render();return}
   if(t.id==='ppDb'){ppDb=+t.value||0;ppRes=null;render();return}
   if(t.dataset&&t.dataset.pp!==undefined&&sel&&ppD){const v=t.value.trim()===''?'':num(t.value);if(v===null||v>100){flash('Pourcentage entre 0 et 100.');render();return}
@@ -759,6 +792,6 @@ const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
 render();
 if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
 else fbStart();
-window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},grillesPerso,grillesHasard,ppNorm,typesGrille,saisonDe,equilibre,rappels};
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},grillesPerso,grillesHasard,ppCommun,ppNorm,typesGrille,saisonDe,equilibre,rappels};
 if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();
