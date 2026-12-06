@@ -84,6 +84,7 @@ function firebaseDB(fs){
 let S={g:{},p:{},v:{},f:{},j:{}},db=null,moi=null,local=true,ready=false;
 let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase (Firebase) : load | login | refus | erreur | gate | ok
 let reglages=null,reglErr=false,ppD=null,ppGid=null,ppNb='1',ppDb=0,ppTr=0,ppRes=null;
+let vue=ld('vue')||'pronos';
 let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null;
 const subs=[],pronoSubs={},essais={};
 const app=document.getElementById('app'),noteEl=document.getElementById('note'),note=t=>noteEl.textContent=t;
@@ -366,7 +367,7 @@ async function quitter(){
 function viewBul(){
   const gs=mesGrilles();if(!sel||!S.g[sel]||S.g[sel].choisie===false){const up=gs.find(g=>String(g.date)>=today());sel=(up||gs[gs.length-1]||{}).id}
   const rail=`<div class="rail">${gs.map(g=>{const n=nOf(g),r=resOf(g).filter(Boolean).length,st=r===n?'terminée':r?r+'/'+n+' résultats':played(g)?'jouée':revealed(g.id)?'grilles dévoilées':validated(g.id,moi)?'ta grille est validée':'à pronostiquer';
-    return`<button class="gc" data-sel="${esc(g.id)}" aria-current="${g.id===sel&&!creating}"><b>LF${fk(g).slice(2)} ${g.numero?'n°'+esc(g.numero):'pré-liste'}</b><small>${fdate(g.date)} · ${st}</small></button>`}).join('')}<a class="gc add" href="#grilles"><b>+ Choisir</b><small>dans les grilles à venir</small></a><button class="gc" data-act="new"><b>+ À la main</b><small>une grille pas encore listée</small></button></div>`;
+    return`<button class="gc f-${fk(g)}" data-sel="${esc(g.id)}" aria-current="${g.id===sel&&!creating}"><b>LF${fk(g).slice(2)} ${g.numero?'n°'+esc(g.numero):'pré-liste'}</b><small>${fdate(g.date)} · ${st}</small></button>`}).join('')}<a class="gc add" href="#grilles"><b>+ Choisir</b><small>dans les grilles à venir</small></a><button class="gc" data-act="new"><b>+ À la main</b><small>une grille pas encore listée</small></button></div>`;
   const apercu=local?`<p class="pre"><b>Aperçu</b> : tout reste dans cette page, rien n’est enregistré ni partagé (sans « ?apercu » dans l’adresse, l’appli utilise la vraie base). Touche « Tani » ou « Julien » en haut pour voir l’écran de chacun.</p>`:'';
   const vide=`<div class="card"><h2>Aucune grille choisie</h2><p class="sub">Choisis une grille dans l’onglet « Grilles à venir », ou ajoute-la à la main avec le bouton ci-dessus.</p>${local?'<div class="row"><button data-act="exemple">Créer une grille d’exemple (fictive)</button></div>':''}</div>`;
   return apercu+viewScan()+rappels(gs)+rail+(creating?viewForm():sel?viewGrid({id:sel,...S.g[sel]}):vide);
@@ -409,6 +410,12 @@ function valBar(g){
   const bad=me.full&&!me.legal;
   return`<div class="val"><p>${vo?`<b>${pname(o)} a validé sa grille.</b> `:''}Remplis ta colonne puis valide : elle sera verrouillée et ${pname(o)} ne la verra qu’une fois sa propre grille validée.${bad?` <span class="warn">Attention : ${multTxt(me)}, la FDJ refuse cette grille.</span>`:''}</p><button class="go" data-act="valid" ${me.full?'':'disabled'}>${me.full?'Valider ma grille':'Remplis les '+n+' matchs'}</button></div>`;
 }
+const IC={
+  pronos:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+  flash:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  mise:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.9 0-3 1-3 2.2 0 2.8 6 1.6 6 4.4 0 1.3-1.2 2.4-3 2.4-1.4 0-2.6-.6-3.2-1.6M12 6v2M12 16.8V18"/></svg>'};
+// Onglets d'une grille (demande de l'utilisateur, 06/12/2026 : « du design avec des onglets »)
+const VUES=[['pronos','Pronos',IC.pronos],['flash','Loto Flash',IC.flash],['mise','Mise et résultats',IC.mise]];
 function viewGrid(g){
   const f=fOf(g),n=f.n,r=resOf(g),M=Array.isArray(g.matchs)?g.matchs:[],ST={};P.forEach(p=>ST[p.k]=stats(g,p.k));const rv=revealed(g.id);
   const tp=picks(g.id,'TANI'),jp=picks(g.id,'JULIEN');let agree=0;const nA=r.filter(x=>x==='A').length;
@@ -423,16 +430,18 @@ function viewGrid(g){
     <div class="big">${x.hits}<small>/${x.known||n}</small></div><p>${x.known<n?`bons sur ${x.known} résultat${x.known>1?'s':''} connu${x.known>1?'s':''}`:'bons résultats'}</p>
     <p>${multTxt(x)} · ${x.full?eur(x.mise):'incomplète'}</p>
     ${x.done?`<p>Lignes ${f.rangs.map(k=>`${k} bons : <b>${x.rg[k]}</b>`).join(' · ')}</p><p>${isC?'Gains':'Aurait rapporté'} : <b>${eur(x.gain)}</b></p>${isC?(played(g)?`<p>Bilan : <b class="${x.gain-x.mise>=0?'pos':'neg'}">${sgn(x.gain-x.mise)}</b></p>`:'<p>Grille marquée non jouée.</p>'):''}`:`<p>Rapports calculés une fois les ${n} résultats saisis.</p>`}`}</div>`}).join('');
-  return`<div class="card">${g.alerte?`<p class="alerte"><b>Alerte</b> : ${esc(g.alerte)}</p>`:''}${g.numero?'':'<p class="pre"><b>Pré-liste</b> : la FDJ peut encore changer les matchs. Ajoute le numéro officiel dès qu’il sort.</p>'}${g.source==='fdj'?'<p class="leg" style="margin:0 0 8px">Grille récupérée automatiquement sur le site de la FDJ.</p>':''}
-  <div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b>Exemple fictif</b> · ':''}Clôture ${fdate(g.date)}${g.heure?' à '+esc(g.heure):''}${nbL2(g)?` · ${nbL2(g)}/${n} matchs de Ligue 2`:''}${tp&&jp?` · d’accord sur ${agree}/${n} matchs`:''}</p></div><div class="chips">${P.map(chip).join('')}</div></div>
-  <div class="hd"><span>Match</span>${P.map(p=>`<span style="--x:${p.c}"><i></i>${p.k===moi?p.n+' (toi)':p.n}</span>`).join('')}<span>Résultat</span></div>
-  ${rows}${ft}${valBar(g)}</div>
-  <div class="two"><div class="card"><h2 style="font-size:28px;margin-bottom:12px">Mise et rapports</h2>
+  const nf=flashOf(g.id,moi).lignes.length,V=VUES.some(([k])=>k===vue)?vue:'pronos';
+  const ong=`<div class="ong" role="tablist" aria-label="Parties de la grille">${VUES.map(([k,l,ic])=>`<button role="tab" data-vue="${k}" aria-selected="${V===k}">${ic}<span>${l}</span>${k==='flash'&&nf?`<i class="nb">${nf}</i>`:''}</button>`).join('')}</div>`;
+  const tete=`<div class="card tete">${g.alerte?`<p class="alerte"><b>Alerte</b> : ${esc(g.alerte)}</p>`:''}${g.numero?'':'<p class="pre"><b>Pré-liste</b> : la FDJ peut encore changer les matchs. Ajoute le numéro officiel dès qu’il sort.</p>'}${g.source==='fdj'?'<p class="leg" style="margin:0 0 8px">Grille récupérée automatiquement sur le site de la FDJ.</p>':''}
+  <div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b>Exemple fictif</b> · ':''}Clôture ${fdate(g.date)}${g.heure?' à '+esc(g.heure):''}${nbL2(g)?` · ${nbL2(g)}/${n} matchs de Ligue 2`:''}${tp&&jp?` · d’accord sur ${agree}/${n} matchs`:''}</p></div><div class="chips">${P.map(chip).join('')}</div></div>${ong}</div>`;
+  if(V==='flash')return tete+viewFlash(g);
+  if(V==='mise')return tete+`<div class="two" style="margin-top:12px"><div class="card"><h2 style="font-size:28px;margin-bottom:12px">Mise et rapports</h2>
     <label>Qui a payé la grille commune ?</label><p class="leg" style="margin:2px 0 0">${equiTxt(equilibre())}</p><div class="sw" style="margin:6px 0 14px">${PAY.map(([k,l])=>`<button data-pay="${k}" aria-pressed="${(g.payeur||'')===k}">${l}</button>`).join('')}</div>
     <div class="fl"><label>Numéro officiel<input id="rn" inputmode="numeric" value="${esc(g.numero||'')}" placeholder="pré-liste"></label><label>Prix d’une combinaison<input id="rp" inputmode="decimal" value="${esc(g.prix??(CFG.PRIX_DEFAUT||1))}"></label>${f.rangs.map(k=>`<label>Rapport ${k} bons (€)<input id="rap${k}" data-rap="${k}" inputmode="decimal" value="${esc(rapOf(g,k))}" placeholder="officiel FDJ"></label>`).join('')}</div>
     <div class="row">${confirmDel?`<span>Supprimer la grille, ses pronos et ses flash ?</span><button class="danger" data-act="delok">Oui, supprimer</button><button data-act="delno">Non</button>`:'<button class="danger" data-act="del">Supprimer la grille</button>'}</div></div>
-  <div class="card"><h2 style="font-size:28px;margin-bottom:12px">Résultat de la grille</h2><div class="pc">${cards}</div></div></div>
-  ${viewFlash(g)}`;
+  <div class="card"><h2 style="font-size:28px;margin-bottom:12px">Résultat de la grille</h2><div class="pc">${cards}</div></div></div>`;
+  return tete+`<div class="card" style="margin-top:12px"><div class="hd"><span>Match</span>${P.map(p=>`<span style="--x:${p.c}"><i></i>${p.k===moi?p.n+' (toi)':p.n}</span>`).join('')}<span>Résultat</span></div>
+  ${rows}${ft}${valBar(g)}</div>`;
 }
 
 /* ---------- Loto Flash ---------- */
@@ -642,6 +651,7 @@ document.addEventListener('click',e=>{
   if(ds.catf!==undefined){catF=ds.catf;sv('catF',catF);render();return}
   if(ds.jouer){const id=ds.jouer;if(!S.g[id])return;setGrid(id,{choisie:true});sel=id;sv('sel',id);creating=false;flash('Grille ajoutée au Bulletin.');location.hash='#bulletin';return}
   if(ds.me&&local){if(ds.me===moi)return;flushAll().then(()=>{moi=ds.me;sv('moi',moi);db.setUser(moi);startData()});return}
+  if(ds.vue){vue=ds.vue;sv('vue',vue);flEdit=null;render();return}
   if(ds.sel){sel=ds.sel;sv('sel',sel);creating=false;confirmDel=false;flEdit=null;location.hash='#bulletin';render();return}
   if(ds.pick!==undefined&&sel){const k=ds.k;if(k===moi&&validated(sel,moi))return;if(k!==moi&&!(k==='COMMUNE'&&revealed(sel)))return;
     const i=+ds.pick,c=picks(sel,k);if(!c)return;let v=c[i];v=v.includes(ds.s)?v.replace(ds.s,''):v+ds.s;c[i]=SG.filter(x=>v.includes(x)).join('');setPick(k,c);return}
@@ -654,7 +664,7 @@ document.addEventListener('click',e=>{
   const a=ds.act;
   if(a==='scanno'){scan=null;render();return}
   if(a==='scanok'&&scan&&scan.etat==='verif'&&scan.gid&&S.g[scan.gid]){const id=scan.gid;if(scan.lignes.some(c=>c.some(v=>!v)))return;
-    if(S.g[id].choisie===false)setGrid(id,{choisie:true});sel=id;sv('sel',id);creating=false;flEdit=null;
+    if(S.g[id].choisie===false)setGrid(id,{choisie:true});sel=id;sv('sel',id);creating=false;flEdit=null;vue='flash';sv('vue',vue);
     const F=flashOf(id,moi);scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
     setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash.');window.scrollTo(0,0);return}
   if(a==='ppno'){ppRes=null;render();return}

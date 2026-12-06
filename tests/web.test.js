@@ -86,9 +86,12 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   console.log('— Grille commune, résultats, flash');
   await t.click('[data-copy=JULIEN]');
   verif('Julien voit la grille commune de Tani', await jusqua(async () => { const x = (await S(j)).p[G + '_COMMUNE']; return x && x.c && x.c[7] === '2'; }));
+  await j.click('[data-vue=mise]');
   await j.click('[data-pay=JULIEN]');
+  await j.click('[data-vue=pronos]');
   await j.click('[data-res="0"][data-s="1"]');
   verif('Tani voit le payeur et le 1er résultat', await jusqua(async () => { const g = (await S(t)).g[G]; return g && g.payeur === 'JULIEN' && g.res[0] === '1'; }));
+  await t.click('[data-vue=flash]');
   await t.click('[data-act=fladd]');
   for (let i = 0; i < 8; i++) { await t.click('[data-flp="N"]'); await t.click('[data-act=flnext]'); }
   verif('Julien voit la ligne flash de Tani', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.lignes.length === 1 && f.lignes[0].c[7] === 'N'; }));
@@ -121,6 +124,7 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
 
   console.log('— Suppression de la grille par Julien');
   await j.click('[data-sel="' + G + '"]').catch(() => {});
+  await j.click('[data-vue=mise]');
   await j.click('[data-act=del]'); await j.click('[data-act=delok]');
   verif('la grille disparaît chez Tani', await jusqua(async () => !(await S(t)).g[G]));
   let restes = -1;

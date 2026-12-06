@@ -180,3 +180,45 @@ button.lien{background:none;border:0;padding:0;min-height:0;color:inherit;font-w
 .ppres{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 @media (max-width:520px){.ppr{grid-template-columns:repeat(3,1fr) 48px}.ppm{grid-column:1/-1}}
 .gen2{margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+
+/* ---------- Nouveau design (06/12/2026) : logo ballon, onglets, cartes ---------- */
+:root{--rad:20px;--sh:0 1px 2px rgba(0,0,0,.05),0 10px 30px -14px rgba(10,74,47,.35);--f7:#7c3aed;--f8:#0b7a4b;--f12:#2f6bff;--f15:#e0457b}
+body{background:var(--bg) radial-gradient(1200px 400px at 50% -120px,light-dark(#d9eadf,#0c2318),transparent) no-repeat}
+.top{background:linear-gradient(160deg,#0d5c3a 0%,#0a4a2f 55%,#073824 100%);position:relative;overflow:hidden;padding-bottom:0}
+.top::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.055) 0 56px,transparent 56px 112px);pointer-events:none}
+.top::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border:2px solid rgba(255,255,255,.12);border-radius:50%;pointer-events:none}
+.tr,.tabs{position:relative;z-index:1}
+.brand{gap:14px}
+.brand .ballon{width:46px;height:46px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35));animation:rebond 1.2s cubic-bezier(.3,1.6,.5,1) both}
+.brand small{display:block;font-size:13px;opacity:.75;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
+@keyframes rebond{0%{transform:translateY(-30px) rotate(-120deg);opacity:0}100%{transform:none;opacity:1}}
+.tabs a{display:flex;align-items:center;gap:8px}
+.tabs a svg{flex:none;opacity:.9}
+.card{border-radius:var(--rad);border-color:color-mix(in srgb,var(--line) 70%,transparent)}
+.go{box-shadow:0 6px 16px -8px color-mix(in srgb,var(--co) 80%,transparent)}
+button{transition:transform .12s ease,background .15s ease}
+button:active:not(:disabled){transform:scale(.97)}
+/* rail : une couleur par formule */
+.gc{border:0;border-left:5px solid var(--fc,var(--line));background:var(--card)}
+.gc.f-lf7{--fc:var(--f7)}.gc.f-lf8{--fc:var(--f8)}.gc.f-lf12{--fc:var(--f12)}.gc.f-lf15{--fc:var(--f15)}
+.gc[aria-current=true]{border:2px solid var(--fc,var(--co));border-left-width:5px;background:color-mix(in srgb,var(--fc,var(--co)) 8%,var(--card))}
+.gc.add,a.gc.add{border:0;background:linear-gradient(135deg,#0d5c3a,#0a4a2f)}
+/* onglets d'une grille */
+.tete{padding-bottom:12px}
+.tete .gh{margin-bottom:10px}
+.ong{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--soft);padding:4px;border-radius:16px;border:1px solid var(--line)}
+.ong button{display:flex;align-items:center;justify-content:center;gap:8px;border:0;background:transparent;border-radius:12px;min-height:46px;padding:0 8px;color:var(--mut);font-weight:700;position:relative}
+.ong button[aria-selected=true]{background:var(--card);color:var(--co);box-shadow:0 2px 8px -2px rgba(0,0,0,.18)}
+.ong .nb{font-style:normal;font-size:12px;background:var(--co);color:#fff;border-radius:999px;padding:0 7px;line-height:20px}
+@media(max-width:520px){.ong button{flex-direction:column;gap:2px;font-size:13px;min-height:56px;line-height:1.1}.ong .nb{position:absolute;top:4px;right:8px}}
+/* téléphone : barre d'onglets en bas de l'écran, comme une appli */
+@media(max-width:700px){
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;gap:0;display:grid;grid-template-columns:repeat(3,1fr);
+    background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -8px 24px -16px rgba(0,0,0,.3)}
+  .tabs a{flex-direction:column;gap:2px;justify-content:center;color:var(--mut);opacity:1;padding:6px 4px;border-radius:14px;font-size:12px;font-weight:700}
+  .tabs a[aria-current=page]{background:color-mix(in srgb,var(--co) 14%,transparent);color:var(--co)}
+  .top{padding-bottom:16px}
+  main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .brand h1{font-size:32px}
+}

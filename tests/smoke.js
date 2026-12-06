@@ -20,6 +20,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.text()) && !/ERR_FAILED/.test(m.text())) errors.push(m.text()); });
   const S = () => page.evaluate(() => window.__prono.S);
   const wait = (ms = 120) => page.waitForTimeout(ms);
+  const vueTab = async k => { await page.click(`[data-vue=${k}]`); await wait(); };   // onglets d'une grille
 
   console.log('Calculs');
   const r = await page.goto(URL).then(() => page.evaluate(() => {
@@ -76,18 +77,23 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
 
   console.log('Grille commune, résultats, rapports');
   await page.click('[data-copy=TANI]'); await wait(500);
+  await vueTab('mise');
   await page.click('[data-pay=PARTAGE]'); await wait();
+  await vueTab('pronos');
   const res = ['1', '1', '1', '1', '1', '1', 'A', '2'];
   for (let i = 0; i < 8; i++) await page.click(`[data-res="${i}"][data-s="${res[i]}"]`);
+  await vueTab('mise');
   await page.fill('#rap8', '250'); await page.press('#rap8', 'Tab');
   await page.fill('#rap7', '12,5'); await page.press('#rap7', 'Tab'); await wait(500);
   const gr = (await S()).g[gid];
   check(gr.rapports && gr.rapports[8] === 250 && gr.rapports[7] === 12.5, 'rapports enregistrés par rang');
   const comText = await page.locator('.pk').nth(2).innerText();
   check(/8 bons : 0/.test(comText) && /7 bons : 1/.test(comText) && /\+10,5/.test(comText), 'grille commune : 0 ligne à 8 bons, 1 à 7 bons, bilan +10,50 € (2 € misés, 12,50 € gagnés)');
+  await vueTab('pronos');
   check(await page.locator('.b.miss').count() > 0 && await page.locator('.b.hit').count() > 0, 'cases vertes (bon) et rouges (perdu) affichées');
 
   console.log('Loto Flash');
+  await vueTab('flash');
   await page.click('[data-act=fladd]'); await wait();
   const signes = ['1', 'N', '2', '1', '1', '2', '1', '2'];
   for (let i = 0; i < 8; i++) { await page.click(`[data-flp="${signes[i]}"]`); if (i === 2) await page.click('[data-flp="1"]'); await page.click('[data-act=flnext]'); }
@@ -102,6 +108,12 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(/\+8,50 € au total sur 1 grille/.test(titre), 'Rapports : « ' + titre + ' » (commune +10,50 €, flash de Julien −2 €)');
   await page.screenshot({ path: path.join(OUT, 'tel-4-rapports.png'), fullPage: true });
 
+  console.log('Onglets');
+  check(await page.locator('.tabs a').count() === 3 && await page.locator('.tabs a svg').count() === 3, 'barre d’onglets avec icônes (Bulletin, Grilles à venir, Rapports)');
+  const barre = await page.locator('.tabs').boundingBox();
+  check(barre && barre.y + barre.height >= 844 - 2, 'téléphone : barre d’onglets en bas de l’écran');
+  check(await page.locator('.brand img.ballon').count() === 1, 'logo ballon dans l’en-tête');
+
   console.log('Grilles à venir');
   await page.evaluate(() => { location.hash = '#grilles'; }); await wait(300);
   await page.click('[data-act=exemplescat]'); await wait(300);
@@ -115,11 +127,14 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const g12 = await page.locator('.cat').filter({ hasText: 'Loto Foot 12' }).locator('[data-jouer]').getAttribute('data-jouer');
   await page.click(`[data-jouer="${g12}"]`); await wait(300);
   check(await page.evaluate(() => location.hash) === '#bulletin' && (await S()).g[g12].choisie === true, '« Jouer cette grille » : la grille LF12 passe dans le Bulletin');
+  await vueTab('pronos');
   check(await page.locator('.mr').count() === 12, 'bulletin LF12 : 12 matchs');
   for (let i = 0; i < 12; i++) await page.click(`[data-pick="${i}"][data-k=JULIEN][data-s="1"]`);
   await wait(500);
   check(await page.locator('[data-act=valid]:not([disabled])').count() === 1, 'LF12 : « Valider » actif une fois les 12 matchs remplis');
+  await vueTab('mise');
   check(await page.locator('#rap12').count() === 1 && await page.locator('#rap9').count() === 1, 'LF12 : 4 rapports (12 à 9 bons)');
+  await vueTab('flash');
   await page.click('[data-act=fladd]'); await wait();
   for (let i = 0; i < 12; i++) { await page.click('[data-flp="2"]'); await page.click('[data-act=flnext]'); }
   await wait(500);
@@ -184,6 +199,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(gp.saisons === '2026-2027 2026-2027 2025-2026', 'saison du 1er juillet au 30 juin');
   const lignesAvant = (await S()).f[g12 + '_JULIEN'].lignes.length;
   await page.click('[data-act=cancel]'); await wait(); await page.click(`[data-sel="${g12}"]`); await wait();
+  await vueTab('flash');
   await page.click('.ppd summary'); await wait();
   check(await page.locator('.ppd .ppr').count() === 12, 'pourcentages des 12 matchs, pré-remplis, modifiables');
   await page.fill('#pp0_1', '80'); await page.locator('#pp0_1').blur(); await wait(600);

@@ -44,6 +44,7 @@ ${matchs.map((m, i) => `<div>${i + 1} ${m.d} / ${m.e} ${COL.map(c => CASE[c[i]])
   await page.click('[data-act=exemplescat]'); await page.waitForTimeout(300);
   const gid = await page.locator('.cat').filter({ hasText: 'Loto Foot 7' }).locator('[data-jouer]').getAttribute('data-jouer');
   await page.click(`[data-jouer="${gid}"]`); await page.waitForTimeout(300);
+  await page.click('[data-vue=flash]'); await page.waitForTimeout(200);
   const matchs = (await S()).g[gid].matchs;
 
   const photo = await browser.newPage({ viewport: { width: 900, height: 900 } });
