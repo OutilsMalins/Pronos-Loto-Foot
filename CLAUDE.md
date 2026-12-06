@@ -138,4 +138,9 @@ Environnement « prono-a-deux » : hôtes autorisés www.fdj.fr, media.fdj.fr, c
    - Onglets principaux avec icônes ; sur téléphone (≤ 700 px) **barre d'onglets fixée en bas** (même élément `.tabs`, `#tb #tg #tr`).
    - **Onglets d'une grille** (`VUES`, `vue` gardé dans `localStorage vue`) : Pronos (matchs, résultats, validation) · Loto Flash (avec le nombre de lignes) · Mise et résultats (payeur, numéro, prix, rapports, suppression, résultat de la grille). L'en-tête de la grille (alertes, titre, puces) reste au-dessus. Après un scan validé → onglet Loto Flash. **Les tests cliquent `[data-vue=…]` avant d'agir.**
    - Couleur par formule dans le rail (LF7 violet, LF8 vert, LF12 bleu, LF15 rose), en-tête dégradé, rebond du ballon à l'ouverture (coupé si « réduire les animations »).
+11. ✅ 06/12/2026, précision de l'utilisateur : « je veux que ce soit complètement aléatoire quand on génère une grille, sauf quand on met les pourcentages ; juste pas les mêmes grilles ».
+   - Pourcentages **vides par défaut** (`ppDepart`) ; `ppSaisis(ppD)` = au moins une case remplie.
+   - Aucun pourcentage → `grillesHasard(n, nb, doubles, triples, déjà)` : chaque signe 1 chance sur 3, triples et doubles sur des matchs tirés au sort (paire du double au sort), **jamais deux fois la même grille ni une grille déjà dans les flash** (`mode:'hasard'`, étiquette « au hasard », pas de chance affichée). « Générer » à nouveau = autre tirage.
+   - Au moins un pourcentage → `grillesPerso` (les plus probables, point 8 ; match vide = 1/3 chacun ; combinaisons déjà dans les flash pas refaites), `mode:'perso'` « selon tes pourcentages ».
+   - Boutons « Remplir avec l’estimation de l’appli » (`ppestim`, chances du robot) et « Tout effacer (retour au hasard) » (`ppreset`).
 

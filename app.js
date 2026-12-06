@@ -182,7 +182,7 @@ function probas(g){
   return Array.from({length:n},(_,i)=>{const p=P[i]||{},a=+p['1'],b=+p.N,c=+p['2'],t=a+b+c;
     return t>0&&a>=0&&b>=0&&c>=0?{'1':a/t,N:b/t,'2':c/t,nd:+p.nd||0,ne:+p.ne||0}:{'1':1/3,N:1/3,'2':1/3,nd:0,ne:0}})}
 // Prudent / Malin / Audacieux retirés à la demande de l'utilisateur (06/12/2026) : étiquettes gardées pour les anciennes lignes.
-const LIB={prudent:'Prudent',malin:'Malin',audacieux:'Audacieux',pmu:'PMU (ticket scanné)',perso:'générée'};
+const LIB={prudent:'Prudent',malin:'Malin',audacieux:'Audacieux',pmu:'PMU (ticket scanné)',perso:'selon tes pourcentages',hasard:'au hasard'};
 /* ---------- Scan d'un ticket du PMU ----------
    Gratuit : lecture du texte dans le téléphone (Tesseract.js, chargé depuis jsDelivr au premier scan seulement).
    Ticket Loto Foot (photo du 05/12/2026) : « Loto Foot 8 N° … », puis une ligne par match
@@ -459,7 +459,7 @@ function viewFlash(g){
     <div class="row" style="margin-top:10px"><label class="scanbtn">Scanner un ticket du PMU<input type="file" id="scanFile" accept="image/*" hidden></label><button data-act="fladd">+ Ligne à la main</button><label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id,moi).prix)}" style="width:80px"></label></div>`:''}</div>`};
   const I=g.probaInfo,P=probas(g),bien=P.filter(p=>p.nd>=5&&p.ne>=5).length;
   const src=I&&I.n?`calculées par le robot le ${fjour(I.maj)} à ${fheure(I.maj)} d’après la forme des équipes (résultats officiels FDJ : ${I.n} matchs depuis le ${fdate(I.deb)} ; ${bien}/${n} match${bien>1?'s':''} où les deux équipes ont au moins 5 matchs connus)`:'pas encore calculées par le robot : 1 chance sur 3 pour chaque signe';
-  return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2><p class="sub">Choisis le nombre de grilles, les doubles et les triples, ou ta mise : l’appli remplit les grilles avec les combinaisons les plus probables.</p></div></div>
+  return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2><p class="sub">Choisis le nombre de grilles, les doubles et les triples, ou ta mise. <b>Sans pourcentages</b> : grilles complètement au hasard, toutes différentes. <b>Avec tes pourcentages</b> : les combinaisons les plus probables d’après eux.</p></div></div>
   ${passee(g)||!ME.some(p=>p.k===moi)?'':viewGen(g,src)}
   <div class="two" style="margin-top:0">${ME.map(col).join('')}</div></div>`;
 }
@@ -472,13 +472,24 @@ function viewFlash(g){
    d'après les pourcentages (les combinaisons couvertes sont distinctes, leurs chances s'additionnent). */
 function ppNorm(pp,n){return Array.from({length:n},(_,i)=>{const x=pp&&pp[i]||{},v=SG.map(s=>Math.max(0,+x[s]||0)),t=v[0]+v[1]+v[2];
   return t>0?{'1':v[0]/t,N:v[1]/t,'2':v[2]/t}:{'1':1/3,N:1/3,'2':1/3}})}
-function ppDepart(g){const d=S.f[g.id+'_'+moi];if(d&&Array.isArray(d.pp)&&d.pp.length===nOf(g))return d.pp.map(x=>({'1':+x['1']||0,N:+x.N||0,'2':+x['2']||0}));
-  // pré-rempli avec l'estimation de l'appli (arrondie à 100 %)
-  return probas(g).map(p=>{const v=SG.map(s=>Math.round(p[s]*100)),e=100-v[0]-v[1]-v[2],k=v.indexOf(Math.max(...v));v[k]+=e;return{'1':v[0],N:v[1],'2':v[2]}})}
+// Pourcentages : vides par défaut (= grilles au hasard). Une case vide vaut 0 ; un match tout vide = 1 chance sur 3.
+const vide=v=>v===''||v==null;
+function ppDepart(g){const d=S.f[g.id+'_'+moi];if(d&&Array.isArray(d.pp)&&d.pp.length===nOf(g))return d.pp.map(x=>({'1':vide(x['1'])?'':+x['1'],N:vide(x.N)?'':+x.N,'2':vide(x['2'])?'':+x['2']}));
+  return Array.from({length:nOf(g)},()=>({'1':'',N:'',2:''}))}
+const ppEstim=g=>probas(g).map(p=>{const v=SG.map(s=>Math.round(p[s]*100)),e=100-v[0]-v[1]-v[2],k=v.indexOf(Math.max(...v));v[k]+=e;return{'1':v[0],N:v[1],'2':v[2]}});
+const ppSaisis=D=>!!D&&D.some(x=>SG.some(s=>!vide(x[s])));
+/* Grilles complètement au hasard (demande de l'utilisateur, 06/12/2026) : chaque signe a la même chance ; les triples et les doubles
+   tombent sur des matchs tirés au sort ; jamais deux fois la même grille (ni une grille déjà dans les flash). */
+function grillesHasard(n,nb,d,t,deja,rng){rng=rng||Math.random;const vu=new Set((deja||[]).map(c=>c.join('|'))),out=[];
+  const melange=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  for(let essai=0;out.length<nb&&essai<nb*200;essai++){const ix=melange([...Array(n).keys()]),l=Array(n);
+    ix.forEach((i,k)=>{l[i]=k<t?'1N2':k<t+d?['1N','12','N2'][Math.floor(rng()*3)]:SG[Math.floor(rng()*3)]});
+    const key=l.join('|');if(vu.has(key))continue;vu.add(key);out.push({c:l})}
+  return{lignes:out}}
 function typesGrille(f,prix){const L=[];Object.keys(f.maxDoubles||{}).map(Number).forEach(t=>{for(let d=0;d<=f.maxDoubles[t];d++)L.push({d,t,cout:Math.pow(2,d)*Math.pow(3,t)*prix})});
   return L.sort((a,b)=>a.cout-b.cout||a.t-b.t)}
 const typeNom=x=>!x.d&&!x.t?'Grilles simples':[x.t?x.t+' triple'+(x.t>1?'s':''):'',x.d?x.d+' double'+(x.d>1?'s':''):''].filter(Boolean).join(' + ');
-function grillesPerso(P,nb,d,t){
+function grillesPerso(P,nb,d,t,deja){
   const n=P.length,ord=P.map(p=>SG.slice().sort((a,b)=>p[b]-p[a])),cov=new Set(),out=[];let total=0;
   const pr=c=>c.reduce((a,s,i)=>a*P[i][s],1);
   const combos=l=>{let r=[''];l.forEach(v=>{const nr=[];r.forEach(x=>[...v].forEach(s=>nr.push(x+s)));r=nr});return r};
@@ -486,6 +497,7 @@ function grillesPerso(P,nb,d,t){
   // combinaisons simples de la plus probable à la moins probable (meilleur d'abord, tas binaire)
   const H=[],vu=new Set(),push=ix=>{const k=ix.join(',');if(vu.has(k))return;vu.add(k);const x={ix,p:pr(ix.map((j,i)=>ord[i][j]))};H.push(x);let i=H.length-1;while(i>0){const q=(i-1)>>1;if(H[q].p>=H[i].p)break;[H[q],H[i]]=[H[i],H[q]];i=q}};
   const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let i=0;for(;;){const a=2*i+1,b=a+1;let m=i;if(a<H.length&&H[a].p>H[m].p)m=a;if(b<H.length&&H[b].p>H[m].p)m=b;if(m===i)break;[H[m],H[i]]=[H[i],H[m]];i=m}}return top};
+  (deja||[]).forEach(l=>{if(l.every(v=>v))combos(l).forEach(k=>cov.add(k))}); // combinaisons déjà jouées dans les flash : pas refaites
   push(Array(n).fill(0));
   while(out.length<nb&&H.length){
     const x=pop();x.ix.forEach((j,i)=>{if(j<2){const y=x.ix.slice();y[i]=j+1;push(y)}});
@@ -503,13 +515,13 @@ function viewGen(g,src){
   const n=nOf(g),f=fOf(g),M=Array.isArray(g.matchs)?g.matchs:[],prix=flashOf(g.id,moi).prix;
   ppTr=Math.min(ppTr,maxTr(f));ppDb=Math.min(ppDb,maxDb(f,ppTr));
   const cout=Math.pow(2,ppDb)*Math.pow(3,ppTr)*prix,nb=Math.max(0,Math.floor(num(ppNb)||0));
-  const sauve=!!(S.f[g.id+'_'+moi]&&Array.isArray(S.f[g.id+'_'+moi].pp));
-  const rows=ppD.map((x,i)=>{const m=M[i]||{},t=SG.reduce((a,s)=>a+(+x[s]||0),0);
-    return`<div class="ppr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}</span>${SG.map(s=>`<label>${s}<input id="pp${i}_${s}" data-pp="${i}" data-s="${s}" inputmode="numeric" value="${esc(x[s])}" aria-label="Match ${i+1}, ${s} en %"></label>`).join('')}<span class="ppt${Math.round(t)===100?'':' warn'}">${Math.round(t)} %</span></div>`}).join('');
+  const pct=ppSaisis(ppD);
+  const rows=ppD.map((x,i)=>{const m=M[i]||{},t=SG.reduce((a,s)=>a+(+x[s]||0),0),vd=SG.every(s=>vide(x[s]));
+    return`<div class="ppr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}</span>${SG.map(s=>`<label>${s}<input id="pp${i}_${s}" data-pp="${i}" data-s="${s}" inputmode="numeric" value="${esc(x[s])}" aria-label="Match ${i+1}, ${s} en %"></label>`).join('')}<span class="ppt${vd||Math.round(t)===100?'':' warn'}">${vd?'–':Math.round(t)+' %'}</span></div>`}).join('');
   const sel=(id,max,v)=>`<select id="${id}">${Array.from({length:max+1},(_,k)=>`<option value="${k}"${k===v?' selected':''}>${k}</option>`).join('')}</select>`;
   const r=ppRes&&ppRes.gid===g.id?ppRes:null;
   const res=r?`<div class="ppres"><p><b>${r.lignes.length} grille${r.lignes.length>1?'s':''}</b> (${typeNom(r.type)}) pour <b>${eur(r.lignes.length*r.type.cout)}</b>.</p>
-    <p>Chance d’avoir les ${n} bons avec l’une de ces grilles : <b>${chance(r.total)||'quasi nulle'}</b>${r.lignes.length>1?` (une seule grille : ${chance(r.lignes[0].pr)})`:''}, d’après les pourcentages des matchs (ci-dessus).</p>
+    ${r.hasard?'<p>Grilles tirées <b>complètement au hasard</b> (aucun pourcentage saisi), toutes différentes. Touche « Générer » à nouveau pour un autre tirage.</p>':`<p>Chance d’avoir les ${n} bons avec l’une de ces grilles : <b>${chance(r.total)||'quasi nulle'}</b>${r.lignes.length>1?` (une seule grille : ${chance(r.lignes[0].pr)})`:''}, d’après tes pourcentages.</p>`}
     ${r.lignes.length<r.voulu?`<p class="warn">Seulement ${r.lignes.length} grille${r.lignes.length>1?'s':''} différente${r.lignes.length>1?'s':''} possible${r.lignes.length>1?'s':''} : les autres seraient des doublons.</p>`:''}
     <div class="fx">${r.lignes.map((l,j)=>`<div class="fl8"><span class="k">${j+1}</span>${l.c.map(v=>`<span class="b on ro" style="--x:var(--co)">${esc(sig(v))}</span>`).join('')}</div>`).join('')}</div>
     <div class="row"><button class="go" data-act="ppadd">Ajouter ces ${r.lignes.length} grille${r.lignes.length>1?'s':''} à mes flash</button><button data-act="ppno">Annuler</button></div></div>`:'';
@@ -519,9 +531,12 @@ function viewGen(g,src){
     <label>Doubles par grille${sel('ppDb',maxDb(f,ppTr),ppDb)}</label>
     <label>Mise totale (€)<input id="ppB" inputmode="decimal" value="${nb?String(Math.round(nb*cout*100)/100).replace('.',','):''}"></label></div>
   <p class="sub" style="margin:6px 0">${nb?`${nb} grille${nb>1?'s':''} × ${eur(cout)} = <b>${eur(nb*cout)}</b>`:'Indique le nombre de grilles ou la mise.'} · avec ${ppTr} triple${ppTr>1?'s':''}, au plus ${maxDb(f,ppTr)} double${maxDb(f,ppTr)>1?'s':''} (limite FDJ). Changer la mise change le nombre de grilles.</p>
-  <details class="ppd"${sauve?'':''}><summary>Pourcentages des matchs ${sauve?'(les tiens)':'(estimation de l’appli : modifiables)'}</summary>
-    <p class="leg">Chances ${src}. Remplace-les par les tiennes si tu veux : elles sont enregistrées avec tes flash de cette grille (visibles par ${pname(other(moi))}). Un total différent de 100 % est ramené à 100 %.</p>
-    <div class="ppl">${rows}</div>${sauve?'<div class="row"><button data-act="ppreset">Revenir à l’estimation de l’appli</button></div>':''}</details>
+  <p class="mode">${pct?'Mode : <b>selon tes pourcentages</b>':'Mode : <b>au hasard</b> (aucun pourcentage saisi)'}</p>
+  <details class="ppd"${pct?' open':''}><summary>Pourcentages des matchs (facultatif)</summary>
+    <p class="leg">Laisse vide pour des grilles au hasard. Si tu remplis, l’appli prend les combinaisons les plus probables d’après tes chiffres (un match laissé vide = 1 chance sur 3 pour chaque signe ; un total différent de 100 % est ramené à 100 %). Enregistrés avec tes flash de cette grille (visibles par ${pname(other(moi))}).</p>
+    <div class="ppl">${rows}</div>
+    <div class="row"><button data-act="ppestim">Remplir avec l’estimation de l’appli</button>${pct?'<button data-act="ppreset">Tout effacer (retour au hasard)</button>':''}</div>
+    <p class="leg">Estimation de l’appli : ${src}.</p></details>
   <div class="row"><button class="go" data-act="ppcalc"${nb?'':' disabled'}>Générer ${nb>1?'les '+nb+' grilles':'la grille'}</button><span class="danger" id="pperr"></span></div>${res}
   <p class="leg">Ce n’est pas une prédiction : aucune grille ne garantit un gain. L’appli ne joue pas pour vous : recopiez les grilles au PMU ou dans l’appli FDJ. Une case d’une grille ajoutée se touche pour changer un signe.</p></div>`;
 }
@@ -669,10 +684,12 @@ document.addEventListener('click',e=>{
     setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash.');window.scrollTo(0,0);return}
   if(a==='ppno'){ppRes=null;render();return}
   if(a==='ppreset'&&sel){const key=sel+'_'+moi;if(S.f[key]){const d={...S.f[key]};delete d.pp;S.f[key]=d;save('flash/'+key,d)}ppD=null;ppRes=null;render();return}
+  if(a==='ppestim'&&sel){ppD=ppEstim(G(sel));ppRes=null;const key=sel+'_'+moi;S.f[key]={...(S.f[key]||{g:sel,j:moi,lignes:[]}),pp:ppD.map(x=>({...x}))};save('flash/'+key,S.f[key]);render();return}
   if(a==='ppcalc'&&sel&&ppD){const g=G(sel);if(passee(g))return;const prix=flashOf(sel,moi).prix,nb=Math.min(200,Math.floor(num(ppNb)||0)),type={d:ppDb,t:ppTr,cout:Math.pow(2,ppDb)*Math.pow(3,ppTr)*prix};
     if(!nb){document.getElementById('pperr').textContent='Indique le nombre de grilles.';return}
-    const x=grillesPerso(ppNorm(ppD,nOf(g)),nb,ppDb,ppTr);ppRes={gid:sel,type,lignes:x.lignes,total:x.total,voulu:nb};render();return}
-  if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel){const F=flashOf(sel,moi);ppRes.lignes.forEach(l=>{F.lignes.push(l.c.slice());F.info.push({mode:'perso',pr:l.pr})});const nb=ppRes.lignes.length;ppRes=null;
+    const deja=flashOf(sel,moi).lignes,hasard=!ppSaisis(ppD);
+    const x=hasard?grillesHasard(nOf(g),nb,ppDb,ppTr,deja):grillesPerso(ppNorm(ppD,nOf(g)),nb,ppDb,ppTr,deja);ppRes={gid:sel,type,lignes:x.lignes,total:x.total||0,voulu:nb,hasard};render();return}
+  if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel){const F=flashOf(sel,moi);ppRes.lignes.forEach(l=>{F.lignes.push(l.c.slice());F.info.push(ppRes.hasard?{mode:'hasard'}:{mode:'perso',pr:l.pr})});const nb=ppRes.lignes.length;ppRes=null;
     setFlash(F.lignes,undefined,F.info);flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' à tes flash.');return}
   if(a==='secours'){copieSecours();return}
   if(a==='login'){login();return}
@@ -710,9 +727,9 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='ppB'){const v=num(t.value),c=Math.pow(2,ppDb)*Math.pow(3,ppTr)*flashOf(sel,moi).prix;ppNb=v?String(Math.min(200,Math.floor(v/c+1e-9))):'';if(v&&v<c)flash('Mise trop petite : une grille coûte '+eur(c)+'.');ppRes=null;render();return}
   if(t.id==='ppTr'){ppTr=+t.value||0;ppRes=null;render();return}
   if(t.id==='ppDb'){ppDb=+t.value||0;ppRes=null;render();return}
-  if(t.dataset&&t.dataset.pp!==undefined&&sel&&ppD){const v=t.value.trim()===''?0:num(t.value);if(v===null||v>100){flash('Pourcentage entre 0 et 100.');render();return}
-    ppD[+t.dataset.pp][t.dataset.s]=v;ppRes=null;const key=sel+'_'+moi,pp=ppD.map(x=>({'1':+x['1']||0,N:+x.N||0,'2':+x['2']||0}));
-    S.f[key]={...(S.f[key]||{g:sel,j:moi,lignes:[]}),pp};save('flash/'+key,S.f[key]);render();return} // document entier : ne pas écraser des lignes pas encore envoyées
+  if(t.dataset&&t.dataset.pp!==undefined&&sel&&ppD){const v=t.value.trim()===''?'':num(t.value);if(v===null||v>100){flash('Pourcentage entre 0 et 100.');render();return}
+    ppD[+t.dataset.pp][t.dataset.s]=v;ppRes=null;const key=sel+'_'+moi,pp=ppD.map(x=>({...x})),d={...(S.f[key]||{g:sel,j:moi,lignes:[]}),pp};
+    if(!ppSaisis(ppD))delete d.pp;S.f[key]=d;save('flash/'+key,S.f[key]);render();return} // document entier : ne pas écraser des lignes pas encore envoyées
   if(!sel||!S.g[sel])return;
   if(t.id==='fp'){const v=num(t.value);if(!v){flash('Prix non valide.');return}setFlash(flashOf(sel,moi).lignes,v);return}
   if(t.id==='rn'){const v=t.value.trim();if(v&&!/^\d{1,5}$/.test(v)){flash('Numéro non valide.');return}setGrid(sel,{numero:v});return}
@@ -742,6 +759,6 @@ const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
 render();
 if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
 else fbStart();
-window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},grillesPerso,ppNorm,typesGrille,saisonDe,equilibre,rappels};
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},grillesPerso,grillesHasard,ppNorm,typesGrille,saisonDe,equilibre,rappels};
 if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();

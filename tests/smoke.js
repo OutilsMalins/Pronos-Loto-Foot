@@ -159,15 +159,18 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.fill('#ppB', '50'); await page.locator('#ppB').blur(); await wait();
   check(await page.inputValue('#ppN') === '4' && await page.inputValue('#ppB') === '48', 'mise de 50 € → 4 grilles (48 €)');
   await page.click('[data-act=ppcalc]'); await wait();
-  check(await page.locator('.ppres .fl8').count() === 4 && /chance d’avoir les 12 bons/i.test(await page.locator('.ppres').innerText()), '4 grilles proposées avec leur chance');
+  check(await page.locator('.ppres .fl8').count() === 4 && /complètement au hasard/.test(await page.locator('.ppres').innerText()), 'sans pourcentage : 4 grilles tirées au hasard');
+  const tirage1 = await page.locator('.ppres .fx').innerText();
+  await page.click('[data-act=ppcalc]'); await wait();
+  check(await page.locator('.ppres .fx').innerText() !== tirage1, '« Générer » à nouveau : un autre tirage');
   await page.screenshot({ path: path.join(OUT, 'tel-8-flash-choix.png'), fullPage: true });
   await page.click('[data-act=ppadd]'); await wait(600);
   const fl2 = (await S()).f[g12 + '_JULIEN'];
-  check(fl2.lignes.length === avant + 4 && fl2.lignes.slice(-4).every(l => l.mode === 'perso' && l.c.length === 12 && l.c.filter(v => v.length === 3).length === 1 && l.c.filter(v => v.length === 2).length === 2), '4 grilles ajoutées aux flash (1 triple + 2 doubles chacune)');
+  check(fl2.lignes.length === avant + 4 && fl2.lignes.slice(-4).every(l => l.mode === 'hasard' && l.c.length === 12 && l.c.filter(v => v.length === 3).length === 1 && l.c.filter(v => v.length === 2).length === 2), '4 grilles ajoutées aux flash (1 triple + 2 doubles chacune)');
   check(new Set(fl2.lignes.slice(-4).map(l => l.c.join('|'))).size === 4, 'les 4 grilles sont différentes');
   await page.click(`[data-fldel="${avant}"]`); await wait(500);
   const fl3 = (await S()).f[g12 + '_JULIEN'];
-  check(fl3.lignes.length === avant + 3 && fl3.lignes[avant].mode === 'perso', 'supprimer une ligne garde les autres');
+  check(fl3.lignes.length === avant + 3 && fl3.lignes[avant].mode === 'hasard', 'supprimer une ligne garde les autres');
   await page.screenshot({ path: path.join(OUT, 'tel-6-bulletin-lf12.png'), fullPage: true });
   await page.click('[data-act=new]'); await wait();
   await page.selectOption('#ff', 'lf15'); await wait();
@@ -196,20 +199,35 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(gp.dblOk && gp.dblMieux, 'avec 2 doubles : 5 grilles de 2 doubles, chance exacte (union), meilleure qu’avec 10 simples');
   check(gp.tplOk, '1 triple + 1 double : bonne forme et chance exacte');
   check(gp.types === 14 && gp.t36 === 36 && gp.legal, 'types de grille proposés en LF8 : 14, tous autorisés par la FDJ (jusqu’à 36 €)');
+  const hz = await page.evaluate(() => {
+    const P = window.__prono, deja = [['1', '1', '1', '1', '1', '1', '1', '1']];
+    const r = P.grillesHasard(8, 500, 1, 1, deja), cles = r.lignes.map(l => l.c.join('|'));
+    const compte = { '1': 0, N: 0, '2': 0 }; r.lignes.forEach(l => l.c.forEach(v => { if (v.length === 1) compte[v]++; }));
+    const tot = compte['1'] + compte.N + compte['2'];
+    const petit = P.grillesHasard(7, 3000, 0, 0, []);   // 2187 grilles simples possibles en LF7
+    return { n: r.lignes.length, diff: new Set(cles).size === cles.length && !cles.includes(deja[0].join('|')),
+      forme: r.lignes.every(l => l.c.filter(v => v.length === 3).length === 1 && l.c.filter(v => v.length === 2).length === 1),
+      parts: ['1', 'N', '2'].map(k => compte[k] / tot), petit: petit.lignes.length };
+  });
+  check(hz.n === 500 && hz.diff && hz.forme, 'hasard : 500 grilles (1 triple + 1 double) toutes différentes, aucune déjà jouée');
+  check(hz.parts.every(x => Math.abs(x - 1 / 3) < 0.03), 'hasard : 1, N et 2 tirés à parts égales (' + hz.parts.map(x => Math.round(x * 100) + ' %').join(' / ') + ')');
+  check(hz.petit <= 2187 && hz.petit > 2000, 'hasard : jamais plus de grilles différentes qu’il n’en existe (' + hz.petit + ' sur 2187 en LF7)');
   check(gp.saisons === '2026-2027 2026-2027 2025-2026', 'saison du 1er juillet au 30 juin');
   const lignesAvant = (await S()).f[g12 + '_JULIEN'].lignes.length;
   await page.click('[data-act=cancel]'); await wait(); await page.click(`[data-sel="${g12}"]`); await wait();
   await vueTab('flash');
+  check(/au hasard/.test(await page.locator('.mode').innerText()), 'aucun pourcentage : mode « au hasard » affiché');
   await page.click('.ppd summary'); await wait();
   check(await page.locator('.ppd .ppr').count() === 12, 'pourcentages des 12 matchs, pré-remplis, modifiables');
   await page.fill('#pp0_1', '80'); await page.locator('#pp0_1').blur(); await wait(600);
   check((await S()).f[g12 + '_JULIEN'].pp[0]['1'] === 80 && (await S()).f[g12 + '_JULIEN'].lignes.length === lignesAvant, 'pourcentage enregistré avec les flash, sans toucher aux lignes');
+  check(/au hasard/.test(await page.locator('.mode').innerText()) === false && /selon tes pourcentages/.test(await page.locator('.mode').innerText()), 'un pourcentage saisi : mode « selon tes pourcentages » affiché');
   await page.fill('#ppN', '2'); await page.locator('#ppN').blur(); await wait();
   await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '2'); await wait();
   await page.click('[data-act=ppcalc]'); await wait();
   await page.click('[data-act=ppadd]'); await wait(600);
   const fp = (await S()).f[g12 + '_JULIEN'];
-  check(fp.lignes.length === lignesAvant + 2 && fp.lignes.slice(-2).every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, '2 grilles de 2 doubles ajoutées, pourcentages gardés');
+  check(fp.lignes.length === lignesAvant + 2 && fp.lignes.slice(-2).every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'avec un pourcentage saisi : 2 grilles « selon tes pourcentages » (2 doubles), le 1 à 80 % est joué');
 
   console.log('Rapports : équilibre, saison, copie de secours');
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
