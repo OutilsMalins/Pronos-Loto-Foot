@@ -33,10 +33,10 @@ app.js          toute l'appli (rendu innerHTML + délégation d'événements, co
 firestore.rules COPIE DE RÉFÉRENCE des règles (adresses FACTICES ; les vraies se collent dans la console)
 robot/recup.js  robot de récupération FDJ (firebase-admin) ; robot/package.json + package-lock.json
 .github/workflows/grilles.yml   lance le robot 2 fois par jour (6h23 et 17h53 UTC) + à la demande (case « essai »)
-tests/smoke.js       Playwright, mode aperçu (?apercu) : calculs (LF8, LF15, LF12, LF7), secret, commune, flash, rapports, grilles à venir, flash automatiques, lecture d'un ticket (texte fabriqué) (51)
-tests/rules.test.js  règles dans l'émulateur Firestore (56 cas)
+tests/smoke.js       Playwright, mode aperçu (?apercu) : calculs (LF8, LF15, LF12, LF7), secret, commune, flash, rapports, grilles à venir, flash automatiques, lecture d'un ticket (texte fabriqué), grilles selon mes pourcentages, saison, équilibre, copie de secours, rappels (66)
+tests/rules.test.js  règles dans l'émulateur Firestore (64 cas)
 tests/web.test.js    page réelle + émulateur (auth + base) + deux navigateurs Tani/Julien, grilles à venir (30 vérifications)
-tests/robot.test.js  robot : pages FDJ fabriquées (équipes fictives), planification, écriture dans l'émulateur (36)
+tests/robot.test.js  robot : pages FDJ fabriquées (équipes fictives), planification, écriture dans l'émulateur (38)
 tests/scan.test.js   scan de bout en bout : photo fabriquée d'un faux ticket (droite et tournée), Tesseract.js servi en local, vérification, enregistrement (12)
 tests/package.json, tests/firebase.json   outils de test (firebase-tools, rules-unit-testing, SDK servi en local)
 ```
@@ -77,7 +77,9 @@ Captures dans `tests/captures/` (ignorées par git).
 - `meta/robot` : compte rendu du robot `{at, ok, message, nouvelles, majs, retirees, matchs}` (lecture seule pour les deux ; affiché dans « Grilles à venir »)
 - Grilles : `proba: [{'1','N','2' (chances 0–1, 3 décimales), nd, ne (matchs connus de chaque équipe)}]×n` et `probaInfo: {n (matchs lus), deb (1er jour), maj}`, écrits par le robot pour les grilles pas encore clôturées, seulement si les chances changent.
 - **Pas d'historique gardé** (demande de l'utilisateur le 05/12/2026 : peur de payer ; on lui a dit que 555 matchs ≈ 40 Ko pour 1 Go gratuit, il a maintenu). L'ancien `meta/stats` est effacé par le robot.
-- Lignes flash : `{c, mode?: prudent|malin|audacieux|pmu, pr?: chance estimée d'avoir tout bon au moment du tirage}` (`pmu` = ligne venue d'un ticket scanné)
+- `reglages/commun` : `{limite}` (€ par saison, 0 = aucune), lu et modifié par les deux (règle ajoutée le 06/12/2026 : **à recoller dans la console** ; sinon l'appli affiche « règles à mettre à jour »).
+- `flash/{gid}_{NOM}.pp` : pourcentages perso `[{'1','N','2'}]×n` (« Grilles selon mes pourcentages »), gardés par `setFlash`.
+- Lignes flash : `{c, mode?: prudent|malin|audacieux|pmu|perso, pr?: chance estimée d'avoir tout bon au moment du tirage}` (`pmu` = ligne venue d'un ticket scanné)
 
 ## Règlement FDJ (lu le 05/12/2026)
 
@@ -104,6 +106,7 @@ Combinaisons = produit du nombre de signes ; mise = combinaisons × prix. Polyn�
    - Pas de pré-listes : la FDJ ne publie que les grilles officielles.
    - Résultats et rapports : remplis **seulement dans les cases vides** (`ROBOT_RESULTATS` dans config.js, false = jamais). Le cahier des charges disait « ne jamais toucher aux résultats/rapports » : changement annoncé à l'utilisateur, désactivable.
    - Ne touche jamais : pronos, validations, flash, prix, payeur, `choisie` d'une grille existante. Grille FDJ jamais choisie et clôturée → supprimée (sauf pronos/flash).
+   - Grilles FDJ jamais choisies : gardées **14 jours** après la clôture (`GARDE_JOURS`, robot et app.js), et créées depuis les pages de résultats si clôturées depuis moins de 14 jours, pour ajouter un ticket déjà joué (« Déjà clôturées » dans Grilles à venir, bouton « Ajouter (déjà jouée) »). Ensuite supprimées (sauf pronos/flash).
    - GitHub désactive les tâches planifiées d'un dépôt public après 60 jours sans activité sur le dépôt (à réactiver dans l'onglet Actions).
 6. ✅ Scan d'un ticket du PMU (05/12/2026, demande : « scanner et retransférer les tirages faits au PMU pour enregistrer les pronos, les mises, voir les rapports, et pour les stats »). Bouton « Scanner un ticket du PMU » dans la carte Loto Flash d'une grille ; les lignes deviennent des lignes flash du joueur (`mode:'pmu'`), donc mises, rapports et stats comme les autres flash.
    - **Format du ticket** (une seule vraie photo vue : Loto Foot 8, 8 grilles simples ; la photo de l'utilisateur n'est **jamais** mise dans le dépôt : QR code et numéros d'encaissement) : une ligne par match « 1 Équipe A / Équipe B --2|--2|1--|… », **une colonne par grille jouée**, chaque case = 3 positions `1--` / `-N-` / `--2` : **c'est la position qui donne le signe**. Doubles/triples supposés `1N-`, `1-2`, `-N2`, `1N2` (**jamais vus sur un vrai ticket**). Le titre « Loto Foot 8 N° … » et le « MONTANT TOTAL » sont imprimés de travers : pas lus ; l'appli affiche la mise calculée et demande de la comparer au ticket.
@@ -120,3 +123,10 @@ Combinaisons = produit du nombre de signes ; mise = combinaisons × prix. Polyn�
 ## Environnement cloud
 
 Environnement « prono-a-deux » : hôtes autorisés www.fdj.fr, media.fdj.fr, cdn-media.fdj.fr, anj.fr, www.anj.fr, www.pronosoft.com, www.pointdevente.parionssport.fdj.fr. Pas testable sur un vrai téléphone ; on ne voit pas les consoles Firebase/GitHub de l'utilisateur.
+8. ✅ Demandes du 06/12/2026 :
+   - **Gains et pertes communs** (« peu importe qui joue ») ; **équilibre des mises** : `compteGrille` (mise, gains, `paye` de chacun : commune selon le payeur, moitié chacun si PARTAGE, ses flash), `equilibre()` → « X a misé N € de moins : à lui de payer les prochains N € » (Rapports et carte « Mise et rapports »).
+   - **Limite par saison** (saison = 1er juillet → 30 juin, jour de clôture, `saisonDe`) : carte « Saison » dans Rapports (misé, gagné, bilan, limite, saisons précédentes), alerte dans le Bulletin à partir de 80 %. Ne bloque rien.
+   - **Copie de secours** (Rapports) : JSON `{app:'loto-foot', grilles, pronos visibles, valid, flash, reglages}` ; partage sur téléphone, téléchargement sur ordinateur. Pas d'import (pas demandé).
+   - **Rappels** (`rappels`) : grilles choisies qui ferment dans les 48 h (validations manquantes, commune pas jouée), lien vers la grille ; rien n'est bloqué après la clôture (lignes à la main et scan toujours possibles ; seul le tirage au sort est fermé).
+   - **Grilles selon mes pourcentages** (`viewPerso`, `grillesPerso`, `typesGrille`, `ppNorm`) : % 1/N/2 par match (pré-remplis avec l'estimation du robot), budget, type (simples, x doubles, y triples, seulement les combinaisons autorisées par la FDJ) ; méthode gloutonne : chaque grille part de la combinaison la plus probable pas encore couverte, puis triples et doubles là où ils ajoutent le plus ; chance « tout bon » = somme exacte des combinaisons couvertes (testé par force brute en LF7 ; en simples = les N plus probables). Pas prouvé optimal avec doubles/triples. Au plus 200 grilles.
+

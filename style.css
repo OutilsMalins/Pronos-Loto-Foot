@@ -166,3 +166,16 @@ a.gc{display:block;text-decoration:none;color:inherit}
 .scm{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 16px;font-size:14px;color:var(--mut);margin:10px 0}
 .scc{width:52px;min-height:40px;padding:0 4px;font-size:16px;text-align:center}
 .scc.doute{background:light-dark(#fff3e0,#3a2508);border:2px solid #e07b16}
+
+/* Rappels de clôture, grilles selon mes pourcentages (06/12/2026) */
+.rappel h3{font-size:20px;margin:0 0 6px}
+.rappel ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:15px}
+button.lien{background:none;border:0;padding:0;min-height:0;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.ppl{display:grid;gap:8px;margin:10px 0}
+.ppr{display:grid;grid-template-columns:1fr repeat(3,64px) 48px;gap:6px;align-items:center}
+.ppr label{display:flex;flex-direction:column;align-items:center;font-size:12px;font-weight:700;color:var(--mut)}
+.ppr input{text-align:center;padding:0 4px}
+.ppm{font-size:14px;line-height:1.25}
+.ppt{font-size:13px;text-align:right}
+.ppres{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+@media (max-width:520px){.ppr{grid-template-columns:repeat(3,1fr) 48px}.ppm{grid-column:1/-1}}

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Règles Firestore de « Prono à deux » — COPIE DE RÉFÉRENCE (dépôt public).
+// Règles Firestore de « Loto Foot » (ex « Prono à deux ») — COPIE DE RÉFÉRENCE (dépôt public).
 // Les deux adresses ci-dessous sont FACTICES : dans la console Firebase (Firestore → Règles),
 // coller ce texte en les remplaçant par les vraies adresses Gmail de Tani et Julien (en minuscules).
 // Testées avec l'émulateur : cd tests && npm run test:rules
@@ -52,6 +52,13 @@ service cloud.firestore {
     // Compte rendu du robot : lecture seule pour les deux.
     match /meta/{id} {
       allow read: if autorise();
+    }
+    // Réglages communs (limite de mise par saison) : lus et modifiés par les deux.
+    match /reglages/{id} {
+      allow read: if autorise();
+      allow create, update: if autorise() && id == 'commun'
+        && request.resource.data.keys().hasOnly(['limite'])
+        && request.resource.data.limite is number && request.resource.data.limite >= 0;
     }
 
     // Pronos. Grille perso : lisible par son auteur, et par l'autre seulement quand les deux ont validé ;

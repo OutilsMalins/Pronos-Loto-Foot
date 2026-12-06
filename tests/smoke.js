@@ -157,6 +157,61 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.selectOption('#ff', 'lf15'); await wait();
   check(await page.locator('.mrf').count() === 15, 'grille à la main : la formule LF15 donne 15 matchs');
 
+  console.log('Grilles selon mes pourcentages');
+  const gp = await page.evaluate(() => {
+    const P = window.__prono;
+    // LF7, pourcentages fictifs ; vérification par force brute sur les 3^7 = 2187 combinaisons
+    const pc = [[70, 20, 10], [40, 35, 25], [50, 30, 20], [33, 34, 33], [60, 25, 15], [45, 45, 10], [20, 30, 50]].map(([a, b, c]) => ({ '1': a, N: b, '2': c }));
+    const Pn = P.ppNorm(pc, 7), SG = ['1', 'N', '2'];
+    let all = ['']; for (let i = 0; i < 7; i++) all = all.flatMap(x => SG.map(s => x + s));
+    const pr = k => [...k].reduce((a, s, i) => a * Pn[i][s], 1), tri = all.map(pr).sort((a, b) => b - a);
+    const sim = P.grillesPerso(Pn, 10, 0, 0), top10 = tri.slice(0, 10).reduce((a, b) => a + b, 0);
+    const dbl = P.grillesPerso(Pn, 5, 2, 0), tpl = P.grillesPerso(Pn, 3, 1, 1);
+    const union = r => { const c = new Set(); r.lignes.forEach(l => { let x = ['']; l.c.forEach(v => { x = x.flatMap(y => [...v].map(s => y + s)); }); x.forEach(k => c.add(k)); }); return [...c].reduce((a, k) => a + pr(k), 0); };
+    const forme = (r, d, t) => r.lignes.every(l => l.c.filter(v => v.length === 2).length === d && l.c.filter(v => v.length === 3).length === t);
+    const T = P.typesGrille(P.FORM.lf8, 1);
+    return { simDist: new Set(sim.lignes.map(l => l.c.join(''))).size, simOk: Math.abs(sim.total - top10) < 1e-12, simU: Math.abs(union(sim) - sim.total) < 1e-12,
+      dblOk: dbl.lignes.length === 5 && forme(dbl, 2, 0) && Math.abs(union(dbl) - dbl.total) < 1e-12, dblMieux: dbl.total > sim.total,
+      tplOk: tpl.lignes.length === 3 && forme(tpl, 1, 1) && Math.abs(union(tpl) - tpl.total) < 1e-12,
+      types: T.length, t36: T[T.length - 1].cout, legal: T.every(x => P.legal(x.d, x.t, P.FORM.lf8)),
+      saisons: [P.saisonDe('2026-12-04'), P.saisonDe('2027-03-01'), P.saisonDe('2026-06-30')].join(' ') };
+  });
+  check(gp.simDist === 10 && gp.simOk && gp.simU, 'grilles simples : les 10 combinaisons les plus probables (vérifié sur les 2187), chance exacte');
+  check(gp.dblOk && gp.dblMieux, 'avec 2 doubles : 5 grilles de 2 doubles, chance exacte (union), meilleure qu’avec 10 simples');
+  check(gp.tplOk, '1 triple + 1 double : bonne forme et chance exacte');
+  check(gp.types === 14 && gp.t36 === 36 && gp.legal, 'types de grille proposés en LF8 : 14, tous autorisés par la FDJ (jusqu’à 36 €)');
+  check(gp.saisons === '2026-2027 2026-2027 2025-2026', 'saison du 1er juillet au 30 juin');
+  const lignesAvant = (await S()).f[g12 + '_JULIEN'].lignes.length;
+  await page.click('[data-act=cancel]'); await wait(); await page.click(`[data-sel="${g12}"]`); await wait();
+  await page.click('[data-act=ppopen]'); await wait();
+  check(await page.locator('.perso .ppr').count() === 12, 'panneau « selon mes pourcentages » : 12 matchs, pré-remplis');
+  await page.fill('#pp0_1', '80'); await page.locator('#pp0_1').blur(); await wait(600);
+  check((await S()).f[g12 + '_JULIEN'].pp[0]['1'] === 80 && (await S()).f[g12 + '_JULIEN'].lignes.length === lignesAvant, 'pourcentage enregistré avec les flash, sans toucher aux lignes');
+  await page.fill('#ppB', '8'); await page.locator('#ppB').blur(); await wait();
+  await page.selectOption('#ppT', '2,0'); await wait();
+  await page.click('[data-act=ppcalc]'); await wait();
+  check(await page.locator('.ppres .fl8').count() === 2 && /chance d’avoir les 12 bons/.test(await page.locator('.ppres').innerText()), 'budget 8 €, 2 doubles : 2 grilles proposées avec leur chance');
+  await page.screenshot({ path: path.join(OUT, 'tel-8-pourcentages.png'), fullPage: true });
+  await page.click('[data-act=ppadd]'); await wait(600);
+  const fp = (await S()).f[g12 + '_JULIEN'];
+  check(fp.lignes.length === lignesAvant + 2 && fp.lignes.slice(-2).every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, '2 grilles ajoutées aux flash (« selon mes pourcentages »), pourcentages gardés');
+
+  console.log('Rapports : équilibre, saison, copie de secours');
+  await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
+  const rap = await page.locator('#app').innerText();
+  check(/Ensemble : gains et pertes partagés/.test(rap) && /Tani a misé .* de moins : à lui de payer les prochains/.test(rap), 'Rapports : gains en commun, et « à Tani de payer » (il a moins misé)');
+  check(/Saison 2026–2027|Saison 20\d\d–20\d\d/.test(rap), 'carte de la saison');
+  await page.fill('#lim', '5'); await page.locator('#lim').blur(); await wait(400);
+  check(/Limite dépassée de/.test(await page.locator('#app').innerText()), 'limite de 5 € : dépassée, affichée');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=secours]')]);
+  const cp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  check(cp.app === 'loto-foot' && cp.grilles[g12] && cp.flash[g12 + '_JULIEN'].lignes.length === lignesAvant + 2 && cp.reglages.limite === 5, 'copie de secours : fichier avec grilles, flash et limite');
+  await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
+  check(/Limite de la saison/.test(await page.locator('#app').innerText()), 'Bulletin : alerte de limite de la saison');
+  const rp = await page.evaluate(() => { const d = new Date(Date.now() + 5 * 3600e3); return window.__prono.rappels([{ id: 'lf8-2099-01-01', formule: 'lf8', numero: '9', date: d.toISOString().slice(0, 10), cloture: d.toISOString(), matchs: [], res: [] }]); });
+  check(/clôture dans <b>(4|5) h/.test(rp) && /ta grille n’est pas validée/.test(rp), 'rappel : grille qui ferme dans 5 h, grille pas validée');
+  await page.fill('#lim', '').catch(() => {});
+
   console.log('Lecture d\'un ticket (texte lu par la photo)');
   const tk = await page.evaluate(() => {
     const P = window.__prono;

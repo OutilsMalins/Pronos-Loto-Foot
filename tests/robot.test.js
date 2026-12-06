@@ -70,8 +70,10 @@ console.log('— Planification');
 const base = { FORM, prix: 1, remplirResultats: true, maintenant: now, utilises: new Set() };
 const plan = o => R.planifier({ ...base, ...o });
 let r = plan({ existants: {}, prochaines: [grilleFdj('lotofoot15', 101, now + 3 * J), grilleFdj('lotofoot8', 170, now - J)] });
-verif('grille à venir créée, pas choisie, source FDJ', r.ops.length === 1 && r.ops[0].type === 'set' && r.ops[0].data.choisie === false && r.ops[0].data.source === 'fdj' && r.ops[0].data.matchs.length === 15 && r.ops[0].data.res.length === 15, r.ops);
-verif('grille déjà clôturée et inconnue : rien', !r.ops.some(o => /170/.test(o.id)));
+verif('grille à venir créée, pas choisie, source FDJ', r.ops.length === 2 && r.ops[0].type === 'set' && r.ops[0].data.choisie === false && r.ops[0].data.source === 'fdj' && r.ops[0].data.matchs.length === 15 && r.ops[0].data.res.length === 15, r.ops);
+verif('grille clôturée hier et inconnue : créée aussi (pour un ticket déjà joué)', r.ops.some(o => /170/.test(o.id) && o.type === 'set' && o.data.choisie === false));
+r = plan({ existants: {}, resultats: [grilleFdj('lotofoot8', 160, now - 20 * J)] });
+verif('grille clôturée il y a plus de 14 jours et inconnue : rien', !r.ops.length, r.ops);
 
 const main = { formule: 'lf8', numero: '', date: '2026-12-12', heure: '', matchs: Array.from({ length: 8 }, (_, i) => ({ d: 'equipe a' + (i + 1), e: 'Équipe B' + (i + 1) })), res: Array(8).fill(''), choisie: true, payeur: 'TANI' };
 const g172 = grilleFdj('lotofoot8', 172, Date.parse('2026-12-12T18:55:00Z'));
@@ -94,9 +96,11 @@ verif('rapports : rapport déjà saisi (ancien r8) gardé, rapport vide rempli',
 r = plan({ existants: { 'lf8-2026-12-12': deja }, resultats: [fini], remplirResultats: false });
 verif('ROBOT_RESULTATS = false : ni résultats ni rapports', r.ops.every(o => !o.data || (!o.data.res && !o.data.rapports)), r.ops);
 
-const vieille = { formule: 'lf7', date: '2026-12-01', cloture: iso(now - 2 * J), choisie: false, source: 'fdj', matchs: [], res: [] };
+const vieille = { formule: 'lf7', date: '2026-12-01', cloture: iso(now - 15 * J), choisie: false, source: 'fdj', matchs: [], res: [] };
 r = plan({ existants: { 'lf7-a': vieille, 'lf7-b': vieille, 'lf7-c': { ...vieille, choisie: true }, 'lf7-d': { ...vieille, source: undefined } }, utilises: new Set(['lf7-b']) });
-verif('grille FDJ clôturée jamais choisie : retirée', r.ops.length === 1 && r.ops[0].type === 'delete' && r.ops[0].id === 'lf7-a', r.ops);
+const r2 = plan({ existants: { 'lf7-e': { ...vieille, cloture: iso(now - 2 * J) } } });
+verif('grille clôturée il y a 2 jours, pas choisie : gardée', !r2.ops.some(o => o.type === 'delete'), r2.ops);
+verif('grille FDJ clôturée depuis plus de 14 jours, jamais choisie : retirée', r.ops.length === 1 && r.ops[0].type === 'delete' && r.ops[0].id === 'lf7-a', r.ops);
 
 const nouvelle = plan({ existants: {}, prochaines: [g172] }).ops[0];
 r = plan({ existants: { [nouvelle.id]: nouvelle.data }, prochaines: [g172] });

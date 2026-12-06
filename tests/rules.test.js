@@ -54,6 +54,14 @@ const oui = (nom, p) => cas(nom, p, true), non = (nom, p) => cas(nom, p, false);
   await oui('Tani lit le compte rendu du robot', t.doc('meta/robot').get());
   await non('Tani ne peut pas écrire le compte rendu du robot', t.doc('meta/robot').set({ ok: true }));
   await non('autre compte : compte rendu illisible', intrus.doc('meta/robot').get());
+  await oui('Tani enregistre la limite de la saison', t.doc('reglages/commun').set({ limite: 300 }));
+  await oui('Julien la lit et la modifie', j.doc('reglages/commun').set({ limite: 0 }, { merge: true }));
+  await non('limite négative refusée', t.doc('reglages/commun').set({ limite: -5 }));
+  await non('limite en texte refusée', t.doc('reglages/commun').set({ limite: '300' }));
+  await non('autre champ refusé', t.doc('reglages/commun').set({ limite: 10, x: 1 }));
+  await non('autre document de réglages refusé', t.doc('reglages/autre').set({ limite: 10 }));
+  await non('autre compte : réglages illisibles', intrus.doc('reglages/commun').get());
+  await non('autre compte : réglages non modifiables', intrus.doc('reglages/commun').set({ limite: 1 }));
   await oui('grille perso de 15 matchs (Loto Foot 15)', t.doc('pronos/lf15-2026-12-09_TANI').set({ g: 'lf15-2026-12-09', j: 'TANI', c: Array(15).fill('1') }));
   await oui('Julien saisit un résultat', j.doc('grilles/' + G).set({ res: ['1', '', '', '', '', '', '', ''] }, { merge: true }));
 

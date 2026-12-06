@@ -15,7 +15,8 @@
      il met un message dans « alerte » ;
    - résultats et rapports : seulement les cases VIDES (jamais une valeur saisie à la main), et seulement si
      ROBOT_RESULTATS n'est pas false dans config.js ;
-   - grille jamais choisie dont la clôture est passée → supprimée (sauf si des pronos ou des flash existent) ;
+   - grille clôturée depuis moins de 14 jours et jamais vue → créée aussi (« choisie: false »), pour ajouter un ticket déjà joué ;
+   - grille jamais choisie clôturée depuis plus de 14 jours → supprimée (sauf si des pronos ou des flash existent) ;
    - ne touche jamais : pronos, validations, flash, prix, payeur, « choisie » d'une grille existante ;
    - écrit un compte rendu dans meta/robot (affiché dans l'appli) ;
    - pour les flash automatiques de l'appli : relit à chaque passage toutes les pages de résultats du site FDJ,
@@ -31,6 +32,9 @@ const PAGES = { prochaines: SITE + 'prochaines', resultats: SITE + 'resultats' }
 // « canceled » vu le 05/12/2026 sur la page des résultats → match annulé, réputé gagnant pour tous (art. 6.1) : « A ».
 const RESULTATS = { firstOpponentWinner: '1', draw: 'N', secondOpponentWinner: '2', canceled: 'A' };
 const PAGES_RESULTATS = 8;
+// Grilles clôturées gardées (et créées depuis les pages de résultats) pendant ce nombre de jours, pour pouvoir y ajouter
+// un ticket déjà joué (demande de l'utilisateur, 06/12/2026). Même valeur que GARDE_JOURS dans app.js.
+const GARDE_JOURS = 14;
 
 function lireConfig(fichier) {
   const ctx = { window: {} };
@@ -103,7 +107,7 @@ const rapOf = (g, k) => { const r = g.rapports, v = r && r[k] != null && r[k] !=
    existants = {id: données de la grille} ; utilises = Set des identifiants de grilles qui ont des pronos ou des flash ;
    renvoie les opérations à faire et le journal. */
 function planifier({ existants, prochaines, resultats, utilises, FORM, prix, remplirResultats, maintenant }) {
-  const journal = [], ops = [], now = maintenant || Date.now();
+  const journal = [], ops = [], now = maintenant || Date.now(), garde = now - GARDE_JOURS * 864e5;
   const nouv = {}, patchs = {};
   const liste = [...(prochaines || []).map(x => [x, 'prochaines']), ...(resultats || []).map(x => [x, 'resultats'])];
   for (const [brut] of liste) {
@@ -119,14 +123,14 @@ function planifier({ existants, prochaines, resultats, utilises, FORM, prix, rem
       if (String(d.numero || '') === g.numero) return proche(d);
       return !d.numero && d.date === g.date; }) || null;
     const ex = id && existants[id];
-    if (ex && !nouv[id] && ex.choisie === false && Date.parse(ex.cloture || ex.date + 'T23:59:59Z') <= now) continue; // retirée plus bas
+    if (ex && !nouv[id] && ex.choisie === false && Date.parse(ex.cloture || ex.date + 'T23:59:59Z') <= garde) continue; // retirée plus bas
     if (!id) {
-      if (Date.parse(g.cloture) <= now) continue; // grille déjà clôturée et jamais vue : inutile
+      if (Date.parse(g.cloture) <= garde) continue; // clôturée depuis plus de 14 jours et jamais vue : inutile
       const doc = { formule: g.formule, numero: g.numero, fdj: g.fdj, date: g.date, heure: g.heure, cloture: g.cloture, matchs: g.matchs,
         res: Array(g.n).fill(''), prix, rapports: {}, payeur: '', choisie: false, source: 'fdj' };
       if (g.annulee) doc.alerte = 'La FDJ indique que cette grille est annulée.';
       nouv[g.id] = doc; existants = { ...existants, [g.id]: doc };
-      journal.push(`Nouvelle : ${FORM[g.formule].nom} n°${g.numero} (clôture ${g.date} ${g.heure}).`);
+      journal.push(`Nouvelle${Date.parse(g.cloture) <= now ? ' (déjà clôturée)' : ''} : ${FORM[g.formule].nom} n°${g.numero} (clôture ${g.date} ${g.heure}).`);
       id = g.id;
       if (!remplirResultats) continue;
     }
@@ -164,11 +168,11 @@ function planifier({ existants, prochaines, resultats, utilises, FORM, prix, rem
   }
   Object.keys(nouv).forEach(id => ops.push({ type: 'set', id, data: nouv[id] }));
   Object.keys(patchs).forEach(id => ops.push({ type: 'update', id, data: patchs[id] }));
-  // Ménage : grilles FDJ jamais choisies, clôturées, sans pronos ni flash
+  // Ménage : grilles FDJ jamais choisies, clôturées depuis plus de 14 jours, sans pronos ni flash
   Object.keys(existants).forEach(id => { const d = existants[id];
     if (nouv[id] || d.choisie !== false || d.source !== 'fdj' || utilises.has(id)) return;
     const fin = d.cloture ? Date.parse(d.cloture) : Date.parse(d.date + 'T23:59:59Z');
-    if (fin <= now) { ops.push({ type: 'delete', id }); journal.push(`Retirée (clôturée, pas choisie) : ${id}.`); } });
+    if (fin <= garde) { ops.push({ type: 'delete', id }); journal.push(`Retirée (clôturée depuis plus de ${GARDE_JOURS} jours, pas choisie) : ${id}.`); } });
   return { ops, journal };
 }
 
@@ -304,5 +308,5 @@ async function base() {
   return getFirestore();
 }
 
-module.exports = { lirePage, convertir, planifier, historique, forme, probasMatchs, ajouterProbas, lireConfig, jourParis, heureParis, principal };
+module.exports = { GARDE_JOURS, lirePage, convertir, planifier, historique, forme, probasMatchs, ajouterProbas, lireConfig, jourParis, heureParis, principal };
 if (require.main === module) principal().catch(e => { console.error('ERREUR ' + e.message); process.exit(1); });
