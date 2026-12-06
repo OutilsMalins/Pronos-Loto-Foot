@@ -112,7 +112,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(await page.locator('.tabs a').count() === 3 && await page.locator('.tabs a svg').count() === 3, 'barre d’onglets avec icônes (Bulletin, Grilles à venir, Rapports)');
   const barre = await page.locator('.tabs').boundingBox();
   check(barre && barre.y + barre.height >= 844 - 2, 'téléphone : barre d’onglets en bas de l’écran');
-  check(await page.locator('.brand img.ballon').count() === 1, 'logo ballon dans l’en-tête');
+  check(await page.locator('.brand .ballon').innerText() === '⚽', 'logo : l’émoji ballon dans l’en-tête');
 
   console.log('Grilles à venir');
   await page.evaluate(() => { location.hash = '#grilles'; }); await wait(300);

@@ -189,7 +189,7 @@ body{background:var(--bg) radial-gradient(1200px 400px at 50% -120px,light-dark(
 .top::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border:2px solid rgba(255,255,255,.12);border-radius:50%;pointer-events:none}
 .tr,.tabs{position:relative;z-index:1}
 .brand{gap:14px}
-.brand .ballon{width:46px;height:46px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35));animation:rebond 1.2s cubic-bezier(.3,1.6,.5,1) both}
+.brand .ballon{font-size:42px;line-height:1;display:inline-block;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35));animation:rebond 1.2s cubic-bezier(.3,1.6,.5,1) both}
 .brand small{display:block;font-size:13px;opacity:.75;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
 @keyframes rebond{0%{transform:translateY(-30px) rotate(-120deg);opacity:0}100%{transform:none;opacity:1}}
 .tabs a{display:flex;align-items:center;gap:8px}
