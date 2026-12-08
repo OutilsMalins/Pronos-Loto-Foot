@@ -5,6 +5,8 @@
 'use strict';
 (function(){
 const CFG=window.PRONO_CONFIG||{};
+/* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
+const VERSION='2026-12-08.1';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -303,13 +305,13 @@ function renderTop(){
   else if(moi){el.className='who';el.innerHTML=`<span>Connecté : ${pname(moi)}</span><button data-act="quit">Changer</button>`}
   else if(usr){el.className='who';el.innerHTML=`<button data-act="logout">Se déconnecter</button>`}
   else{el.className='';el.innerHTML=''}
-  const h=location.hash==='#rapports'?'tr':location.hash==='#grilles'?'tg':'tb';['tb','tg','tr'].forEach(id=>{const a=document.getElementById(id);if(a)a.setAttribute('aria-current',id===h?'page':'false')});
+  const h=location.hash==='#parametres'?'tp':location.hash==='#rapports'?'tr':location.hash==='#grilles'?'tg':'tb';['tb','tg','tr','tp'].forEach(id=>{const a=document.getElementById(id);if(a)a.setAttribute('aria-current',id===h?'page':'false')});
 }
 const ro=typeof ResizeObserver==='function'?new ResizeObserver(()=>drawCum()):null;
 function render(){
   renderTop();const a=document.activeElement,aid=a&&a.id,val=a&&a.value;
   const pages=()=>!ready?'<p>Chargement…</p>':location.hash==='#rapports'?viewRap():location.hash==='#grilles'?viewCat():viewBul();
-  app.innerHTML=local?(moi?pages():'<p>Chargement…</p>'):phase==='login'?viewLogin():phase==='refus'?viewRefus():phase==='erreur'?viewErreur():phase==='gate'?viewGate():phase==='ok'?pages():'<p>Chargement…</p>';
+  app.innerHTML=bandeauMaj()+(location.hash==='#parametres'?viewParam():local?(moi?pages():'<p>Chargement…</p>'):phase==='login'?viewLogin():phase==='refus'?viewRefus():phase==='erreur'?viewErreur():phase==='gate'?viewGate():phase==='ok'?pages():'<p>Chargement…</p>');
   if(aid&&a.tagName==='INPUT'&&a.type!=='file'){const n=document.getElementById(aid);if(n&&n!==a){n.value=val;n.focus()}}
   if(ro){ro.disconnect();const c=document.getElementById('cumfig');if(c)ro.observe(c)}
   drawCum();
@@ -593,6 +595,47 @@ function viewCat(){
   ${finies.length?`<div class="card"><h2>Déjà clôturées</h2><p class="sub">Les grilles des ${GARDE_JOURS} derniers jours, pour ajouter un ticket joué au PMU (à la main ou en le scannant). Elles disparaissent ensuite si personne ne les a ajoutées.</p></div>${finies.map(carte).join('')}`:''}`;
 }
 
+/* ---------- Paramètres (08/12/2026) : mise à jour de l'appli, grilles, apparence, compte, copie de secours ---------- */
+const DEPOT='https://github.com/OutilsMalins/Pronos-Loto-Foot/actions/workflows/grilles.yml';
+let majDispo=null,majEtat='',majCours=false;
+// Lit la version en ligne (sans cache) : « const VERSION='…' » dans app.js
+async function chercherMaj(manuel){
+  if(majCours)return;majCours=true;if(manuel){majEtat='cherche';render()}
+  try{const r=await fetch('app.js?verif='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);
+    const m=/const VERSION='([^']+)'/.exec(await r.text());if(!m)throw new Error('version');
+    majDispo=m[1]!==VERSION?m[1]:null;majEtat=majDispo?'dispo':'ajour'}
+  catch(e){majEtat=manuel?'erreur':majEtat}
+  majCours=false;render()}
+// Recharge l'appli en allant chercher les fichiers à jour (jamais tout seul : seulement sur un bouton)
+async function majApp(){
+  majEtat='charge';render();await flushAll().catch(()=>{});
+  const v=majDispo||VERSION;
+  await Promise.all(['./','index.html','app.js?v='+v,'style.css?v='+v,'config.js?v='+v].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
+  const u=new URL(location.href);u.searchParams.set('maj',Date.now());location.replace(u.toString())}
+const bandeauMaj=()=>majDispo?`<div class="majb"><span><b>Nouvelle version de l’appli</b> disponible.</span><button class="go" data-act="maj">Mettre à jour</button></div>`:'';
+// Apparence, gardée sur ce téléphone (appliquée aussi dès l'ouverture par index.html)
+const APP=[['theme','Thème',[['auto','Automatique'],['light','Clair'],['dark','Sombre']]],['taille','Taille du texte',[['','Normale'],['grand','Grande'],['tgrand','Très grande']]],['anim','Animations',[['','Oui'],['non','Non']]]];
+function appliquerApparence(){const r=document.documentElement;APP.forEach(([k])=>{const v=ld(k)||'';if(v&&v!=='auto')r.dataset[k]=v;else delete r.dataset[k]})}
+function viewParam(){
+  const v=k=>ld(k)||(k==='theme'?'auto':'');
+  const etat={cherche:'<p class="leg">Recherche en cours…</p>',ajour:'<p class="ok2">✓ L’appli est à jour.</p>',erreur:'<p class="alerte">Impossible de vérifier (pas de connexion ?). Tu peux quand même recharger l’appli.</p>',dispo:`<p class="ok2"><b>Nouvelle version disponible</b> (${esc(majDispo)}).</p>`,charge:'<p class="leg">Mise à jour…</p>'}[majEtat]||'';
+  const quand=meta&&meta.at?`${fjour(meta.at)} à ${fheure(meta.at)}`:'';
+  const robot=local?'<p class="leg">Aperçu : pas de récupération automatique ici.</p>':meta?(meta.ok?`<p class="leg">Dernière récupération sur le site FDJ : <b>${quand}</b>.</p>`:`<p class="alerte"><b>Dernière récupération échouée</b> (${quand}) : ${esc(meta.message||'raison inconnue')}.</p>`):'<p class="leg">Pas encore d’information du robot.</p>';
+  const compte=local?`<p class="sub">Mode aperçu (essai) : rien n’est enregistré.</p>${CFG.FIREBASE?`<div class="row"><a class="btn go" href="${esc(vraieAdresse())}">Ouvrir la vraie appli</a></div>`:''}`
+    :usr?`<p class="sub">Connecté${moi?' : <b>'+pname(moi)+'</b>':''}${usr.email?' ('+esc(usr.email)+')':''}.</p><div class="row">${moi?'<button data-act="quit">Changer de joueur</button>':''}<button data-act="logout">Se déconnecter</button></div>`:'<p class="sub">Pas connecté.</p>';
+  return bandeauApercu()+`<div class="card par"><h2>Mise à jour de l’appli</h2>
+  <p class="sub">Version installée : <b>${VERSION}</b>. L’appli vérifie toute seule à l’ouverture et te propose de la mettre à jour (bandeau en haut). Si ça ne marche pas, fais-le ici.</p>${etat}
+  <div class="row"><button data-act="chmaj"${majCours?' disabled':''}>Rechercher une mise à jour</button><button class="go" data-act="maj">${majDispo?'Mettre à jour maintenant':'Recharger l’appli'}</button></div>
+  <p class="leg">« Recharger » va chercher les derniers fichiers sur internet, puis rouvre l’appli. Tes grilles ne sont pas touchées (elles sont dans la base).</p></div>
+  <div class="card par"><h2>Grilles de la FDJ</h2>${robot}
+  <p class="sub">Le robot lit les grilles sur le site de la FDJ <b>deux fois par jour</b> (vers 7h20 et 18h50, heure de Paris) et les met dans « Grilles à venir ».</p>
+  <div class="row"><button data-act="relire"${local?' disabled':''}>Relire les grilles maintenant</button></div>
+  <p class="leg">« Relire » recharge ce que le robot a déjà récupéré. L’appli ne peut pas lancer le robot elle-même (il faudrait mettre une clé secrète dans la page, que tout le monde pourrait lire). Pour le lancer à la main : <a href="${DEPOT}" target="_blank" rel="noopener">page du robot sur GitHub</a> → « Run workflow » → « Run workflow » (connecté à GitHub). Une grille manquante peut aussi être ajoutée à la main dans le Bulletin.</p></div>
+  <div class="card par"><h2>Apparence</h2><p class="sub">Réglée pour ce téléphone seulement.</p>
+  ${APP.map(([k,t,o])=>`<div class="parl"><span>${t}</span><div class="choix">${o.map(([x,l])=>`<button data-app="${k}" data-v="${x}" aria-pressed="${v(k)===x}">${l}</button>`).join('')}</div></div>`).join('')}</div>
+  <div class="card par"><h2>Compte</h2>${compte}</div>`+((local&&moi)||phase==='ok'?viewSecours():'')+`<p class="leg" style="text-align:center;margin-top:16px">Loto Foot · version ${VERSION}</p>`;
+}
+
 /* ---------- Rapports ---------- */
 let CUM=[];
 function viewRap(){
@@ -629,7 +672,7 @@ function viewRap(){
   const tab=fin.length?`<div class="scroll"><table><thead><tr><th>Grille</th><th>Tani</th><th>Julien</th><th>Commune</th><th>Flash T / J</th><th>Dépensé</th><th>Gagné</th><th>Bilan</th></tr></thead><tbody>${fin.slice().reverse().map(g=>{const t=stats(g,'TANI'),j=stats(g,'JULIEN'),c=stats(g,'COMMUNE'),pj=played(g),ft=fstats(g,'TANI'),fj=fstats(g,'JULIEN'),m=Math.max(t.done?t.hits:-1,j.done?j.hits:-1);
     const cel=(x,col)=>x.done?`<span style="color:${col};font-weight:${x.hits===m?700:400}">${x.hits}/${x.n}</span>`:'–';const s=(pj?c.mise:0)+ft.mise+fj.mise,ga=(pj&&c.done?c.gain:0)+ft.gain+fj.gain;
     return`<tr><td>${gname(g)} · ${fdate(g.date)}</td><td>${cel(t,'var(--t)')}</td><td>${cel(j,'var(--j)')}</td><td>${c.done?c.hits+'/'+c.n:'–'}</td><td>${ft.n?ft.best:'–'} / ${fj.n?fj.best:'–'}</td><td>${eur(s)}</td><td>${eur(ga)}</td><td class="${ga-s>=0?'pos':'neg'}">${s||ga?sgn(ga-s):'–'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Aucune grille terminée.</p>';
-  return bandeauApercu()+hero+viewSaison()+`<div class="two">${per}</div><div class="card" style="margin-top:16px"><h2 style="font-size:28px;margin-bottom:8px">Grille par grille</h2>${tab}</div>`+viewSecours();
+  return bandeauApercu()+hero+viewSaison()+`<div class="two">${per}</div><div class="card" style="margin-top:16px"><h2 style="font-size:28px;margin-bottom:8px">Grille par grille</h2>${tab}</div>`;
 }
 function viewSaison(){
   const k=saisonDe(today()),b=bilanSaison(k),lim=limiteSaison(),pc=lim?Math.min(100,b.mise/lim*100):0;
@@ -643,7 +686,7 @@ function viewSaison(){
   <p class="leg">La limite est commune à Tani et Julien. Elle ne bloque rien : l’appli prévient à partir de 80 %.</p>
   ${autres.length?`<div class="scroll"><table style="min-width:0"><thead><tr><th>Saison</th><th>Grilles</th><th>Misé</th><th>Gagné</th><th>Bilan</th></tr></thead><tbody>${autres.map(x=>`<tr><td>${saisonNom(x.k)}</td><td>${x.n}</td><td>${eur(x.mise)}</td><td>${eur(x.gain)}</td><td class="${x.gain-x.mise>=0?'pos':'neg'}">${sgn(x.gain-x.mise)}</td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
 }
-const viewSecours=()=>`<div class="card" style="margin-top:16px"><h2 style="font-size:28px">Copie de secours</h2><p class="sub">Télécharge toutes vos grilles, pronos visibles, validations, flash et réglages dans un fichier (format JSON), à garder où tu veux. La grille perso de l’autre n’y est que si elle est déjà dévoilée.</p><div class="row"><button data-act="secours">Télécharger la copie de secours</button></div></div>`;
+const viewSecours=()=>`<div class="card par"><h2>Copie de secours</h2><p class="sub">Télécharge toutes vos grilles, pronos visibles, validations, flash et réglages dans un fichier (format JSON), à garder où tu veux. La grille perso de l’autre n’y est que si elle est déjà dévoilée.</p><div class="row"><button data-act="secours">Télécharger la copie de secours</button></div></div>`;
 function copieSecours(){
   const pr={};Object.keys(S.p).forEach(k=>{if(S.p[k]&&S.p[k]!==HID)pr[k]=S.p[k]});
   const o={app:'loto-foot',version:1,le:new Date().toISOString(),par:pname(moi),grilles:S.g,pronos:pr,valid:S.v,flash:S.f,reglages:reglages||{}};
@@ -709,6 +752,7 @@ document.addEventListener('click',e=>{
   if(ds.fl!==undefined&&sel){const li=+ds.fl,i=+ds.cell;flEdit=flEdit&&flEdit.li===li&&flEdit.i===i?null:{li,i};render();return}
   if(ds.flp&&sel&&flEdit){const L=flashOf(sel,moi).lignes,l=L[flEdit.li];if(!l)return;let v=l[flEdit.i];v=v.includes(ds.flp)?v.replace(ds.flp,''):v+ds.flp;l[flEdit.i]=SG.filter(x=>v.includes(x)).join('');setFlash(L);return}
   if(ds.fldel!==undefined&&sel){const F=flashOf(sel,moi);F.lignes.splice(+ds.fldel,1);F.info.splice(+ds.fldel,1);flEdit=null;setFlash(F.lignes,undefined,F.info);return}
+  if(ds.app){const k=ds.app;if(!APP.some(x=>x[0]===k))return;if(ds.v&&ds.v!=='auto')sv(k,ds.v);else{try{localStorage.removeItem(k)}catch(e){}}appliquerApparence();render();return}
   const a=ds.act;
   if(a==='scanno'){scan=null;render();return}
   if(a==='scanok'&&scan&&scan.etat==='verif'&&scan.gid&&S.g[scan.gid]){const id=scan.gid;if(scan.lignes.some(c=>c.some(v=>!v)))return;
@@ -728,6 +772,9 @@ document.addEventListener('click',e=>{
   if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel){const F=flashOf(sel,moi);ppRes.lignes.forEach(l=>{F.lignes.push(l.c.slice());F.info.push(ppRes.hasard?{mode:'hasard'}:{mode:'perso',pr:l.pr})});const nb=ppRes.lignes.length;ppRes=null;
     setFlash(F.lignes,undefined,F.info);flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' à tes flash.');return}
   if(a==='secours'){copieSecours();return}
+  if(a==='chmaj'){chercherMaj(true);return}
+  if(a==='maj'){majApp();return}
+  if(a==='relire'&&!local&&moi){startData();flash('Grilles relues.');return}
   if(a==='login'){login();return}
   if(a==='logout'){flushAll().then(()=>auth.signOut());return}
   if(a==='retry'){identifier();return}
@@ -793,10 +840,16 @@ async function fbStart(){
   auth.onAuthStateChanged(u=>{usr=u;stopData();moi=null;if(!u){phase='login';render();return}identifier()});
 }
 // « ?apercu » à la fin de l'adresse : mode aperçu (en mémoire) même quand Firebase est configuré.
+appliquerApparence();
+// Mise à jour : vérifiée à l'ouverture, au retour dans l'appli et toutes les 10 minutes (jamais installée sans le bouton)
+if(location.protocol!=='file:'&&!window.__PRONO_NOMAJ){setTimeout(()=>chercherMaj(false),2500);setInterval(()=>chercherMaj(false),600000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chercherMaj(false)})}
+// enlève « maj=… » de l'adresse après une mise à jour (pour que l'icône de l'écran d'accueil garde la bonne adresse)
+if(/[?&]maj=/.test(location.search)){try{const u=new URL(location.href);u.searchParams.delete('maj');history.replaceState(null,'',u.toString())}catch(e){}}
 const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
 render();
 if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
 else fbStart();
-window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},grillesPerso,grillesHasard,ppCommun,ppNorm,typesGrille,saisonDe,equilibre,rappels};
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},VERSION,grillesPerso,grillesHasard,ppCommun,ppNorm,typesGrille,saisonDe,equilibre,rappels};
 if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();

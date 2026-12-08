@@ -124,7 +124,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.screenshot({ path: path.join(OUT, 'tel-4-rapports.png'), fullPage: true });
 
   console.log('Onglets');
-  check(await page.locator('.tabs a').count() === 3 && await page.locator('.tabs a svg').count() === 3, 'barre d’onglets avec icônes (Bulletin, Grilles à venir, Rapports)');
+  check(await page.locator('.tabs a').count() === 4 && await page.locator('.tabs a svg').count() === 4, 'barre d’onglets avec icônes (Bulletin, Grilles à venir, Rapports, Paramètres)');
   const barre = await page.locator('.tabs').boundingBox();
   check(barre && barre.y + barre.height >= 844 - 2, 'téléphone : barre d’onglets en bas de l’écran');
   check(await page.locator('.brand .ballon').innerText() === '⚽', 'logo : l’émoji ballon dans l’en-tête');
@@ -252,6 +252,8 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(/Saison 2026–2027|Saison 20\d\d–20\d\d/.test(rap), 'carte de la saison');
   await page.fill('#lim', '5'); await page.locator('#lim').blur(); await wait(400);
   check(/Limite dépassée de/.test(await page.locator('#app').innerText()), 'limite de 5 € : dépassée, affichée');
+  check(await page.locator('#app [data-act=secours]').count() === 0, 'copie de secours plus dans Rapports (déplacée dans Paramètres)');
+  await page.evaluate(() => { location.hash = '#parametres'; }); await wait(300);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=secours]')]);
   const cp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
   check(cp.app === 'loto-foot' && cp.grilles[g12] && cp.flash[g12 + '_JULIEN'].lignes.length === lignesAvant + 2 && cp.reglages.limite === 5, 'copie de secours : fichier avec grilles, flash et limite');
@@ -298,12 +300,60 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const cmc = (await S()).p[gid + '_COMMUNE'].c;
   check(cmc[0] === '2' && cmc.filter(v => v.length === 2).length === 1 && cmc.every(Boolean), 'grille commune remplie : le 2 à 90 % au match 1, un double, 8 matchs');
 
+  console.log('Paramètres : apparence, version');
+  const src = f => fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8');
+  const V = /const VERSION='([^']+)'/.exec(src('app.js'))[1], vs = src('index.html').match(/\?v=[^"]+/g) || [];
+  check(vs.length === 3 && vs.every(x => x === '?v=' + V), 'index.html charge app.js, config.js et style.css avec ?v=' + V + ' (même version que app.js)');
+  await page.evaluate(() => { location.hash = '#parametres'; }); await wait(300);
+  check(await page.locator('#tp[aria-current=page]').count() === 1, 'onglet Paramètres sélectionné');
+  const par = await page.locator('#app').innerText();
+  check(/Mise à jour de l’appli/.test(par) && par.includes('Version installée : ' + V) && /Grilles de la FDJ/.test(par) && /Apparence/.test(par) && /Compte/.test(par), 'Paramètres : mise à jour, grilles, apparence, compte');
+  await page.click('[data-app=theme][data-v=dark]'); await wait();
+  await page.click('[data-app=taille][data-v=grand]'); await wait();
+  await page.click('[data-app=anim][data-v=non]'); await wait();
+  await page.screenshot({ path: path.join(OUT, 'tel-10-parametres-sombre.png'), fullPage: true });
+  const ds = () => page.evaluate(() => ({ ...document.documentElement.dataset }));
+  let d = await ds();
+  check(d.theme === 'dark' && d.taille === 'grand' && d.anim === 'non', 'apparence : sombre, texte plus grand, sans animations');
+  check(await page.evaluate(() => getComputedStyle(document.body).colorScheme) === 'dark', 'thème sombre appliqué');
+  check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'texte plus grand : pas de débordement horizontal (téléphone)');
+  await page.reload(); await wait(300); d = await ds();
+  check(d.theme === 'dark' && d.taille === 'grand' && d.anim === 'non', 'apparence gardée après réouverture');
+  await page.click('[data-app=theme][data-v=auto]'); await page.click('[data-app=taille][data-v=""]'); await page.click('[data-app=anim][data-v=""]'); await wait(); d = await ds();
+  check(!d.theme && !d.taille && !d.anim, 'retour à l’apparence par défaut');
+  await page.screenshot({ path: path.join(OUT, 'tel-11-parametres.png'), fullPage: true });
+
   console.log('Ordinateur (1280 px)');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
   await page.screenshot({ path: path.join(OUT, 'pc-1-bulletin.png'), fullPage: true });
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
   await page.screenshot({ path: path.join(OUT, 'pc-2-rapports.png'), fullPage: true });
+
+  console.log('Mise à jour de l’appli (petit serveur local)');
+  const http = require('http'), racine = path.resolve(__dirname, '..');
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+  let enLigne = null; // version « publiée » simulée
+  const srv = http.createServer((q, res) => {
+    const u = new globalThis.URL(q.url, 'http://x'), f = path.join(racine, u.pathname === '/' ? 'index.html' : u.pathname);
+    if (!f.startsWith(racine) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
+    let body = fs.readFileSync(f);
+    if (enLigne && u.pathname === '/app.js') body = Buffer.from(String(body).replace(/const VERSION='[^']+'/, "const VERSION='" + enLigne + "'"));
+    res.writeHead(200, { 'content-type': types[path.extname(f)] || 'text/plain' }); res.end(body);
+  });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  const base = 'http://127.0.0.1:' + srv.address().port + '/';
+  const p2 = await ctx.newPage(); await p2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  p2.on('pageerror', e => errors.push(String(e)));
+  await p2.goto(base + '?apercu#parametres'); await p2.waitForTimeout(3200);
+  check(/L’appli est à jour/.test(await p2.locator('#app').innerText()) && await p2.locator('.majb').count() === 0, 'vérification à l’ouverture : à jour, pas de bandeau');
+  enLigne = '2099-01-01.1';
+  await p2.click('[data-act=chmaj]'); await p2.waitForTimeout(500);
+  check(await p2.locator('.majb').count() === 1 && /Nouvelle version disponible/.test(await p2.locator('#app').innerText()), 'nouvelle version en ligne : bandeau « Mettre à jour » (rien de rechargé tout seul)');
+  await p2.screenshot({ path: path.join(OUT, 'tel-12-mise-a-jour.png'), fullPage: false });
+  await Promise.all([p2.waitForNavigation(), p2.locator('.majb [data-act=maj]').click()]); await p2.waitForTimeout(800);
+  check(/apercu/.test(p2.url()) && !/maj=/.test(p2.url()) && p2.url().endsWith('#parametres'), 'après « Mettre à jour » : appli rouverte, même adresse (aperçu gardé, « maj » retiré)');
+  await p2.close(); srv.close();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   check(!overflow, 'pas de débordement horizontal (ordinateur)');

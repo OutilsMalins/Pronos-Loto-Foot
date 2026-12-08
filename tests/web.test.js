@@ -114,6 +114,12 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   verif('Tani voit la grille LF12 dans « Grilles à venir »', await jusqua(async () => await t.locator('.cat').filter({ hasText: 'Loto Foot 12 n°108' }).count() === 1));
   verif('… avec la date de la dernière récupération', await jusqua(async () => (await t.locator('#app').innerText()).includes('Dernière récupération sur le site FDJ')));
   verif('… pas encore dans le Bulletin de Julien', await j.locator('.gc').filter({ hasText: 'LF12' }).count() === 0);
+  await t.evaluate(() => { location.hash = '#parametres'; });
+  verif('Paramètres : compte de Tani, dernière récupération, « Relire les grilles »', await jusqua(async () => { const x = await t.locator('#app').innerText(); return x.includes('Connecté : Tani') && x.includes('Dernière récupération sur le site FDJ') && await t.locator('[data-act=relire]:not([disabled])').count() === 1; }));
+  await t.click('[data-act=relire]');
+  verif('… « Relire » : la grille LF12 est toujours là', await jusqua(async () => { const s = await S(t); return !!(s.g[GF]); }));
+  await t.evaluate(() => { location.hash = '#grilles'; });
+  await t.locator(`[data-jouer="${GF}"]`).waitFor();
   await t.click(`[data-jouer="${GF}"]`);
   verif('Tani la joue : elle passe dans le Bulletin de Julien', await jusqua(async () => await j.locator('.gc').filter({ hasText: 'LF12 n°108' }).count() === 1));
   await j.click(`[data-sel="${GF}"]`);
