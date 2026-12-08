@@ -116,6 +116,7 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   verif('… pas encore dans le Bulletin de Julien', await j.locator('.gc').filter({ hasText: 'LF12' }).count() === 0);
   await t.evaluate(() => { location.hash = '#parametres'; });
   verif('Paramètres : compte de Tani, dernière récupération, « Relire les grilles »', await jusqua(async () => { const x = await t.locator('#app').innerText(); return x.includes('Connecté : Tani') && x.includes('Dernière récupération sur le site FDJ') && await t.locator('[data-act=relire]:not([disabled])').count() === 1; }));
+  verif('… et ce que le téléphone a reçu : la grille la plus lointaine, venue de la base', await jusqua(async () => /la plus lointaine : Loto Foot 12 n°108/.test(await t.locator('#app').innerText()) && /depuis la base/.test(await t.locator('#app').innerText())));
   await t.click('[data-act=relire]');
   verif('… « Relire » : la grille LF12 est toujours là', await jusqua(async () => { const s = await S(t); return !!(s.g[GF]); }));
   await t.evaluate(() => { location.hash = '#grilles'; });

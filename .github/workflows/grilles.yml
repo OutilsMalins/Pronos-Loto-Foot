@@ -1,13 +1,13 @@
 # Robot « Grilles à venir » : lit les grilles Loto Foot sur le site FDJ et les écrit dans Firestore.
-# Tourne deux fois par jour (heures en UTC : 6h23 et 17h53, soit 7h23 et 18h53 à Paris en hiver),
+# Tourne toutes les 3 heures (à h23 UTC : 0h23, 3h23… soit 1h23, 4h23… à Paris en hiver ; GitHub peut avoir du retard),
+# car la FDJ publie les nouvelles grilles à n'importe quelle heure (08/12/2026 : grille de vendredi absente toute la journée),
 # et à la demande : onglet Actions → « Grilles FDJ » → Run workflow (case « essai » = lire sans rien écrire).
 # Le compte de service Firebase est dans le secret FIREBASE_SERVICE_ACCOUNT (jamais dans le dépôt).
 name: Grilles FDJ
 
 on:
   schedule:
-    - cron: '23 6 * * *'
-    - cron: '53 17 * * *'
+    - cron: '23 */3 * * *'
   workflow_dispatch:
     inputs:
       essai:

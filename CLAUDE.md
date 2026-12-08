@@ -32,7 +32,7 @@ config.js       réglages : clubs de Ligue 2, prix, FORMULES (matchs, rangs, gri
 app.js          toute l'appli (rendu innerHTML + délégation d'événements, comme la maquette)
 firestore.rules COPIE DE RÉFÉRENCE des règles (adresses FACTICES ; les vraies se collent dans la console)
 robot/recup.js  robot de récupération FDJ (firebase-admin) ; robot/package.json + package-lock.json
-.github/workflows/grilles.yml   lance le robot 2 fois par jour (6h23 et 17h53 UTC) + à la demande (case « essai »)
+.github/workflows/grilles.yml   lance le robot toutes les 3 heures (à h23 UTC, depuis le 08/12/2026) + à la demande (case « essai »)
 tests/smoke.js       Playwright, mode aperçu (?apercu) : calculs (LF8, LF15, LF12, LF7), secret, commune, flash, rapports, grilles à venir, flash automatiques, lecture d'un ticket (texte fabriqué), grilles selon mes pourcentages, saison, équilibre, copie de secours, rappels (66)
 tests/rules.test.js  règles dans l'émulateur Firestore (64 cas)
 tests/web.test.js    page réelle + émulateur (auth + base) + deux navigateurs Tani/Julien, grilles à venir (30 vérifications)
@@ -157,3 +157,8 @@ Environnement « prono-a-deux » : hôtes autorisés www.fdj.fr, media.fdj.fr, c
    - **Grilles de la FDJ** : dernière récupération du robot, « Relire les grilles maintenant » (`startData()`). L'appli ne peut pas lancer le robot (il faudrait une clé secrète dans la page publique) : lien vers la page du robot sur GitHub (Run workflow).
    - **Apparence** (par téléphone, `localStorage theme | taille | anim`, appliquée tôt par un petit script dans index.html et par `appliquerApparence`) : thème Automatique/Clair/Sombre (`data-theme`), taille du texte Normale/Grande/Très grande (`data-taille`, `zoom` sur `main`), animations Oui/Non (`data-anim`).
    - **Compte** (connecté, changer de joueur, se déconnecter) et **copie de secours** (déplacée depuis Rapports).
+15. ⏳ 08/12/2026, l'utilisateur : « la grille la plus loin dans Grilles à venir, c'est celle d'aujourd'hui, je n'ai pas celle de vendredi ».
+   - Vérifié côté robot : les grilles du 10 au 13/12 (dont LF8 n°172 de vendredi) sont **déjà en base** (passage lancé à la main à 14h31 : 0 nouvelle, 0 mise à jour). Les « 14 jours » ne concernent que les grilles déjà clôturées gardées pour un ticket PMU ; la FDJ ne publie les grilles à venir que quelques jours avant.
+   - Cause côté téléphone **pas trouvée** (pas d'accès au téléphone). Pistes : ancienne version de l'appli, données lues seulement dans la mémoire du téléphone (persistance Firestore, pas de connexion), filtre, ou Bulletin regardé au lieu de Grilles à venir.
+   - Ajouté : `listenCol` avec `includeMetadataChanges` → `gCache` (grilles venues seulement de la mémoire du téléphone) : alerte « Grilles pas à jour » en haut de Grilles à venir (`etatGrilles`) ; Paramètres → Grilles de la FDJ : « Sur ce téléphone : N grilles à venir, la plus lointaine : …, reçues à HH:MM depuis la base / la mémoire du téléphone » (`resumeGrilles`). Le robot écrit dans son compte rendu la liste des grilles à venir en base.
+   - Robot désormais **toutes les 3 heures** (`23 */3 * * *`), pour qu'une grille publiée dans la journée arrive plus vite. Dépôt public : minutes GitHub Actions gratuites.

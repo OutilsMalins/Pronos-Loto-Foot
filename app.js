@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-08.1';
+const VERSION='2026-12-08.3';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -75,7 +75,8 @@ function firebaseDB(fs){
   return{
     local:false,
     setUser(){},
-    listenCol(col,cb,err){return fs.collection(col).onSnapshot(s=>{const o={};s.forEach(d=>{o[d.id]=d.data()});cb(o)},e=>{if(err)err(e)})},
+    // includeMetadataChanges : on sait si les données viennent du serveur ou seulement de la mémoire du téléphone
+    listenCol(col,cb,err){return fs.collection(col).onSnapshot({includeMetadataChanges:true},s=>{const o={};s.forEach(d=>{o[d.id]=d.data()});cb(o,{cache:s.metadata.fromCache})},e=>{if(err)err(e)})},
     listenDoc(p,cb,err){return fs.doc(p).onSnapshot(d=>cb(d.exists?d.data():null),e=>{if(err)err(e)})},
     set(p,data,o){return o&&o.merge?fs.doc(p).set(data,{merge:true}):fs.doc(p).set(data)},
     del(p){return fs.doc(p).delete()}
@@ -88,6 +89,7 @@ let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase
 let cmDb=0,cmTr=0,cmRes=null;
 let reglages=null,reglErr=false,ppD=null,ppGid=null,ppNb='1',ppDb=0,ppTr=0,ppRes=null;
 let vue=ld('vue')||'pronos';
+let gCache=false,gRecu=null; // grilles : seulement la mémoire du téléphone (pas de réponse du serveur) ? heure de réception
 let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null;
 const subs=[],pronoSubs={},essais={};
 const app=document.getElementById('app'),noteEl=document.getElementById('note'),note=t=>noteEl.textContent=t;
@@ -111,7 +113,7 @@ function stopData(){
 }
 function startData(){
   stopData();
-  subs.push(db.listenCol('grilles',o=>{S.g=withPend('grilles',o);ready=true;syncPronos();render()},()=>{ready=true;note('Grilles indisponibles pour le moment.');render()}));
+  subs.push(db.listenCol('grilles',(o,m)=>{S.g=withPend('grilles',o);gCache=!!(m&&m.cache);gRecu=new Date();ready=true;syncPronos();render()},()=>{ready=true;note('Grilles indisponibles pour le moment.');render()}));
   subs.push(db.listenCol('valid',o=>{S.v=o;syncPronos();render()},()=>{}));
   subs.push(db.listenCol('flash',o=>{S.f=withPend('flash',o);render()},()=>{}));
   subs.push(db.listenDoc('meta/robot',d=>{meta=d;render()},()=>{})); // compte rendu du robot de récupération (GitHub)
@@ -588,7 +590,7 @@ function viewCat(){
   const carte=g=>{const n=nOf(g),M=Array.isArray(g.matchs)?g.matchs:[],l2=nbL2(g);
     return`<div class="card cat"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}Clôture ${g.cloture?fjour(g.cloture)+' à '+fheure(g.cloture):fdate(g.date)+(g.heure?' à '+esc(g.heure):'')} · ${l2}/${n} match${l2>1?'s':''} de Ligue 2</p></div><button class="go" data-jouer="${esc(g.id)}">${passee(g)?'Ajouter (déjà jouée)':'Jouer cette grille'}</button></div>
     <ol class="cm">${M.map(m=>`<li${estL2(m.d)||estL2(m.e)?' class="l2"':''}>${esc(m.d)} – ${esc(m.e)}</li>`).join('')}</ol></div>`};
-  return bandeauApercu()+`<div class="card"><h2>Grilles à venir</h2><p class="sub">Toutes les grilles Loto Foot que la FDJ propose en ce moment. Choisis celles que vous jouez : elles passent dans le Bulletin, pour Tani et pour Julien.</p>${etat}
+  return bandeauApercu()+etatGrilles()+`<div class="card"><h2>Grilles à venir</h2><p class="sub">Toutes les grilles Loto Foot que la FDJ propose en ce moment. Choisis celles que vous jouez : elles passent dans le Bulletin, pour Tani et pour Julien.</p>${etat}
   <div class="sw filt">${FILTRES.map(([k,l])=>`<button data-catf="${k}" aria-pressed="${catF===k}">${l}</button>`).join('')}</div>
   <p class="leg">« Ligue 2 » : au moins la moitié des matchs avec un club de Ligue 2 (liste dans config.js). Les matchs de Ligue 2 sont en gras.</p></div>
   ${L.length?L.map(carte).join(''):`<div class="card"><p class="empty">${all.length?'Aucune grille avec ce filtre.':'Aucune grille à venir pour l’instant.'}</p>${local&&!all.length?'<div class="row"><button data-act="exemplescat">Créer des grilles d’exemple (fictives)</button></div>':''}</div>`}
@@ -627,14 +629,20 @@ function viewParam(){
   <p class="sub">Version installée : <b>${VERSION}</b>. L’appli vérifie toute seule à l’ouverture et te propose de la mettre à jour (bandeau en haut). Si ça ne marche pas, fais-le ici.</p>${etat}
   <div class="row"><button data-act="chmaj"${majCours?' disabled':''}>Rechercher une mise à jour</button><button class="go" data-act="maj">${majDispo?'Mettre à jour maintenant':'Recharger l’appli'}</button></div>
   <p class="leg">« Recharger » va chercher les derniers fichiers sur internet, puis rouvre l’appli. Tes grilles ne sont pas touchées (elles sont dans la base).</p></div>
-  <div class="card par"><h2>Grilles de la FDJ</h2>${robot}
-  <p class="sub">Le robot lit les grilles sur le site de la FDJ <b>deux fois par jour</b> (vers 7h20 et 18h50, heure de Paris) et les met dans « Grilles à venir ».</p>
+  <div class="card par"><h2>Grilles de la FDJ</h2>${robot}${local?'':resumeGrilles()}
+  <p class="sub">Le robot lit les grilles sur le site de la FDJ <b>toutes les 3 heures</b> (GitHub le lance parfois avec du retard) et les met dans « Grilles à venir ». La FDJ ne publie une grille que quelques jours avant son match.</p>
   <div class="row"><button data-act="relire"${local?' disabled':''}>Relire les grilles maintenant</button></div>
   <p class="leg">« Relire » recharge ce que le robot a déjà récupéré. L’appli ne peut pas lancer le robot elle-même (il faudrait mettre une clé secrète dans la page, que tout le monde pourrait lire). Pour le lancer à la main : <a href="${DEPOT}" target="_blank" rel="noopener">page du robot sur GitHub</a> → « Run workflow » → « Run workflow » (connecté à GitHub). Une grille manquante peut aussi être ajoutée à la main dans le Bulletin.</p></div>
   <div class="card par"><h2>Apparence</h2><p class="sub">Réglée pour ce téléphone seulement.</p>
   ${APP.map(([k,t,o])=>`<div class="parl"><span>${t}</span><div class="choix">${o.map(([x,l])=>`<button data-app="${k}" data-v="${x}" aria-pressed="${v(k)===x}">${l}</button>`).join('')}</div></div>`).join('')}</div>
   <div class="card par"><h2>Compte</h2>${compte}</div>`+((local&&moi)||phase==='ok'?viewSecours():'')+`<p class="leg" style="text-align:center;margin-top:16px">Loto Foot · version ${VERSION}</p>`;
 }
+
+// Ce que le téléphone a reçu : avertit si les grilles ne viennent que de sa mémoire (pas de connexion à la base)
+const etatGrilles=()=>!local&&gCache?`<div class="alerte"><b>Grilles pas à jour</b> : le téléphone n’arrive pas à joindre la base, il montre les grilles gardées en mémoire. Vérifie ta connexion internet, puis Paramètres → « Relire les grilles maintenant » ou « Recharger l’appli ».</div>`:'';
+function resumeGrilles(){
+  const av=grids().filter(g=>g.choisie===false&&!passee(g)),der=av[av.length-1];
+  return`<p class="leg">Sur ce téléphone : <b>${av.length}</b> grille${av.length>1?'s':''} à venir${der?', la plus lointaine : '+gname(der)+' ('+(der.cloture?fjour(der.cloture):fdate(der.date))+')':''}${gRecu?' · reçues à '+gRecu.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(gCache?' depuis la <b>mémoire du téléphone</b> (pas de connexion à la base)':' depuis la base'):''}.</p>`}
 
 /* ---------- Rapports ---------- */
 let CUM=[];
