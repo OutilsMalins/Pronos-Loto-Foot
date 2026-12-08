@@ -47,7 +47,8 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
 
   console.log('Bulletin (Tani)');
   await page.evaluate(() => localStorage.clear()); await page.reload(); await wait(200);
-  check(await page.locator('text=Aperçu').first().isVisible(), 'bandeau « Aperçu » affiché');
+  check(await page.locator('.apercu').first().isVisible() && /fictives/.test(await page.locator('.apercu').first().innerText()), 'bandeau rouge « Mode APERÇU », grilles fictives');
+  check(!/apercu/.test(await page.locator('.apercu a').getAttribute('href')), 'lien « Ouvrir la vraie appli » sans « ?apercu »');
   await page.click('[data-act=exemple]'); await wait();
   const gid = Object.keys((await S()).g)[0];
   check(/^lf8-\d{4}-\d{2}-\d{2}$/.test(gid), 'grille d’exemple créée : ' + gid);
@@ -132,6 +133,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.evaluate(() => { location.hash = '#grilles'; }); await wait(300);
   await page.click('[data-act=exemplescat]'); await wait(300);
   check(await page.locator('.cat').count() === 3, '3 grilles d’exemple à venir (LF7, LF12, LF15)');
+  check(await page.locator('.cat .fictif').count() === 3, 'chaque grille d’exemple marquée « Exemple fictif »');
   check(await page.locator('.gc').filter({ hasText: 'Loto Foot 12' }).count() === 0, 'pas encore dans le Bulletin');
   await page.click('[data-catf=lf15]'); await wait();
   check(await page.locator('.cat').count() === 1, 'filtre LF15');

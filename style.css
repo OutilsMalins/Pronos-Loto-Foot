@@ -229,3 +229,7 @@ button:active:not(:disabled){transform:scale(.97)}
 .cpv{text-align:center;font-weight:700;font-size:14px}
 .cpv i{display:block;font-style:normal;font-size:11px;color:var(--mut)}
 @media (max-width:520px){.cpr{grid-template-columns:repeat(3,1fr)}.cpr .ppm{grid-column:1/-1}}
+/* mode aperçu bien visible (08/12/2026) */
+.apercu{background:#b4231a;color:#fff;border-radius:14px;padding:10px 14px;margin:0 0 12px;font-size:15px;line-height:1.4}
+.apercu a{color:#fff;font-weight:700;text-decoration:underline;margin-left:4px;white-space:nowrap}
+.fictif{color:var(--ko)}

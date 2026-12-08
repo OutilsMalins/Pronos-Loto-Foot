@@ -369,7 +369,7 @@ function viewBul(){
   const gs=mesGrilles();if(!sel||!S.g[sel]||S.g[sel].choisie===false){const up=gs.find(g=>String(g.date)>=today());sel=(up||gs[gs.length-1]||{}).id}
   const rail=`<div class="rail">${gs.map(g=>{const n=nOf(g),r=resOf(g).filter(Boolean).length,st=r===n?'terminée':r?r+'/'+n+' résultats':played(g)?'jouée':revealed(g.id)?'grilles dévoilées':validated(g.id,moi)?'ta grille est validée':'à pronostiquer';
     return`<button class="gc f-${fk(g)}" data-sel="${esc(g.id)}" aria-current="${g.id===sel&&!creating}"><b>LF${fk(g).slice(2)} ${g.numero?'n°'+esc(g.numero):'pré-liste'}</b><small>${fdate(g.date)} · ${st}</small></button>`}).join('')}<a class="gc add" href="#grilles"><b>+ Choisir</b><small>dans les grilles à venir</small></a><button class="gc" data-act="new"><b>+ À la main</b><small>une grille pas encore listée</small></button></div>`;
-  const apercu=local?`<p class="pre"><b>Aperçu</b> : tout reste dans cette page, rien n’est enregistré ni partagé (sans « ?apercu » dans l’adresse, l’appli utilise la vraie base). Touche « Tani » ou « Julien » en haut pour voir l’écran de chacun.</p>`:'';
+  const apercu=bandeauApercu();
   const vide=`<div class="card"><h2>Aucune grille choisie</h2><p class="sub">Choisis une grille dans l’onglet « Grilles à venir », ou ajoute-la à la main avec le bouton ci-dessus.</p>${local?'<div class="row"><button data-act="exemple">Créer une grille d’exemple (fictive)</button></div>':''}</div>`;
   return apercu+viewScan()+rappels(gs)+rail+(creating?viewForm():sel?viewGrid({id:sel,...S.g[sel]}):vide);
 }
@@ -569,6 +569,11 @@ function viewGen(g,src){
   <p class="leg">Ce n’est pas une prédiction : aucune grille ne garantit un gain. L’appli ne joue pas pour vous : recopiez les grilles au PMU ou dans l’appli FDJ. Une case d’une grille ajoutée se touche pour changer un signe.</p></div>`;
 }
 
+// Mode aperçu (« ?apercu » dans l'adresse) : bien visible, pour ne pas le confondre avec la vraie appli (08/12/2026 : l'utilisateur
+// a pris une grille d'exemple fictive « n°100 Saint-Étienne – Nancy » pour une vraie grille).
+const vraieAdresse=()=>{try{const u=new URL(location.href);u.searchParams.delete('apercu');return u.toString()}catch(e){return location.pathname}};
+const bandeauApercu=()=>local?`<div class="apercu"><b>Mode APERÇU (essai)</b> : rien n’est enregistré, et les grilles d’exemple sont <b>fictives</b> (ni vos vraies grilles, ni celles de la FDJ).${CFG.FIREBASE?` <a href="${esc(vraieAdresse())}">Ouvrir la vraie appli</a>`:''}</div>`:'';
+
 /* ---------- Grilles à venir (récupérées sur le site FDJ par le robot GitHub) ---------- */
 const GARDE_JOURS=14; // même durée que le robot (robot/recup.js)
 const FILTRES=[['','Toutes'],...FKEYS.map(k=>[k,'LF'+k.slice(2)]),['l2','Ligue 2']];
@@ -579,9 +584,9 @@ function viewCat(){
   const etat=meta?(meta.ok?`<p class="leg">Dernière récupération sur le site FDJ : ${quand}.</p>`:`<p class="alerte"><b>Dernière récupération échouée</b> (${quand}) : ${esc(meta.message||'raison inconnue')}. Les grilles peuvent toujours être ajoutées à la main dans le Bulletin.</p>`)
     :`<p class="leg">${local?'Aperçu : pas de récupération automatique ici.':'Pas encore de récupération automatique (le robot GitHub n’a pas encore tourné).'}</p>`;
   const carte=g=>{const n=nOf(g),M=Array.isArray(g.matchs)?g.matchs:[],l2=nbL2(g);
-    return`<div class="card cat"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">Clôture ${g.cloture?fjour(g.cloture)+' à '+fheure(g.cloture):fdate(g.date)+(g.heure?' à '+esc(g.heure):'')} · ${l2}/${n} match${l2>1?'s':''} de Ligue 2</p></div><button class="go" data-jouer="${esc(g.id)}">${passee(g)?'Ajouter (déjà jouée)':'Jouer cette grille'}</button></div>
+    return`<div class="card cat"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}Clôture ${g.cloture?fjour(g.cloture)+' à '+fheure(g.cloture):fdate(g.date)+(g.heure?' à '+esc(g.heure):'')} · ${l2}/${n} match${l2>1?'s':''} de Ligue 2</p></div><button class="go" data-jouer="${esc(g.id)}">${passee(g)?'Ajouter (déjà jouée)':'Jouer cette grille'}</button></div>
     <ol class="cm">${M.map(m=>`<li${estL2(m.d)||estL2(m.e)?' class="l2"':''}>${esc(m.d)} – ${esc(m.e)}</li>`).join('')}</ol></div>`};
-  return`<div class="card"><h2>Grilles à venir</h2><p class="sub">Toutes les grilles Loto Foot que la FDJ propose en ce moment. Choisis celles que vous jouez : elles passent dans le Bulletin, pour Tani et pour Julien.</p>${etat}
+  return bandeauApercu()+`<div class="card"><h2>Grilles à venir</h2><p class="sub">Toutes les grilles Loto Foot que la FDJ propose en ce moment. Choisis celles que vous jouez : elles passent dans le Bulletin, pour Tani et pour Julien.</p>${etat}
   <div class="sw filt">${FILTRES.map(([k,l])=>`<button data-catf="${k}" aria-pressed="${catF===k}">${l}</button>`).join('')}</div>
   <p class="leg">« Ligue 2 » : au moins la moitié des matchs avec un club de Ligue 2 (liste dans config.js). Les matchs de Ligue 2 sont en gras.</p></div>
   ${L.length?L.map(carte).join(''):`<div class="card"><p class="empty">${all.length?'Aucune grille avec ce filtre.':'Aucune grille à venir pour l’instant.'}</p>${local&&!all.length?'<div class="row"><button data-act="exemplescat">Créer des grilles d’exemple (fictives)</button></div>':''}</div>`}
@@ -624,7 +629,7 @@ function viewRap(){
   const tab=fin.length?`<div class="scroll"><table><thead><tr><th>Grille</th><th>Tani</th><th>Julien</th><th>Commune</th><th>Flash T / J</th><th>Dépensé</th><th>Gagné</th><th>Bilan</th></tr></thead><tbody>${fin.slice().reverse().map(g=>{const t=stats(g,'TANI'),j=stats(g,'JULIEN'),c=stats(g,'COMMUNE'),pj=played(g),ft=fstats(g,'TANI'),fj=fstats(g,'JULIEN'),m=Math.max(t.done?t.hits:-1,j.done?j.hits:-1);
     const cel=(x,col)=>x.done?`<span style="color:${col};font-weight:${x.hits===m?700:400}">${x.hits}/${x.n}</span>`:'–';const s=(pj?c.mise:0)+ft.mise+fj.mise,ga=(pj&&c.done?c.gain:0)+ft.gain+fj.gain;
     return`<tr><td>${gname(g)} · ${fdate(g.date)}</td><td>${cel(t,'var(--t)')}</td><td>${cel(j,'var(--j)')}</td><td>${c.done?c.hits+'/'+c.n:'–'}</td><td>${ft.n?ft.best:'–'} / ${fj.n?fj.best:'–'}</td><td>${eur(s)}</td><td>${eur(ga)}</td><td class="${ga-s>=0?'pos':'neg'}">${s||ga?sgn(ga-s):'–'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Aucune grille terminée.</p>';
-  return hero+viewSaison()+`<div class="two">${per}</div><div class="card" style="margin-top:16px"><h2 style="font-size:28px;margin-bottom:8px">Grille par grille</h2>${tab}</div>`+viewSecours();
+  return bandeauApercu()+hero+viewSaison()+`<div class="two">${per}</div><div class="card" style="margin-top:16px"><h2 style="font-size:28px;margin-bottom:8px">Grille par grille</h2>${tab}</div>`+viewSecours();
 }
 function viewSaison(){
   const k=saisonDe(today()),b=bilanSaison(k),lim=limiteSaison(),pc=lim?Math.min(100,b.mise/lim*100):0;

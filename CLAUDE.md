@@ -148,3 +148,6 @@ Environnement « prono-a-deux » : hôtes autorisés www.fdj.fr, media.fdj.fr, c
    - Triples / doubles (limites FDJ) → « Calculer la grille commune » (`grillesPerso(ppCommun, 1, …)`) → aperçu, chance, mise → « Mettre dans la grille commune » (`setPick('COMMUNE')`, remplace l'actuelle, prévenu).
    - Limite connue : les pourcentages sont dans `flash/…` (lisibles par l'autre avant le dévoilement, règles inchangées).
 
+13. ✅ 08/12/2026, l'utilisateur : « dans grilles à venir, Ligue 2, le Loto Foot n°100 a Saint-Étienne – Nancy, ils ne sont pas en Ligue 2 ; je n'ai pas la grille de vendredi ».
+   - Vérifié : le robot tourne ; la grille de vendredi (LF8 n°172, 11/12) est bien lue chez la FDJ et passe le filtre Ligue 2 (5 matchs sur 8). Saint-Étienne et Nancy **sont** en Ligue 2 en 2026-27 (classement public). Le « n°100 Saint-Étienne – Nancy » est un **exemple fictif du mode aperçu** (`exemplesCat`) : l'utilisateur était en `?apercu` (cause non connue, peut-être l'icône de l'écran d'accueil).
+   - Correction : bandeau rouge `bandeauApercu()` en haut du bulletin, du catalogue et des résultats (« rien n'est enregistré, grilles d'exemple fictives ») + lien « Ouvrir la vraie appli » (`vraieAdresse()` = même adresse sans `apercu`) ; chaque grille d'exemple porte « Exemple fictif » (`.fictif`).
