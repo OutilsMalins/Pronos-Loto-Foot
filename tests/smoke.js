@@ -132,8 +132,8 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   console.log('Grilles à venir');
   await page.evaluate(() => { location.hash = '#grilles'; }); await wait(300);
   await page.click('[data-act=exemplescat]'); await wait(300);
-  check(await page.locator('.cat').count() === 3, '3 grilles d’exemple à venir (LF7, LF12, LF15)');
-  check(await page.locator('.cat .fictif').count() === 3, 'chaque grille d’exemple marquée « Exemple fictif »');
+  check(await page.locator('.cat:not(.choisie)').count() === 3 && await page.locator('.cat.choisie').count() === 1, '3 grilles d’exemple à venir (LF7, LF12, LF15) + la grille déjà dans le Bulletin');
+  check(await page.locator('.cat .fictif').count() === 4, 'chaque grille d’exemple marquée « Exemple fictif »');
   check(await page.locator('.gc').filter({ hasText: 'Loto Foot 12' }).count() === 0, 'pas encore dans le Bulletin');
   await page.click('[data-catf=lf15]'); await wait();
   check(await page.locator('.cat').count() === 1, 'filtre LF15');
@@ -143,6 +143,11 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const g12 = await page.locator('.cat').filter({ hasText: 'Loto Foot 12' }).locator('[data-jouer]').getAttribute('data-jouer');
   await page.click(`[data-jouer="${g12}"]`); await wait(300);
   check(await page.evaluate(() => location.hash) === '#bulletin' && (await S()).g[g12].choisie === true, '« Jouer cette grille » : la grille LF12 passe dans le Bulletin');
+  await page.evaluate(() => { location.hash = '#grilles'; }); await wait(300);
+  const c12 = page.locator('.cat').filter({ hasText: 'Loto Foot 12' });
+  check(await c12.count() === 1 && /Dans le Bulletin/.test(await c12.innerText()) && await c12.locator(`[data-sel="${g12}"]`).count() === 1 && await c12.locator('[data-jouer]').count() === 0, 'Grilles à venir : la grille choisie reste visible, marquée « Dans le Bulletin »');
+  await page.click(`[data-sel="${g12}"]`); await wait(300);
+  check(await page.evaluate(() => location.hash) === '#bulletin', '« Dans le Bulletin · ouvrir » mène au Bulletin');
   await vueTab('pronos');
   check(await page.locator('.mr').count() === 12, 'bulletin LF12 : 12 matchs');
   for (let i = 0; i < 12; i++) await page.click(`[data-pick="${i}"][data-k=JULIEN][data-s="1"]`);

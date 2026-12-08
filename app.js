@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-08.3';
+const VERSION='2026-12-08.4';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -582,18 +582,20 @@ const bandeauApercu=()=>local?`<div class="apercu"><b>Mode APERÇU (essai)</b> :
 const GARDE_JOURS=14; // même durée que le robot (robot/recup.js)
 const FILTRES=[['','Toutes'],...FKEYS.map(k=>[k,'LF'+k.slice(2)]),['l2','Ligue 2']];
 function viewCat(){
-  const all=grids().filter(g=>g.choisie===false&&!passee(g)),finies=grids().filter(g=>g.choisie===false&&passee(g)).reverse();
+  // toutes les grilles pas encore clôturées, même celles déjà choisies (marquées « Dans le Bulletin ») : 08/12/2026
+  const all=grids().filter(g=>!passee(g)),finies=grids().filter(g=>g.choisie===false&&passee(g)).reverse();
   const okF=g=>!catF||(catF==='l2'?nbL2(g)*2>=nOf(g):fk(g)===catF),L=all.filter(okF);
   const quand=meta&&meta.at?`${fjour(meta.at)} à ${fheure(meta.at)}`:'';
   const etat=meta?(meta.ok?`<p class="leg">Dernière récupération sur le site FDJ : ${quand}.</p>`:`<p class="alerte"><b>Dernière récupération échouée</b> (${quand}) : ${esc(meta.message||'raison inconnue')}. Les grilles peuvent toujours être ajoutées à la main dans le Bulletin.</p>`)
     :`<p class="leg">${local?'Aperçu : pas de récupération automatique ici.':'Pas encore de récupération automatique (le robot GitHub n’a pas encore tourné).'}</p>`;
   const carte=g=>{const n=nOf(g),M=Array.isArray(g.matchs)?g.matchs:[],l2=nbL2(g);
-    return`<div class="card cat"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}Clôture ${g.cloture?fjour(g.cloture)+' à '+fheure(g.cloture):fdate(g.date)+(g.heure?' à '+esc(g.heure):'')} · ${l2}/${n} match${l2>1?'s':''} de Ligue 2</p></div><button class="go" data-jouer="${esc(g.id)}">${passee(g)?'Ajouter (déjà jouée)':'Jouer cette grille'}</button></div>
+    return`<div class="card cat${g.choisie===false?'':' choisie'}"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}Clôture ${g.cloture?fjour(g.cloture)+' à '+fheure(g.cloture):fdate(g.date)+(g.heure?' à '+esc(g.heure):'')} · ${l2}/${n} match${l2>1?'s':''} de Ligue 2</p></div>${g.choisie===false?`<button class="go" data-jouer="${esc(g.id)}">${passee(g)?'Ajouter (déjà jouée)':'Jouer cette grille'}</button>`:`<button data-sel="${esc(g.id)}">✓ Dans le Bulletin · ouvrir</button>`}</div>
     <ol class="cm">${M.map(m=>`<li${estL2(m.d)||estL2(m.e)?' class="l2"':''}>${esc(m.d)} – ${esc(m.e)}</li>`).join('')}</ol></div>`};
-  return bandeauApercu()+etatGrilles()+`<div class="card"><h2>Grilles à venir</h2><p class="sub">Toutes les grilles Loto Foot que la FDJ propose en ce moment. Choisis celles que vous jouez : elles passent dans le Bulletin, pour Tani et pour Julien.</p>${etat}
+  return bandeauApercu()+etatGrilles()+`<div class="card"><h2>Grilles à venir</h2><p class="sub">Toutes les grilles Loto Foot que la FDJ propose en ce moment. Choisis celles que vous jouez : elles passent dans le Bulletin, pour Tani et pour Julien. Celles déjà choisies restent ici, marquées « Dans le Bulletin ».</p>${etat}
   <div class="sw filt">${FILTRES.map(([k,l])=>`<button data-catf="${k}" aria-pressed="${catF===k}">${l}</button>`).join('')}</div>
   <p class="leg">« Ligue 2 » : au moins la moitié des matchs avec un club de Ligue 2 (liste dans config.js). Les matchs de Ligue 2 sont en gras.</p></div>
-  ${L.length?L.map(carte).join(''):`<div class="card"><p class="empty">${all.length?'Aucune grille avec ce filtre.':'Aucune grille à venir pour l’instant.'}</p>${local&&!all.length?'<div class="row"><button data-act="exemplescat">Créer des grilles d’exemple (fictives)</button></div>':''}</div>`}
+  ${L.length?L.map(carte).join(''):`<div class="card"><p class="empty">${all.length?'Aucune grille avec ce filtre.':'Aucune grille à venir pour l’instant.'}</p></div>`}
+  ${local&&!all.some(g=>g.choisie===false)?'<div class="card"><div class="row" style="margin-top:0"><button data-act="exemplescat">Créer des grilles d’exemple (fictives)</button></div></div>':''}
   ${finies.length?`<div class="card"><h2>Déjà clôturées</h2><p class="sub">Les grilles des ${GARDE_JOURS} derniers jours, pour ajouter un ticket joué au PMU (à la main ou en le scannant). Elles disparaissent ensuite si personne ne les a ajoutées.</p></div>${finies.map(carte).join('')}`:''}`;
 }
 
@@ -641,8 +643,8 @@ function viewParam(){
 // Ce que le téléphone a reçu : avertit si les grilles ne viennent que de sa mémoire (pas de connexion à la base)
 const etatGrilles=()=>!local&&gCache?`<div class="alerte"><b>Grilles pas à jour</b> : le téléphone n’arrive pas à joindre la base, il montre les grilles gardées en mémoire. Vérifie ta connexion internet, puis Paramètres → « Relire les grilles maintenant » ou « Recharger l’appli ».</div>`:'';
 function resumeGrilles(){
-  const av=grids().filter(g=>g.choisie===false&&!passee(g)),der=av[av.length-1];
-  return`<p class="leg">Sur ce téléphone : <b>${av.length}</b> grille${av.length>1?'s':''} à venir${der?', la plus lointaine : '+gname(der)+' ('+(der.cloture?fjour(der.cloture):fdate(der.date))+')':''}${gRecu?' · reçues à '+gRecu.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(gCache?' depuis la <b>mémoire du téléphone</b> (pas de connexion à la base)':' depuis la base'):''}.</p>`}
+  const av=grids().filter(g=>!passee(g)),der=av[av.length-1],ch=av.filter(g=>g.choisie!==false).length;
+  return`<p class="leg">Sur ce téléphone : <b>${av.length}</b> grille${av.length>1?'s':''} à venir${ch?' (dont '+ch+' déjà dans le Bulletin)':''}${der?', la plus lointaine : '+gname(der)+' ('+(der.cloture?fjour(der.cloture):fdate(der.date))+')':''}${gRecu?' · reçues à '+gRecu.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(gCache?' depuis la <b>mémoire du téléphone</b> (pas de connexion à la base)':' depuis la base'):''}.</p>`}
 
 /* ---------- Rapports ---------- */
 let CUM=[];

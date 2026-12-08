@@ -249,3 +249,4 @@ a.btn.go{background:var(--co);color:#fff}
 :root[data-taille=grand] main{zoom:1.12}
 :root[data-taille=tgrand] main{zoom:1.25}
 :root[data-anim=non] *,:root[data-anim=non] *::before,:root[data-anim=non] *::after{animation:none!important;transition:none!important}
+.cat.choisie{box-shadow:inset 4px 0 0 var(--co),var(--sh)}

@@ -293,8 +293,10 @@ async function principal() {
   console.log(`Fini : ${compte('set')} nouvelle(s), ${compte('update')} mise(s) à jour, ${compte('delete')} retirée(s).`);
   // Ce que l'appli doit montrer dans « Grilles à venir » (grilles pas encore choisies, clôture pas passée)
   ops.forEach(o => { if (o.type === 'delete') delete tous[o.id]; else tous[o.id] = { ...(tous[o.id] || {}), ...o.data }; });
-  const avenir = Object.entries(tous).filter(([, g]) => g.choisie === false && (g.cloture ? Date.parse(g.cloture) > Date.now() : String(g.date || '') >= new Date().toISOString().slice(0, 10))).map(([id]) => id).sort();
-  console.log(`En base, à venir pas encore choisies (${avenir.length}) : ${avenir.join(', ') || 'aucune'}.`);
+  const pasFinie = g => (g.cloture ? Date.parse(g.cloture) > Date.now() : String(g.date || '') >= new Date().toISOString().slice(0, 10));
+  const avenir = Object.entries(tous).filter(([, g]) => g.choisie === false && pasFinie(g)).map(([id]) => id).sort();
+  const choisies = Object.values(tous).filter(g => g.choisie !== false && pasFinie(g)).length; // nombre seulement : les choix du couple ne vont pas dans le compte rendu public
+  console.log(`En base, à venir pas encore choisies (${avenir.length}) : ${avenir.join(', ') || 'aucune'} ; déjà choisies (dans le Bulletin) : ${choisies}.`);
   if (erreurs.length) process.exitCode = 1;
 }
 
