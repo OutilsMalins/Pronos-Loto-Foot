@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-08.4';
+const VERSION='2026-12-10.1';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -851,6 +851,22 @@ async function fbStart(){
 }
 // « ?apercu » à la fin de l'adresse : mode aperçu (en mémoire) même quand Firebase est configuré.
 appliquerApparence();
+/* Animation d'ouverture quand on arrive par le QR code imprimé (adresse « ?qr ») : 10/12/2026.
+   Ballon qui roule, titre lettre par lettre, confettis ; ~3 s, une touche pour passer. Rien si « Animations : Non ». */
+function intro(){
+  const r=document.documentElement;
+  if(r.dataset.anim==='non'||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))return;
+  const C=['#ffffff','#ffd400','#2f6bff','#e07b16','#2fbf77','#e0457b'];
+  const conf=Array.from({length:44},(_,i)=>`<i style="--a:${Math.round(Math.random()*360)}deg;--d:${Math.round(28+Math.random()*40)}vmin;--c:${C[i%C.length]};--r:${Math.round(Math.random()*720)}deg;--t:${(.9+Math.random()*.7).toFixed(2)}s"></i>`).join('');
+  const titre=[...'Loto Foot'].map((c,i)=>`<span style="--i:${i}">${c===' '?'&nbsp;':c}</span>`).join('');
+  const el=document.createElement('div');el.id='intro';el.setAttribute('aria-hidden','true');
+  el.innerHTML=`<div class="in-terrain"></div><div class="in-conf">${conf}</div><div class="in-ballon">⚽</div><div class="in-titre">${titre}</div><p class="in-sous">Tani &amp; Julien</p><p class="in-passer">Touche l’écran pour passer</p>`;
+  document.body.appendChild(el);
+  const fin=()=>{if(el.classList.contains('out'))return;el.classList.add('out');setTimeout(()=>{el.remove();
+    const b=document.querySelector('.brand .ballon');if(b){b.style.animation='none';void b.offsetWidth;b.style.animation=''}},500)}; // le ballon de l'en-tête rebondit ensuite
+  el.addEventListener('click',fin);setTimeout(fin,3300);
+}
+if(/[?&]qr\b/.test(location.search)){intro();try{const u=new URL(location.href);u.searchParams.delete('qr');history.replaceState(null,'',u.toString())}catch(e){}}
 // Mise à jour : vérifiée à l'ouverture, au retour dans l'appli et toutes les 10 minutes (jamais installée sans le bouton)
 if(location.protocol!=='file:'&&!window.__PRONO_NOMAJ){setTimeout(()=>chercherMaj(false),2500);setInterval(()=>chercherMaj(false),600000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chercherMaj(false)})}

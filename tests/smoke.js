@@ -328,6 +328,24 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(!d.theme && !d.taille && !d.anim, 'retour à l’apparence par défaut');
   await page.screenshot({ path: path.join(OUT, 'tel-11-parametres.png'), fullPage: true });
 
+  console.log('Ouverture par le QR code (animation)');
+  const pq = await ctx.newPage(); await pq.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  pq.on('pageerror', e => errors.push(String(e)));
+  await pq.goto(URL + '&qr'); await pq.waitForTimeout(700);
+  check(await pq.locator('#intro').count() === 1 && !/qr/.test(new globalThis.URL(pq.url()).search), '« ?qr » : animation d’ouverture affichée, « qr » retiré de l’adresse');
+  await pq.screenshot({ path: path.join(OUT, 'tel-13-intro-a.png') });
+  await pq.waitForTimeout(900); await pq.screenshot({ path: path.join(OUT, 'tel-13-intro-b.png') });
+  await pq.waitForTimeout(800); await pq.screenshot({ path: path.join(OUT, 'tel-13-intro-c.png') });
+  await pq.waitForTimeout(1600);
+  check(await pq.locator('#intro').count() === 0 && await pq.locator('.tabs').isVisible(), 'animation finie toute seule (~3 s), l’appli est là');
+  await pq.goto(URL + '&qr'); await pq.waitForTimeout(400); await pq.mouse.click(200, 400); await pq.waitForTimeout(700);
+  check(await pq.locator('#intro').count() === 0, 'une touche sur l’écran passe l’animation');
+  await pq.evaluate(() => localStorage.setItem('anim', 'non')); await pq.goto(URL + '&qr'); await pq.waitForTimeout(300);
+  check(await pq.locator('#intro').count() === 0, '« Animations : Non » : pas d’animation d’ouverture');
+  await pq.evaluate(() => localStorage.removeItem('anim')); await pq.goto(URL); await pq.waitForTimeout(300);
+  check(await pq.locator('#intro').count() === 0, 'ouverture normale (sans « ?qr ») : pas d’animation');
+  await pq.close();
+
   console.log('Ordinateur (1280 px)');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
