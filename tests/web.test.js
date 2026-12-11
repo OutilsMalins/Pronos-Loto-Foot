@@ -33,7 +33,7 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   const erreurs = [];
   async function telephone(nom) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    await ctx.addInitScript(() => { window.__PRONO_EMU = true; window.__PRONO_SDK = '/sdk/'; });
+    await ctx.addInitScript(() => { window.__PRONO_EMU = true; window.__PRONO_NOINTRO = true; window.__PRONO_SDK = '/sdk/'; });
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     const p = await ctx.newPage();
     p.on('pageerror', e => erreurs.push(nom + ' : ' + e));
@@ -95,6 +95,8 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   await t.click('[data-act=fladd]');
   for (let i = 0; i < 8; i++) { await t.click('[data-flp="N"]'); await t.click('[data-act=flnext]'); }
   verif('Julien voit la ligne flash de Tani', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.lignes.length === 1 && f.lignes[0].c[7] === 'N'; }));
+  await t.click('[data-act=flval]');
+  verif('Tani valide ses flash : accepté par la base, Julien le voit (« validés »)', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.etat === 'joue' && f.joueLe > 0; }));
   await t.screenshot({ path: path.join(__dirname, 'captures', 'web-tani.png'), fullPage: true }).catch(() => {});
 
   console.log('— Rechargement : les données restent');

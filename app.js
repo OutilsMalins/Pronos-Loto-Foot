@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-10.1';
+const VERSION='2026-12-11.1';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -154,24 +154,29 @@ const prixOf=g=>+g.prix>0?+g.prix:(CFG.PRIX_DEFAUT||1);
 function stats(g,k){const c=picks(g.id,k);if(!c){const z=calc(Array(nOf(g)).fill(''),g,1);z.hidden=true;return z}return calc(c,g,prixOf(g))}
 // lignes = signes ; info = {mode: ''|perso|pmu (anciennes : prudent|malin|audacieux), pr: chance estimée d'avoir tout bon, au moment du tirage}
 const flashOf=(gid,k)=>{const d=S.f[gid+'_'+k],L=d&&Array.isArray(d.lignes)?d.lignes:[];
-  return{prix:d&&+d.prix>0?+d.prix:(CFG.PRIX_DEFAUT||1),lignes:L.map(l=>norm(l&&l.c,nOf(G(gid)))),info:L.map(l=>({mode:l&&l.mode||'',pr:l&&+l.pr||0}))}};
+  return{prix:d&&+d.prix>0?+d.prix:(CFG.PRIX_DEFAUT||1),lignes:L.map(l=>norm(l&&l.c,nOf(G(gid)))),info:L.map(l=>({mode:l&&l.mode||'',pr:l&&+l.pr||0})),
+    // validation (11/12/2026) : « brouillon » = pas encore validés, pas comptés ; « joue » = validés. Anciens flash sans « etat » : comptés (comme avant).
+    etat:d&&d.etat||'',joueLe:d&&d.joueLe||0}};
+const flashJoue=(gid,k)=>{const F=flashOf(gid,k);return F.lignes.length>0&&F.etat!=='brouillon'};
 function fstats(g,k){const F=flashOf(g.id,k);let mise=0,gain=0,best=0,all=true;const L=F.lignes.map(c=>{const s=calc(c,g,F.prix);mise+=s.mise;gain+=s.gain;best=Math.max(best,s.hits);if(!s.done)all=false;return s});
-  return{n:L.length,L,mise,gain,best,done:L.length>0&&all,F}}
+  return{n:L.length,L,mise,gain,best,done:L.length>0&&all,F,joue:L.length>0&&F.etat!=='brouillon'}}
 const grids=()=>Object.entries(S.g).map(([id,v])=>({id,...v})).sort((a,b)=>String(a.cloture||a.date||'').localeCompare(String(b.cloture||b.date||''))||String(a.numero||'').localeCompare(String(b.numero||'')));
 // Grilles choisies (Bulletin, Rapports). « choisie: false » = grille récupérée sur le site FDJ, pas encore choisie.
 const mesGrilles=()=>grids().filter(g=>g.choisie!==false);
 const played=g=>!!g.payeur&&stats(g,'COMMUNE').full;
+// Remise à zéro des rapports (11/12/2026) : « horsRapports » (date de la remise à zéro, ou « manuel ») = grille gardée dans le Bulletin mais plus comptée.
+const enRapports=()=>mesGrilles().filter(g=>!g.horsRapports);
 /* Mise et gains d'une grille : commune (si jouée) + flash des deux. Gains et pertes sont communs (demande de l'utilisateur, 06/12/2026) ;
    « paye » = ce que chacun a misé (commune selon le payeur, moitié chacun si PARTAGE ; ses propres flash). */
 function compteGrille(g){const c=stats(g,'COMMUNE'),o={mise:0,gain:0,paye:{TANI:0,JULIEN:0},joue:false};
   if(played(g)){o.joue=true;o.mise+=c.mise;if(c.done)o.gain+=c.gain;if(g.payeur==='TANI'||g.payeur==='JULIEN')o.paye[g.payeur]+=c.mise;else{o.paye.TANI+=c.mise/2;o.paye.JULIEN+=c.mise/2}}
-  ME.forEach(p=>{const f=fstats(g,p.k);if(f.n){o.joue=true;o.mise+=f.mise;o.gain+=f.gain;o.paye[p.k]+=f.mise}});return o}
+  ME.forEach(p=>{const f=fstats(g,p.k);if(f.n&&f.joue){o.joue=true;o.mise+=f.mise;o.gain+=f.gain;o.paye[p.k]+=f.mise}});return o}
 // Saison de foot : du 1er juillet au 30 juin (d'après le jour de clôture de la grille)
 const saisonDe=d=>{const y=+String(d||'').slice(0,4),m=+String(d||'').slice(5,7);return y?(m>=7?y+'-'+(y+1):(y-1)+'-'+y):''};
 const saisonNom=k=>k?k.replace('-','–'):'';
-function bilanSaison(k){const o={mise:0,gain:0,n:0};mesGrilles().filter(g=>saisonDe(g.date)===k).forEach(g=>{const x=compteGrille(g);if(x.joue){o.n++;o.mise+=x.mise;o.gain+=x.gain}});return o}
+function bilanSaison(k){const o={mise:0,gain:0,n:0};enRapports().filter(g=>saisonDe(g.date)===k).forEach(g=>{const x=compteGrille(g);if(x.joue){o.n++;o.mise+=x.mise;o.gain+=x.gain}});return o}
 // Qui a misé le moins : à lui de payer la suite pour équilibrer
-function equilibre(){const t={TANI:0,JULIEN:0};mesGrilles().forEach(g=>{const x=compteGrille(g);t.TANI+=x.paye.TANI;t.JULIEN+=x.paye.JULIEN});
+function equilibre(){const t={TANI:0,JULIEN:0};enRapports().forEach(g=>{const x=compteGrille(g);t.TANI+=x.paye.TANI;t.JULIEN+=x.paye.JULIEN});
   const d=Math.round((t.TANI-t.JULIEN)*100)/100;return{t,ecart:Math.abs(d),retard:d>0?'JULIEN':d<0?'TANI':''}}
 const limiteSaison=()=>+(reglages&&reglages.limite)||0;
 const equiTxt=e=>e.retard?`<b>${pname(e.retard)}</b> a misé ${eur(e.ecart)} de moins : à lui de payer les prochains ${eur(e.ecart)} pour équilibrer.`:'Vous avez misé autant l’un que l’autre.';
@@ -384,6 +389,7 @@ function rappels(gs){
   const items=L.map(({g,fin})=>{const o=other(moi),manque=[];
     if(!validated(g.id,moi))manque.push('ta grille n’est pas validée');if(!validated(g.id,o))manque.push(pname(o)+' n’a pas validé');
     if(revealed(g.id)&&!played(g))manque.push('grille commune pas marquée jouée');
+    if(flashOf(g.id,moi).lignes.length&&!flashJoue(g.id,moi))manque.push('tes flash ne sont pas validés');
     return`<li><button class="lien" data-sel="${esc(g.id)}">${gname(g)}</button> : clôture dans <b>${dans(fin-now)}</b>${g.cloture?` (${fjour(g.cloture)} à ${fheure(g.cloture)})`:''}${manque.length?' · '+manque.join(', '):' · tout est prêt'}</li>`}).join('');
   const lim=limiteSaison(),k=saisonDe(today()),b=lim?bilanSaison(k):null;
   const limTxt=lim&&b.mise>=lim*0.8?`<p class="${b.mise>lim?'alerte':'pre'}" style="margin:0 0 12px"><b>Limite de la saison ${saisonNom(k)}</b> : ${eur(b.mise)} misés sur ${eur(lim)}${b.mise>lim?` — <b>dépassée de ${eur(b.mise-lim)}</b>`:` — il reste ${eur(lim-b.mise)}`}.</p>`:'';
@@ -441,8 +447,10 @@ function viewGrid(g){
   <div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b>Exemple fictif</b> · ':''}Clôture ${fdate(g.date)}${g.heure?' à '+esc(g.heure):''}${nbL2(g)?` · ${nbL2(g)}/${n} matchs de Ligue 2`:''}${tp&&jp?` · d’accord sur ${agree}/${n} matchs`:''}</p></div><div class="chips">${P.map(chip).join('')}</div></div>${ong}</div>`;
   if(V==='flash')return tete+viewFlash(g);
   if(V==='mise')return tete+`<div class="two" style="margin-top:12px"><div class="card"><h2 style="font-size:28px;margin-bottom:12px">Mise et rapports</h2>
-    <label>Qui a payé la grille commune ?</label><p class="leg" style="margin:2px 0 0">${equiTxt(equilibre())}</p><div class="sw" style="margin:6px 0 14px">${PAY.map(([k,l])=>`<button data-pay="${k}" aria-pressed="${(g.payeur||'')===k}">${l}</button>`).join('')}</div>
+    <label>Qui a payé la grille commune ?</label><p class="leg" style="margin:2px 0 0">Seulement la grille commune. Les Loto Flash, chacun valide les siens dans l’onglet Loto Flash.</p><p class="leg" style="margin:2px 0 0">${equiTxt(equilibre())}</p><div class="sw" style="margin:6px 0 14px">${PAY.map(([k,l])=>`<button data-pay="${k}" aria-pressed="${(g.payeur||'')===k}">${l}</button>`).join('')}</div>
     <div class="fl"><label>Numéro officiel<input id="rn" inputmode="numeric" value="${esc(g.numero||'')}" placeholder="pré-liste"></label><label>Prix d’une combinaison<input id="rp" inputmode="decimal" value="${esc(g.prix??(CFG.PRIX_DEFAUT||1))}"></label>${f.rangs.map(k=>`<label>Rapport ${k} bons (€)<input id="rap${k}" data-rap="${k}" inputmode="decimal" value="${esc(rapOf(g,k))}" placeholder="officiel FDJ"></label>`).join('')}</div>
+    <label style="margin-top:14px">Compter cette grille dans les Rapports ?</label><div class="sw" style="margin:6px 0 4px"><button data-hr="0" aria-pressed="${!g.horsRapports}">Oui</button><button data-hr="1" aria-pressed="${!!g.horsRapports}">Non (essai)</button></div>
+    ${mises(g)}
     <div class="row">${confirmDel?`<span>Supprimer la grille, ses pronos et ses flash ?</span><button class="danger" data-act="delok">Oui, supprimer</button><button data-act="delno">Non</button>`:'<button class="danger" data-act="del">Supprimer la grille</button>'}</div></div>
   <div class="card"><h2 style="font-size:28px;margin-bottom:12px">Résultat de la grille</h2><div class="pc">${cards}</div></div></div>`;
   return tete+`<div class="card" style="margin-top:12px"><div class="hd"><span>Match</span>${P.map(p=>`<span style="--x:${p.c}"><i></i>${p.k===moi?p.n+' (toi)':p.n}</span>`).join('')}<span>Résultat</span></div>
@@ -450,22 +458,40 @@ function viewGrid(g){
 }
 
 /* ---------- Loto Flash ---------- */
+/* Validation des flash (demande de l'utilisateur, 11/12/2026 : « je ne sais pas si c'est validé ») : chacun valide SES flash ;
+   seuls les flash validés comptent dans les Rapports (mise au nom de celui qui les a joués, gains en commun). */
+// Récapitulatif des mises d'une grille (onglet Mise et résultats)
+function mises(g){const c=stats(g,'COMMUNE'),x=compteGrille(g),pay=g.payeur==='PARTAGE'?'moitié chacun':g.payeur?pname(g.payeur):'';
+  const L=[played(g)?`Grille commune : ${eur(c.mise)} (${pay})`:'Grille commune : pas jouée'];
+  ME.forEach(p=>{const f=fstats(g,p.k);L.push(`Flash de ${p.n} : ${f.n?eur(f.mise)+(f.joue?' ✓ validés':' — pas validés, pas comptés'):'aucun'}`)});
+  return`<p class="leg" style="margin:10px 0 0">${L.join('<br>')}<br><b>Total compté : ${eur(g.horsRapports?0:x.mise)}</b>${g.horsRapports?' (grille hors Rapports)':''}</p>`}
+function valFlash(g,f){
+  if(!f.n)return'';
+  if(f.joue){const q=f.F.joueLe?` le ${new Date(f.F.joueLe).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})} à ${new Date(f.F.joueLe).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}`:'';
+    return`<div class="fval ok"><p><b>✓ Tes flash sont validés</b>${q} : <b>${eur(f.mise)}</b> misés par toi, comptés dans les Rapports. Les gains éventuels sont communs.</p><div class="row"><button data-act="flmod">Modifier mes flash</button></div></div>`}
+  const pb=f.L.filter(s=>!s.full||!s.legal).length;
+  return`<div class="fval"><p><b>Pas encore validés</b> : ces ${f.n} ligne${f.n>1?'s':''} (${eur(f.mise)}) ne comptent pas dans les Rapports.${pb?` <span class="warn">${pb} ligne${pb>1?'s':''} incomplète${pb>1?'s':''} ou refusée${pb>1?'s':''} par la FDJ.</span>`:''}</p>
+  <div class="row"><button class="go" data-act="flval"${pb?' disabled':''}>Valider mes flash (${eur(f.mise)})</button></div></div>`;
+}
+function validerFlash(on){const key=sel+'_'+moi,d={...(S.f[key]||{g:sel,j:moi,lignes:[]})};
+  if(on){const g=G(sel),f=fstats(g,moi);if(!f.n||f.L.some(s=>!s.full||!s.legal))return;d.etat='joue';d.joueLe=Date.now()}else{d.etat='brouillon';delete d.joueLe}
+  flEdit=null;S.f[key]=d;save('flash/'+key,d);render();flash(on?'Flash validés : '+eur(fstats(G(sel),moi).mise)+' comptés dans les Rapports.':'Tu peux modifier tes flash, pense à les valider ensuite.')}
 function viewFlash(g){
   const n=nOf(g),r=resOf(g),M=Array.isArray(g.matchs)?g.matchs:[];
-  const col=p=>{const f=fstats(g,p.k),ed=p.k===moi;
-    return`<div><div class="gh" style="margin:0 0 4px"><h3 style="font-size:22px;color:${p.c}">Flash de ${p.n}</h3><span class="sub" style="margin:0">${f.n} ligne${f.n>1?'s':''} · ${eur(f.mise)}${f.n&&r.some(Boolean)?` · meilleure : ${f.best}/${n}`:''}${f.done?` · gains ${eur(f.gain)}`:''}</span></div>
+  const col=p=>{const f=fstats(g,p.k),mien=p.k===moi,ed=mien&&!f.joue;
+    return`<div><div class="gh" style="margin:0 0 4px"><h3 style="font-size:22px;color:${p.c}">Flash de ${p.n}</h3><span class="sub" style="margin:0">${f.n?(f.joue?'<b class="fj ok">✓ validés</b> · ':'<b class="fj">pas validés</b> · '):''}${f.n} ligne${f.n>1?'s':''} · ${eur(f.mise)}${f.n&&r.some(Boolean)?` · meilleure : ${f.best}/${n}`:''}${f.done?` · gains ${eur(f.gain)}`:''}</span></div>
     <div class="fx">${f.n?f.F.lignes.map((c,li)=>{const s=f.L[li],open=ed&&flEdit&&flEdit.li===li;
       const cells=c.map((v,i)=>{const cl='b'+(v?' on':'')+(v&&r[i]?(r[i]==='A'||v.includes(r[i])?' hit':' miss'):'')+(ed?'':' ro')+(open&&flEdit.i===i?' sel':'');
         return ed?`<button class="${cl}" style="--x:${p.c}" data-fl="${li}" data-cell="${i}" aria-label="Ligne ${li+1}, match ${i+1} : ${v||'vide'}">${sig(v)||'·'}</button>`:`<span class="${cl}" style="--x:${p.c}">${esc(sig(v))||'·'}</span>`}).join('');
       const pick=open?(()=>{const i=flEdit.i,m=M[i]||{},v=c[i];return`<div class="pick"><span>Match ${i+1} : <b>${esc(m.d)} – ${esc(m.e)}</b></span>${SG.map(x=>`<button class="b${v.includes(x)?' on':''}" style="--x:${p.c}" data-flp="${x}" aria-pressed="${v.includes(x)}" aria-label="Match ${i+1} : ${x}">${x}</button>`).join('')}<button class="ok" data-act="flnext">${i<n-1?'Match suivant':'Terminé'}</button></div>`})():'';
       const inf=f.F.info[li]||{},md=LIB[inf.mode];
       return`<div class="fl8"><span class="k">${li+1}</span>${cells}<span class="sc">${s.known?s.hits+'/'+s.known:''}${s.full&&s.comb>1?`<small>${eur(s.mise)}</small>`:''}</span>${md?`<span class="md">Flash ${md}${inf.pr?` · chance estimée d’avoir tout bon : ${chance(inf.pr)}`:''}</span>`:''}${ed?`<button class="x" data-fldel="${li}" aria-label="Supprimer la ligne ${li+1}">Suppr.</button>`:''}${s.full&&!s.legal?`<span class="warn">${multTxt(s)} : la FDJ refuse cette ligne.</span>`:''}${pick}</div>`}).join(''):'<p class="empty" style="padding:4px 0">Aucune ligne flash.</p>'}</div>
-    ${ed?`${passee(g)?'<p class="leg" style="margin:10px 0 0">Grille clôturée : plus de génération de grilles. Tu peux toujours ajouter tes lignes à la main ou scanner ton ticket.</p>':''}
+    ${mien?valFlash(g,f):''}${ed?`${passee(g)?'<p class="leg" style="margin:10px 0 0">Grille clôturée : plus de génération de grilles. Tu peux toujours ajouter tes lignes à la main ou scanner ton ticket.</p>':''}
     <div class="row" style="margin-top:10px"><label class="scanbtn">Scanner un ticket du PMU<input type="file" id="scanFile" accept="image/*" hidden></label><button data-act="fladd">+ Ligne à la main</button><label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id,moi).prix)}" style="width:80px"></label></div>`:''}</div>`};
   const I=g.probaInfo,P=probas(g),bien=P.filter(p=>p.nd>=5&&p.ne>=5).length;
   const src=I&&I.n?`calculées par le robot le ${fjour(I.maj)} à ${fheure(I.maj)} d’après la forme des équipes (résultats officiels FDJ : ${I.n} matchs depuis le ${fdate(I.deb)} ; ${bien}/${n} match${bien>1?'s':''} où les deux équipes ont au moins 5 matchs connus)`:'pas encore calculées par le robot : 1 chance sur 3 pour chaque signe';
   return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2><p class="sub">Choisis le nombre de grilles, les doubles et les triples, ou ta mise. <b>Sans pourcentages</b> : grilles complètement au hasard, toutes différentes. <b>Avec tes pourcentages</b> : les combinaisons les plus probables d’après eux.</p></div></div>
-  ${passee(g)||!ME.some(p=>p.k===moi)?'':viewGen(g,src)}
+  ${passee(g)||!ME.some(p=>p.k===moi)?'':viewGen(g,src,flashJoue(g.id,moi))}
   <div class="two" style="margin-top:0">${ME.map(col).join('')}</div></div>`;
 }
 
@@ -542,7 +568,7 @@ function grillesPerso(P,nb,d,t,deja){
   return{lignes:out,total}}
 const maxTr=f=>Math.max(...Object.keys(f.maxDoubles||{0:0}).map(Number));
 const maxDb=(f,t)=>(f.maxDoubles||{})[t]||0;
-function viewGen(g,src){
+function viewGen(g,src,seulPct){
   if(!ppD||ppGid!==g.id){ppD=ppDepart(g);ppGid=g.id;ppRes=null}
   const n=nOf(g),f=fOf(g),M=Array.isArray(g.matchs)?g.matchs:[],prix=flashOf(g.id,moi).prix;
   ppTr=Math.min(ppTr,maxTr(f));ppDb=Math.min(ppDb,maxDb(f,ppTr));
@@ -551,6 +577,13 @@ function viewGen(g,src){
   const rows=ppD.map((x,i)=>{const m=M[i]||{},t=SG.reduce((a,s)=>a+(+x[s]||0),0),vd=SG.every(s=>vide(x[s]));
     return`<div class="ppr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}</span>${SG.map(s=>`<label>${s}<input id="pp${i}_${s}" data-pp="${i}" data-s="${s}" inputmode="numeric" value="${esc(x[s])}" aria-label="Match ${i+1}, ${s} en %"></label>`).join('')}<span class="ppt${vd||Math.round(t)===100?'':' warn'}">${vd?'–':Math.round(t)+' %'}</span></div>`}).join('');
   const sel=(id,max,v)=>`<select id="${id}">${Array.from({length:max+1},(_,k)=>`<option value="${k}"${k===v?' selected':''}>${k}</option>`).join('')}</select>`;
+  const ppdH=`<details class="ppd"${pct?' open':''}><summary>Pourcentages des matchs (facultatif)</summary>
+    <p class="leg">Laisse vide pour des grilles au hasard. Si tu remplis, l’appli prend les combinaisons les plus probables d’après tes chiffres (un match laissé vide = 1 chance sur 3 pour chaque signe ; un total différent de 100 % est ramené à 100 %). Enregistrés avec tes flash de cette grille (visibles par ${pname(other(moi))}).</p>
+    <div class="ppl">${rows}</div>
+    <div class="row"><button data-act="ppestim">Remplir avec l’estimation de l’appli</button>${pct?'<button data-act="ppreset">Tout effacer (retour au hasard)</button>':''}</div>
+    <p class="leg">Estimation de l’appli : ${src}.</p></details>`;
+  // flash validés : plus de génération, mais les pourcentages restent modifiables (ils servent aussi à la grille commune)
+  if(seulPct)return`<div class="gen2"><p class="leg" style="margin:0 0 6px">Tes flash sont validés : pour en générer d’autres, touche « Modifier mes flash ».</p>${ppdH}</div>`;
   const r=ppRes&&ppRes.gid===g.id?ppRes:null;
   const res=r?`<div class="ppres"><p><b>${r.lignes.length} grille${r.lignes.length>1?'s':''}</b> (${typeNom(r.type)}) pour <b>${eur(r.lignes.length*r.type.cout)}</b>.</p>
     ${r.hasard?'<p>Grilles tirées <b>complètement au hasard</b> (aucun pourcentage saisi), toutes différentes. Touche « Générer » à nouveau pour un autre tirage.</p>':`<p>Chance d’avoir les ${n} bons avec l’une de ces grilles : <b>${chance(r.total)||'quasi nulle'}</b>${r.lignes.length>1?` (une seule grille : ${chance(r.lignes[0].pr)})`:''}, d’après tes pourcentages.</p>`}
@@ -564,11 +597,7 @@ function viewGen(g,src){
     <label>Mise totale (€)<input id="ppB" inputmode="decimal" value="${nb?String(Math.round(nb*cout*100)/100).replace('.',','):''}"></label></div>
   <p class="sub" style="margin:6px 0">${nb?`${nb} grille${nb>1?'s':''} × ${eur(cout)} = <b>${eur(nb*cout)}</b>`:'Indique le nombre de grilles ou la mise.'} · avec ${ppTr} triple${ppTr>1?'s':''}, au plus ${maxDb(f,ppTr)} double${maxDb(f,ppTr)>1?'s':''} (limite FDJ). Changer la mise change le nombre de grilles.</p>
   <p class="mode">${pct?'Mode : <b>selon tes pourcentages</b>':'Mode : <b>au hasard</b> (aucun pourcentage saisi)'}</p>
-  <details class="ppd"${pct?' open':''}><summary>Pourcentages des matchs (facultatif)</summary>
-    <p class="leg">Laisse vide pour des grilles au hasard. Si tu remplis, l’appli prend les combinaisons les plus probables d’après tes chiffres (un match laissé vide = 1 chance sur 3 pour chaque signe ; un total différent de 100 % est ramené à 100 %). Enregistrés avec tes flash de cette grille (visibles par ${pname(other(moi))}).</p>
-    <div class="ppl">${rows}</div>
-    <div class="row"><button data-act="ppestim">Remplir avec l’estimation de l’appli</button>${pct?'<button data-act="ppreset">Tout effacer (retour au hasard)</button>':''}</div>
-    <p class="leg">Estimation de l’appli : ${src}.</p></details>
+${ppdH}
   <div class="row"><button class="go" data-act="ppcalc"${nb?'':' disabled'}>Générer ${nb>1?'les '+nb+' grilles':'la grille'}</button><span class="danger" id="pperr"></span></div>${res}
   <p class="leg">Ce n’est pas une prédiction : aucune grille ne garantit un gain. L’appli ne joue pas pour vous : recopiez les grilles au PMU ou dans l’appli FDJ. Une case d’une grille ajoutée se touche pour changer un signe.</p></div>`;
 }
@@ -601,7 +630,8 @@ function viewCat(){
 
 /* ---------- Paramètres (08/12/2026) : mise à jour de l'appli, grilles, apparence, compte, copie de secours ---------- */
 const DEPOT='https://github.com/OutilsMalins/Pronos-Loto-Foot/actions/workflows/grilles.yml';
-let majDispo=null,majEtat='',majCours=false;
+let majDispo=null,majEtat='',majCours=false,raz=null;
+const derniereRaz=()=>Object.values(S.g).map(g=>g.horsRapports).filter(v=>v&&v!=='manuel').sort().pop()||'';
 // Lit la version en ligne (sans cache) : « const VERSION='…' » dans app.js
 async function chercherMaj(manuel){
   if(majCours)return;majCours=true;if(manuel){majEtat='cherche';render()}
@@ -618,8 +648,19 @@ async function majApp(){
   const u=new URL(location.href);u.searchParams.set('maj',Date.now());location.replace(u.toString())}
 const bandeauMaj=()=>majDispo?`<div class="majb"><span><b>Nouvelle version de l’appli</b> disponible.</span><button class="go" data-act="maj">Mettre à jour</button></div>`:'';
 // Apparence, gardée sur ce téléphone (appliquée aussi dès l'ouverture par index.html)
-const APP=[['theme','Thème',[['auto','Automatique'],['light','Clair'],['dark','Sombre']]],['taille','Taille du texte',[['','Normale'],['grand','Grande'],['tgrand','Très grande']]],['anim','Animations',[['','Oui'],['non','Non']]]];
+const APP=[['intro','Animation au lancement',[['','Oui'],['non','Non']]],['theme','Thème',[['auto','Automatique'],['light','Clair'],['dark','Sombre']]],['taille','Taille du texte',[['','Normale'],['grand','Grande'],['tgrand','Très grande']]],['anim','Animations',[['','Oui'],['non','Non']]]];
 function appliquerApparence(){const r=document.documentElement;APP.forEach(([k])=>{const v=ld(k)||'';if(v&&v!=='auto')r.dataset[k]=v;else delete r.dataset[k]})}
+function viewRaz(){
+  if(!(local&&moi)&&phase!=='ok')return'<p class="sub">Connecte-toi d’abord.</p>';
+  const st=derniereRaz(),nbRaz=st?Object.values(S.g).filter(g=>g.horsRapports===st).length:0;
+  const annul=st?`<p class="leg">Dernière remise à zéro le ${fjour(st)} à ${fheure(st)} (${nbRaz} grille${nbRaz>1?'s':''}).</p><div class="row"><button data-act="razundo">Annuler la dernière remise à zéro</button></div>`:'';
+  if(!raz)return`<p class="sub">Pour repartir de zéro après des essais : les grilles choisies ne comptent plus dans les Rapports (bilan, saison, équilibre, limite). <b>Rien n’est effacé</b> : elles restent dans le Bulletin, et tu peux annuler.</p>
+    <div class="row"><button class="danger" data-act="razopen">Remettre les rapports à zéro…</button></div>${annul}`;
+  const L=enRapports().filter(g=>compteGrille(g).joue);
+  return`<p class="sub">Coche les grilles qui ne doivent <b>plus</b> compter (décoche une vraie grille que tu joues, par exemple celle de ce soir).</p>
+  ${L.length?`<div class="razl">${L.map(g=>`<label class="razi"><input type="checkbox" data-raz="${esc(g.id)}"${raz.sel.has(g.id)?' checked':''}><span>${gname(g)} · ${g.cloture?fjour(g.cloture):fdate(g.date)} · ${eur(compteGrille(g).mise)}</span></label>`).join('')}</div>`:'<p class="empty">Aucune grille comptée dans les Rapports.</p>'}
+  <div class="row"><button class="danger" data-act="razok"${raz.sel.size?'':' disabled'}>Oui, ne plus compter ${raz.sel.size} grille${raz.sel.size>1?'s':''}</button><button data-act="razno">Annuler</button></div>`;
+}
 function viewParam(){
   const v=k=>ld(k)||(k==='theme'?'auto':'');
   const etat={cherche:'<p class="leg">Recherche en cours…</p>',ajour:'<p class="ok2">✓ L’appli est à jour.</p>',erreur:'<p class="alerte">Impossible de vérifier (pas de connexion ?). Tu peux quand même recharger l’appli.</p>',dispo:`<p class="ok2"><b>Nouvelle version disponible</b> (${esc(majDispo)}).</p>`,charge:'<p class="leg">Mise à jour…</p>'}[majEtat]||'';
@@ -636,7 +677,8 @@ function viewParam(){
   <div class="row"><button data-act="relire"${local?' disabled':''}>Relire les grilles maintenant</button></div>
   <p class="leg">« Relire » recharge ce que le robot a déjà récupéré. L’appli ne peut pas lancer le robot elle-même (il faudrait mettre une clé secrète dans la page, que tout le monde pourrait lire). Pour le lancer à la main : <a href="${DEPOT}" target="_blank" rel="noopener">page du robot sur GitHub</a> → « Run workflow » → « Run workflow » (connecté à GitHub). Une grille manquante peut aussi être ajoutée à la main dans le Bulletin.</p></div>
   <div class="card par"><h2>Apparence</h2><p class="sub">Réglée pour ce téléphone seulement.</p>
-  ${APP.map(([k,t,o])=>`<div class="parl"><span>${t}</span><div class="choix">${o.map(([x,l])=>`<button data-app="${k}" data-v="${x}" aria-pressed="${v(k)===x}">${l}</button>`).join('')}</div></div>`).join('')}</div>
+  ${APP.map(([k,t,o])=>`<div class="parl"><span>${t}</span><div class="choix">${o.map(([x,l])=>`<button data-app="${k}" data-v="${x}" aria-pressed="${v(k)===x}">${l}</button>`).join('')}</div></div>`).join('')}<div class="row"><button data-act="appdef">Remettre l’apparence par défaut</button></div></div>
+  <div class="card par"><h2>Remise à zéro des rapports</h2>${viewRaz()}</div>
   <div class="card par"><h2>Compte</h2>${compte}</div>`+((local&&moi)||phase==='ok'?viewSecours():'')+`<p class="leg" style="text-align:center;margin-top:16px">Loto Foot · version ${VERSION}</p>`;
 }
 
@@ -649,11 +691,11 @@ function resumeGrilles(){
 /* ---------- Rapports ---------- */
 let CUM=[];
 function viewRap(){
-  const gs=mesGrilles(),fin=gs.filter(g=>resOf(g).every(Boolean));
+  const gs=enRapports(),fin=gs.filter(g=>resOf(g).every(Boolean));
   const sp={TANI:0,JULIEN:0},spF={TANI:0,JULIEN:0},gaF={TANI:0,JULIEN:0},nF={TANI:0,JULIEN:0};let spC=0,gaC=0,cum=0;CUM=[];
   gs.forEach(g=>{let d=0,any=false;const c=stats(g,'COMMUNE');
     if(played(g)){any=true;spC+=c.mise;d-=c.mise;if(g.payeur==='TANI')sp.TANI+=c.mise;else if(g.payeur==='JULIEN')sp.JULIEN+=c.mise;else{sp.TANI+=c.mise/2;sp.JULIEN+=c.mise/2}if(c.done){gaC+=c.gain;d+=c.gain}}
-    ME.forEach(p=>{const f=fstats(g,p.k);if(f.n){any=true;nF[p.k]+=f.n;spF[p.k]+=f.mise;d-=f.mise;if(f.done){gaF[p.k]+=f.gain;d+=f.gain}}});
+    ME.forEach(p=>{const f=fstats(g,p.k);if(f.n&&f.joue){any=true;nF[p.k]+=f.n;spF[p.k]+=f.mise;d-=f.mise;if(f.done){gaF[p.k]+=f.gain;d+=f.gain}}});
     if(any){cum+=d;CUM.push({l:(g.numero?'n°'+g.numero:fdate(g.date)),v:cum})}});
   const tot=spC+spF.TANI+spF.JULIEN,gain=gaC+gaF.TANI+gaF.JULIEN,bil=gain-tot,pay={TANI:sp.TANI+spF.TANI,JULIEN:sp.JULIEN+spF.JULIEN},mx=Math.max(pay.TANI,pay.JULIEN,1);
   const title=CUM.length?`${sgn(bil)} au total sur ${CUM.length} grille${CUM.length>1?'s':''}`:'Rien de joué pour l’instant';
@@ -667,7 +709,7 @@ function viewRap(){
   const per=ME.map(p=>{const L=fin.map(g=>({g,s:stats(g,p.k)})).filter(x=>x.s.done),o=other(p.k);
     let won=0,tie=0,kept=0,kn=0;L.forEach(({g,s})=>{const os=stats(g,o);if(os.done){if(s.hits>os.hits)won++;else if(s.hits===os.hits)tie++}const cm=picks(g.id,'COMMUNE');s.c.forEach((x,i)=>{if(x&&cm[i]){kn+=x.length;kept+=[...x].filter(z=>cm[i].includes(z)).length}})});
     // Les formules n'ont pas le même nombre de matchs : on compare des taux de bons (bons / matchs).
-    const FL=fin.map(g=>({f:fstats(g,p.k),n:nOf(g)})).filter(x=>x.f.done),fb=FL.reduce((a,x)=>!a||x.f.best/x.n>a.h/a.n?{h:x.f.best,n:x.n}:a,null);
+    const FL=fin.map(g=>({f:fstats(g,p.k),n:nOf(g)})).filter(x=>x.f.done&&x.f.joue),fb=FL.reduce((a,x)=>!a||x.f.best/x.n>a.h/a.n?{h:x.f.best,n:x.n}:a,null);
     const mb=L.reduce((a,x)=>!a||x.s.hits/x.s.n>a.hits/a.n?x.s:a,null);
     const avg=L.length?L.reduce((a,x)=>a+x.s.hits/x.s.n,0)/L.length:0,ga=L.reduce((a,x)=>a+x.s.gain,0),mi=L.reduce((a,x)=>a+x.s.mise,0);
     return`<div class="card" style="border-top:5px solid ${p.c}"><p class="sub" style="margin:0">Rapport personnel</p><h2 style="font-size:32px;color:${p.c}">${p.n}</h2>
@@ -680,13 +722,13 @@ function viewRap(){
     <div><span>Part de la commune payée</span><b>${eur(sp[p.k])}</b></div><div><span>A payé au total</span><b>${eur(pay[p.k])}</b></div></div>
     ${L.length?'<p class="sub">« Aurait rapporté » : gains de sa grille perso si elle avait été jouée.</p>':''}</div>`}).join('');
   const tab=fin.length?`<div class="scroll"><table><thead><tr><th>Grille</th><th>Tani</th><th>Julien</th><th>Commune</th><th>Flash T / J</th><th>Dépensé</th><th>Gagné</th><th>Bilan</th></tr></thead><tbody>${fin.slice().reverse().map(g=>{const t=stats(g,'TANI'),j=stats(g,'JULIEN'),c=stats(g,'COMMUNE'),pj=played(g),ft=fstats(g,'TANI'),fj=fstats(g,'JULIEN'),m=Math.max(t.done?t.hits:-1,j.done?j.hits:-1);
-    const cel=(x,col)=>x.done?`<span style="color:${col};font-weight:${x.hits===m?700:400}">${x.hits}/${x.n}</span>`:'–';const s=(pj?c.mise:0)+ft.mise+fj.mise,ga=(pj&&c.done?c.gain:0)+ft.gain+fj.gain;
+    const cel=(x,col)=>x.done?`<span style="color:${col};font-weight:${x.hits===m?700:400}">${x.hits}/${x.n}</span>`:'–';const fm=f=>f.joue?f.mise:0,fg=f=>f.joue?f.gain:0,s=(pj?c.mise:0)+fm(ft)+fm(fj),ga=(pj&&c.done?c.gain:0)+fg(ft)+fg(fj);
     return`<tr><td>${gname(g)} · ${fdate(g.date)}</td><td>${cel(t,'var(--t)')}</td><td>${cel(j,'var(--j)')}</td><td>${c.done?c.hits+'/'+c.n:'–'}</td><td>${ft.n?ft.best:'–'} / ${fj.n?fj.best:'–'}</td><td>${eur(s)}</td><td>${eur(ga)}</td><td class="${ga-s>=0?'pos':'neg'}">${s||ga?sgn(ga-s):'–'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Aucune grille terminée.</p>';
   return bandeauApercu()+hero+viewSaison()+`<div class="two">${per}</div><div class="card" style="margin-top:16px"><h2 style="font-size:28px;margin-bottom:8px">Grille par grille</h2>${tab}</div>`;
 }
 function viewSaison(){
   const k=saisonDe(today()),b=bilanSaison(k),lim=limiteSaison(),pc=lim?Math.min(100,b.mise/lim*100):0;
-  const autres=[...new Set(mesGrilles().map(g=>saisonDe(g.date)).filter(x=>x&&x!==k))].sort().reverse().map(x=>({k:x,...bilanSaison(x)})).filter(x=>x.n);
+  const autres=[...new Set(enRapports().map(g=>saisonDe(g.date)).filter(x=>x&&x!==k))].sort().reverse().map(x=>({k:x,...bilanSaison(x)})).filter(x=>x.n);
   return`<div class="card" style="margin-top:16px"><h2 style="font-size:28px">Saison ${saisonNom(k)}</h2><p class="sub">Du 1er juillet au 30 juin, d’après le jour de clôture des grilles.</p>
   <div class="kp"><div class="k"><span>Misé</span><strong>${eur(b.mise)}</strong></div><div class="k"><span>Gagné</span><strong>${eur(b.gain)}</strong></div><div class="k"><span>Bilan</span><strong class="${b.gain-b.mise>=0?'pos':'neg'}">${sgn(b.gain-b.mise)}</strong></div></div>
   ${lim?`<div class="bars"><div class="bar" style="--x:${b.mise>lim?'var(--ko)':'var(--co)'}"><span>Limite</span><span class="tk"><i style="width:${pc.toFixed(1)}%"></i></span><span>${eur(b.mise)} / ${eur(lim)}</span></div></div>
@@ -720,7 +762,7 @@ function drawCum(){
 function setGrid(id,patch){S.g[id]={...S.g[id],...patch};save('grilles/'+id,patch,true);render()}
 function setPick(k,c){const key=sel+'_'+k,d={g:sel,j:k,c};S.p[key]=d;save('pronos/'+key,d);render()}
 function setFlash(lignes,prix,info){const F=flashOf(sel,moi),I=info||F.info,key=sel+'_'+moi;
-  const d={g:sel,j:moi,prix:prix??F.prix,lignes:lignes.map((c,i)=>{const o={c},x=I[i];if(x&&x.mode){o.mode=x.mode;if(x.pr)o.pr=x.pr}return o})};const old=S.f[key];if(old&&Array.isArray(old.pp))d.pp=old.pp;S.f[key]=d;save('flash/'+key,d);render()}
+  const d={g:sel,j:moi,prix:prix??F.prix,lignes:lignes.map((c,i)=>{const o={c},x=I[i];if(x&&x.mode){o.mode=x.mode;if(x.pr)o.pr=x.pr}return o})};d.etat='brouillon';const old=S.f[key];if(old&&Array.isArray(old.pp))d.pp=old.pp;S.f[key]=d;save('flash/'+key,d);render()}
 const num=v=>{const n=parseFloat(String(v).replace(',','.').replace(/\s/g,''));return isFinite(n)&&n>=0?n:null};
 async function valider(){
   const g={id:sel,...S.g[sel]};if(!stats(g,moi).full||validated(sel,moi))return;
@@ -759,6 +801,8 @@ document.addEventListener('click',e=>{
   if(ds.copy&&sel&&revealed(sel)){const c=picks(sel,ds.copy);if(c)setPick('COMMUNE',c);return}
   if(ds.res!==undefined&&sel){const i=+ds.res,res=resOf(G(sel));res[i]=res[i]===ds.s?'':ds.s;setGrid(sel,{res});return}
   if(ds.pay!==undefined&&sel){setGrid(sel,{payeur:ds.pay});return}
+  if(ds.hr!==undefined&&sel){setGrid(sel,{horsRapports:ds.hr==='1'?'manuel':null});return}
+  if((ds.fl!==undefined||ds.flp||ds.fldel!==undefined)&&sel&&flashJoue(sel,moi))return;
   if(ds.fl!==undefined&&sel){const li=+ds.fl,i=+ds.cell;flEdit=flEdit&&flEdit.li===li&&flEdit.i===i?null:{li,i};render();return}
   if(ds.flp&&sel&&flEdit){const L=flashOf(sel,moi).lignes,l=L[flEdit.li];if(!l)return;let v=l[flEdit.i];v=v.includes(ds.flp)?v.replace(ds.flp,''):v+ds.flp;l[flEdit.i]=SG.filter(x=>v.includes(x)).join('');setFlash(L);return}
   if(ds.fldel!==undefined&&sel){const F=flashOf(sel,moi);F.lignes.splice(+ds.fldel,1);F.info.splice(+ds.fldel,1);flEdit=null;setFlash(F.lignes,undefined,F.info);return}
@@ -768,19 +812,27 @@ document.addEventListener('click',e=>{
   if(a==='scanok'&&scan&&scan.etat==='verif'&&scan.gid&&S.g[scan.gid]){const id=scan.gid;if(scan.lignes.some(c=>c.some(v=>!v)))return;
     if(S.g[id].choisie===false)setGrid(id,{choisie:true});sel=id;sv('sel',id);creating=false;flEdit=null;vue='flash';sv('vue',vue);
     const F=flashOf(id,moi);scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
-    setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash.');window.scrollTo(0,0);return}
+    setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash : vérifie puis valide-les.');window.scrollTo(0,0);return}
   if(a==='ppno'){ppRes=null;render();return}
+  if(a==='flval'&&sel){validerFlash(true);return}
+  if(a==='flmod'&&sel){validerFlash(false);return}
+  if(a==='razopen'){raz={sel:new Set(enRapports().filter(g=>compteGrille(g).joue).map(g=>g.id))};render();return}
+  if(a==='razno'){raz=null;render();return}
+  if(a==='razok'&&raz){const st=new Date().toISOString(),n=raz.sel.size;raz.sel.forEach(id=>{if(S.g[id]){S.g[id]={...S.g[id],horsRapports:st};save('grilles/'+id,{horsRapports:st},true)}});raz=null;render();flash(n?'Rapports remis à zéro ('+n+' grille'+(n>1?'s':'')+').':'Aucune grille choisie.');return}
+  if(a==='razundo'){const st=derniereRaz();if(!st)return;let n=0;Object.keys(S.g).forEach(id=>{if(S.g[id].horsRapports===st){n++;S.g[id]={...S.g[id],horsRapports:null};save('grilles/'+id,{horsRapports:null},true)}});render();flash(n+' grille'+(n>1?'s':'')+' de nouveau dans les Rapports.');return}
+  if(a==='appdef'){APP.forEach(([k])=>{try{localStorage.removeItem(k)}catch(e){}});appliquerApparence();render();flash('Apparence remise par défaut.');return}
   if(a==='cmcalc'&&sel&&revealed(sel)){const g=G(sel),x=grillesPerso(ppCommun(g),1,cmDb,cmTr);if(x.lignes[0])cmRes={gid:sel,c:x.lignes[0].c,pr:x.lignes[0].pr};render();return}
   if(a==='cmok'&&sel&&cmRes&&cmRes.gid===sel&&revealed(sel)){setPick('COMMUNE',cmRes.c.slice());cmRes=null;flash('Grille commune remplie avec vos pourcentages.');return}
   if(a==='cmno'){cmRes=null;render();return}
   if(a==='ppreset'&&sel){const key=sel+'_'+moi;if(S.f[key]){const d={...S.f[key]};delete d.pp;S.f[key]=d;save('flash/'+key,d)}ppD=null;ppRes=null;render();return}
   if(a==='ppestim'&&sel){ppD=ppEstim(G(sel));ppRes=null;const key=sel+'_'+moi;S.f[key]={...(S.f[key]||{g:sel,j:moi,lignes:[]}),pp:ppD.map(x=>({...x}))};save('flash/'+key,S.f[key]);render();return}
+  if((a==='ppcalc'||a==='ppadd')&&sel&&flashJoue(sel,moi))return;
   if(a==='ppcalc'&&sel&&ppD){const g=G(sel);if(passee(g))return;const prix=flashOf(sel,moi).prix,nb=Math.min(200,Math.floor(num(ppNb)||0)),type={d:ppDb,t:ppTr,cout:Math.pow(2,ppDb)*Math.pow(3,ppTr)*prix};
     if(!nb){document.getElementById('pperr').textContent='Indique le nombre de grilles.';return}
     const deja=flashOf(sel,moi).lignes,hasard=!ppSaisis(ppD);
     const x=hasard?grillesHasard(nOf(g),nb,ppDb,ppTr,deja):grillesPerso(ppNorm(ppD,nOf(g)),nb,ppDb,ppTr,deja);ppRes={gid:sel,type,lignes:x.lignes,total:x.total||0,voulu:nb,hasard};render();return}
   if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel){const F=flashOf(sel,moi);ppRes.lignes.forEach(l=>{F.lignes.push(l.c.slice());F.info.push(ppRes.hasard?{mode:'hasard'}:{mode:'perso',pr:l.pr})});const nb=ppRes.lignes.length;ppRes=null;
-    setFlash(F.lignes,undefined,F.info);flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' à tes flash.');return}
+    setFlash(F.lignes,undefined,F.info);flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' à tes flash : valide-les quand tu les as jouées.');return}
   if(a==='secours'){copieSecours();return}
   if(a==='chmaj'){chercherMaj(true);return}
   if(a==='maj'){majApp();return}
@@ -813,6 +865,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='scanFile'&&t.files&&t.files[0]){const f=t.files[0];t.value='';window.scrollTo(0,0);scanner(f);return}
   if(t.id==='scG'&&scan){scan.gid=t.value;render();return}
   if(t.dataset&&t.dataset.scl!==undefined&&scan&&scan.etat==='verif'){const j=+t.dataset.scl,i=+t.dataset.sci;scan.lignes[j][i]=t.value;scan.doutes[j][i]=false;render();return}
+  if(t.dataset&&t.dataset.raz&&raz){if(t.checked)raz.sel.add(t.dataset.raz);else raz.sel.delete(t.dataset.raz);render();return}
   if(t.id==='ff'&&draft){lireForm();draft.f=FORM[t.value]?t.value:'lf8';render();return}
   if(t.id==='lim'){const v=t.value.trim()===''?0:num(t.value);if(v===null){flash('Montant non valide.');return}reglages={...(reglages||{}),limite:v};
     db.set('reglages/commun',{limite:v},{merge:true}).then(()=>flash(v?'Limite enregistrée.':'Limite retirée.'),e=>flash(e&&e.code==='permission-denied'?'Refusé : les règles Firebase doivent être mises à jour pour la limite.':'Échec de l’enregistrement, réessaie.'));render();return}
@@ -851,22 +904,28 @@ async function fbStart(){
 }
 // « ?apercu » à la fin de l'adresse : mode aperçu (en mémoire) même quand Firebase est configuré.
 appliquerApparence();
-/* Animation d'ouverture quand on arrive par le QR code imprimé (adresse « ?qr ») : 10/12/2026.
-   Ballon qui roule, titre lettre par lettre, confettis ; ~3 s, une touche pour passer. Rien si « Animations : Non ». */
+/* Animation de lancement (demande de l'utilisateur, 11/12/2026 : « environ 5 secondes, sympa, stylé ») : à chaque ouverture de l'appli
+   (et par le QR code imprimé, adresse « ?qr »). Stade la nuit, projecteurs, ballon qui roule, jongle puis est frappé, titre qui s'allume,
+   flashs des photographes, confettis. Une touche pour passer. Pas d'animation si « Animation au lancement : Non », « Animations : Non »
+   ou « réduire les animations » du téléphone. */
 function intro(){
   const r=document.documentElement;
-  if(r.dataset.anim==='non'||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))return;
-  const C=['#ffffff','#ffd400','#2f6bff','#e07b16','#2fbf77','#e0457b'];
-  const conf=Array.from({length:44},(_,i)=>`<i style="--a:${Math.round(Math.random()*360)}deg;--d:${Math.round(28+Math.random()*40)}vmin;--c:${C[i%C.length]};--r:${Math.round(Math.random()*720)}deg;--t:${(.9+Math.random()*.7).toFixed(2)}s"></i>`).join('');
-  const titre=[...'Loto Foot'].map((c,i)=>`<span style="--i:${i}">${c===' '?'&nbsp;':c}</span>`).join('');
+  if(window.__PRONO_NOINTRO||ld('intro')==='non'||r.dataset.anim==='non'||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))return;
+  const rnd=(a,b)=>a+Math.random()*(b-a),C=['#ffffff','#ffd400','#2f6bff','#e07b16','#2fbf77','#e0457b'];
+  const conf=Array.from({length:56},(_,i)=>`<i style="--a:${Math.round(rnd(0,360))}deg;--d:${Math.round(rnd(26,62))}vmin;--c:${C[i%C.length]};--r:${Math.round(rnd(0,900))}deg;--t:${rnd(1,1.8).toFixed(2)}s"></i>`).join('');
+  const flashs=Array.from({length:26},()=>`<b style="left:${rnd(2,98).toFixed(1)}%;top:${rnd(3,34).toFixed(1)}%;--w:${rnd(2.9,4.6).toFixed(2)}s"></b>`).join('');
+  const titre=[...'LOTO FOOT'].map((c,i)=>`<span style="--i:${i}">${c===' '?'&nbsp;':c}</span>`).join('');
   const el=document.createElement('div');el.id='intro';el.setAttribute('aria-hidden','true');
-  el.innerHTML=`<div class="in-terrain"></div><div class="in-conf">${conf}</div><div class="in-ballon">⚽</div><div class="in-titre">${titre}</div><p class="in-sous">Tani &amp; Julien</p><p class="in-passer">Touche l’écran pour passer</p>`;
+  el.innerHTML=`<div class="in-ciel"></div><div class="in-proj g"></div><div class="in-proj d"></div><div class="in-flashs">${flashs}</div><div class="in-pelouse"><i></i></div>
+  <div class="in-scene"><div class="in-b"><div class="in-ballon">⚽</div><div class="in-onde"></div><div class="in-conf">${conf}</div></div><div class="in-titre">${titre}</div><p class="in-sous">Tani &amp; Julien</p></div>
+  <div class="in-bas"><div class="in-barre"><i></i></div><p>Touche l’écran pour passer</p></div><div class="in-eclair"></div>`;
   document.body.appendChild(el);
   const fin=()=>{if(el.classList.contains('out'))return;el.classList.add('out');setTimeout(()=>{el.remove();
-    const b=document.querySelector('.brand .ballon');if(b){b.style.animation='none';void b.offsetWidth;b.style.animation=''}},500)}; // le ballon de l'en-tête rebondit ensuite
-  el.addEventListener('click',fin);setTimeout(fin,3300);
+    const b=document.querySelector('.brand .ballon');if(b){b.style.animation='none';void b.offsetWidth;b.style.animation=''}},600)}; // le ballon de l'en-tête rebondit ensuite
+  el.addEventListener('click',fin);setTimeout(fin,5000);
 }
-if(/[?&]qr\b/.test(location.search)){intro();try{const u=new URL(location.href);u.searchParams.delete('qr');history.replaceState(null,'',u.toString())}catch(e){}}
+intro();
+if(/[?&]qr\b/.test(location.search)){try{const u=new URL(location.href);u.searchParams.delete('qr');history.replaceState(null,'',u.toString())}catch(e){}}
 // Mise à jour : vérifiée à l'ouverture, au retour dans l'appli et toutes les 10 minutes (jamais installée sans le bouton)
 if(location.protocol!=='file:'&&!window.__PRONO_NOMAJ){setTimeout(()=>chercherMaj(false),2500);setInterval(()=>chercherMaj(false),600000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chercherMaj(false)})}

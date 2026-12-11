@@ -31,6 +31,7 @@ ${matchs.map((m, i) => `<div>${i + 1} ${m.d} / ${m.e} ${COL.map(c => CASE[c[i]])
   const base = 'http://127.0.0.1:' + serveur.address().port;
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { window.__PRONO_NOINTRO = true; });
   await ctx.addInitScript(b => {
     window.__PRONO_OCR = { script: b + '/nm/tesseract.js/dist/tesseract.min.js', workerPath: b + '/nm/tesseract.js/dist/worker.min.js', corePath: b + '/nm/tesseract.js-core', langPath: b + '/nm/@tesseract.js-data/eng/4.0.0_best_int' };
   }, base);

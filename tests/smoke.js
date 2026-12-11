@@ -13,6 +13,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { window.__PRONO_NOINTRO = true; }); // l'animation de lancement cacherait l'appli 5 s
   const page = await ctx.newPage();
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   const errors = [];
@@ -118,6 +119,13 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(await page.locator('.fl8').first().innerText().then(t => /2 €/.test(t)), 'ligne flash avec un double : 2 €');
   await page.screenshot({ path: path.join(OUT, 'tel-3-commune-resultats-flash.png'), fullPage: true });
 
+  check(/Pas encore validés/.test(await page.locator('.fval').innerText()) && fl.etat === 'brouillon', 'flash pas encore validés : message « Pas encore validés »');
+  await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
+  check(/\+10,50 € au total sur 1 grille/.test(await page.locator('h2').first().innerText()), 'flash pas validés : pas comptés dans les Rapports (+10,50 €)');
+  await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
+  await page.click('[data-act=flval]'); await wait(500);
+  check((await S()).f[gid + '_JULIEN'].etat === 'joue' && /Tes flash sont validés/.test(await page.locator('.fval').innerText()) && await page.locator('[data-fl]').count() === 0 && await page.locator('#ppN').count() === 0, '« Valider mes flash » : validés, plus modifiables (ni génération)');
+  await page.screenshot({ path: path.join(OUT, 'tel-3b-flash-valides.png'), fullPage: true });
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
   const titre = await page.locator('h2').first().innerText();
   check(/\+8,50 € au total sur 1 grille/.test(titre), 'Rapports : « ' + titre + ' » (commune +10,50 €, flash de Julien −2 €)');
@@ -250,6 +258,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const fp = (await S()).f[g12 + '_JULIEN'];
   check(fp.lignes.length === lignesAvant + 2 && fp.lignes.slice(-2).every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'avec un pourcentage saisi : 2 grilles « selon tes pourcentages » (2 doubles), le 1 à 80 % est joué');
 
+  await page.click('[data-act=flval]'); await wait(500);
   console.log('Rapports : équilibre, saison, copie de secours');
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
   const rap = await page.locator('#app').innerText();
@@ -305,6 +314,33 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const cmc = (await S()).p[gid + '_COMMUNE'].c;
   check(cmc[0] === '2' && cmc.filter(v => v.length === 2).length === 1 && cmc.every(Boolean), 'grille commune remplie : le 2 à 90 % au match 1, un double, 8 matchs');
 
+  console.log('Remise à zéro des rapports');
+  await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
+  const avantRaz = await page.locator('h2').first().innerText();
+  check(!/Rien de joué/.test(avantRaz), 'avant : des grilles comptées (' + avantRaz + ')');
+  await page.evaluate(() => { location.hash = '#parametres'; }); await wait(300);
+  await page.click('[data-act=razopen]'); await wait();
+  const nbCases = await page.locator('[data-raz]').count();
+  check(nbCases >= 2 && await page.locator('[data-raz]:checked').count() === nbCases, 'liste des grilles comptées, toutes cochées (' + nbCases + ')');
+  await page.screenshot({ path: path.join(OUT, 'tel-14-remise-a-zero.png'), fullPage: true });
+  await page.locator(`[data-raz="${g12}"]`).uncheck(); await wait();
+  await page.click('[data-act=razok]'); await wait(500);
+  const g1 = (await S()).g;
+  check(g1[gid].horsRapports && !g1[g12].horsRapports, 'remise à zéro : la grille décochée (LF12) compte toujours, les autres non');
+  await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
+  check(/sur 1 grille/.test(await page.locator('h2').first().innerText()), 'Rapports : plus qu’1 grille comptée (' + await page.locator('h2').first().innerText() + ')');
+  await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(200);
+  check(await page.locator(`[data-sel="${gid}"]`).count() === 1, 'rien d’effacé : la grille est toujours dans le Bulletin');
+  await page.evaluate(() => { location.hash = '#parametres'; }); await wait(300);
+  await page.click('[data-act=razundo]'); await wait(500);
+  check(!(await S()).g[gid].horsRapports, '« Annuler la dernière remise à zéro » : la grille compte de nouveau');
+  await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(200);
+  await page.click(`[data-sel="${gid}"]`); await wait(); await vueTab('mise');
+  await page.click('[data-hr="1"]'); await wait(400);
+  check((await S()).g[gid].horsRapports === 'manuel' && /Total compté : 0 €/.test(await page.locator('#app').innerText()), 'onglet Mise : « Compter dans les Rapports : Non » pour une seule grille');
+  await page.click('[data-hr="0"]'); await wait(400);
+  check(!(await S()).g[gid].horsRapports, '… et « Oui » la remet');
+
   console.log('Paramètres : apparence, version');
   const src = f => fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8');
   const V = /const VERSION='([^']+)'/.exec(src('app.js'))[1], vs = src('index.html').match(/\?v=[^"]+/g) || [];
@@ -328,23 +364,27 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(!d.theme && !d.taille && !d.anim, 'retour à l’apparence par défaut');
   await page.screenshot({ path: path.join(OUT, 'tel-11-parametres.png'), fullPage: true });
 
-  console.log('Ouverture par le QR code (animation)');
-  const pq = await ctx.newPage(); await pq.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  console.log('Animation de lancement (5 s) et QR code');
+  const ctxI = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }); // sans __PRONO_NOINTRO
+  const pq = await ctxI.newPage(); await pq.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   pq.on('pageerror', e => errors.push(String(e)));
-  await pq.goto(URL + '&qr'); await pq.waitForTimeout(700);
-  check(await pq.locator('#intro').count() === 1 && !/qr/.test(new globalThis.URL(pq.url()).search), '« ?qr » : animation d’ouverture affichée, « qr » retiré de l’adresse');
-  await pq.screenshot({ path: path.join(OUT, 'tel-13-intro-a.png') });
-  await pq.waitForTimeout(900); await pq.screenshot({ path: path.join(OUT, 'tel-13-intro-b.png') });
-  await pq.waitForTimeout(800); await pq.screenshot({ path: path.join(OUT, 'tel-13-intro-c.png') });
-  await pq.waitForTimeout(1600);
-  check(await pq.locator('#intro').count() === 0 && await pq.locator('.tabs').isVisible(), 'animation finie toute seule (~3 s), l’appli est là');
-  await pq.goto(URL + '&qr'); await pq.waitForTimeout(400); await pq.mouse.click(200, 400); await pq.waitForTimeout(700);
+  await pq.goto(URL); await pq.waitForTimeout(600);
+  check(await pq.locator('#intro').count() === 1, 'ouverture normale : animation de lancement');
+  let tps = 600;
+  for (const [k, ms] of [['a', 1000], ['b', 1800], ['c', 3000], ['d', 3700], ['e', 4500]]) { await pq.waitForTimeout(ms - tps); tps = ms; await pq.screenshot({ path: path.join(OUT, 'tel-13-lancement-' + k + '.png') }); }
+  check(await pq.locator('#intro').count() === 1, 'animation encore là à 4,5 s');
+  await pq.waitForTimeout(1300);
+  check(await pq.locator('#intro').count() === 0 && await pq.locator('.tabs').isVisible(), 'animation finie toute seule vers 5,5 s, l’appli est là');
+  await pq.goto(URL + '&qr'); await pq.waitForTimeout(500);
+  check(await pq.locator('#intro').count() === 1 && !/qr/.test(new globalThis.URL(pq.url()).search), '« ?qr » (QR code imprimé) : animation, « qr » retiré de l’adresse');
+  await pq.mouse.click(200, 400); await pq.waitForTimeout(800);
   check(await pq.locator('#intro').count() === 0, 'une touche sur l’écran passe l’animation');
-  await pq.evaluate(() => localStorage.setItem('anim', 'non')); await pq.goto(URL + '&qr'); await pq.waitForTimeout(300);
-  check(await pq.locator('#intro').count() === 0, '« Animations : Non » : pas d’animation d’ouverture');
-  await pq.evaluate(() => localStorage.removeItem('anim')); await pq.goto(URL); await pq.waitForTimeout(300);
-  check(await pq.locator('#intro').count() === 0, 'ouverture normale (sans « ?qr ») : pas d’animation');
-  await pq.close();
+  await pq.evaluate(() => { location.hash = '#parametres'; }); await pq.waitForTimeout(300);
+  await pq.click('[data-app=intro][data-v=non]'); await pq.reload(); await pq.waitForTimeout(400);
+  check(await pq.locator('#intro').count() === 0, 'Paramètres → « Animation au lancement : Non » : plus d’animation');
+  await pq.evaluate(() => { localStorage.removeItem('intro'); localStorage.setItem('anim', 'non'); }); await pq.reload(); await pq.waitForTimeout(400);
+  check(await pq.locator('#intro').count() === 0, '« Animations : Non » : pas d’animation de lancement');
+  await ctxI.close();
 
   console.log('Ordinateur (1280 px)');
   await page.setViewportSize({ width: 1280, height: 900 });
