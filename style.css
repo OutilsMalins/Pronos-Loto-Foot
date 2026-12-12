@@ -249,7 +249,7 @@ a.btn.go{background:var(--co);color:#fff}
 :root[data-taille=grand] main{zoom:1.12}
 :root[data-taille=tgrand] main{zoom:1.25}
 :root[data-anim=non] *,:root[data-anim=non] *::before,:root[data-anim=non] *::after{animation:none!important;transition:none!important}
-.cat.choisie{box-shadow:inset 4px 0 0 var(--co),var(--sh)}
+.cat.choisie{box-shadow:inset 4px 0 0 var(--fc),var(--sh)}
 /* Validation des Loto Flash, remise à zéro (11/12/2026) */
 .fval{margin-top:10px;padding:10px 12px;border-radius:14px;background:light-dark(#fff6e6,#2a1d08);border:1px solid light-dark(#f0c674,#6b4c12)}
 .fval.ok{background:color-mix(in srgb,var(--ok) 12%,var(--card));border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
@@ -315,9 +315,21 @@ a.btn.go{background:var(--co);color:#fff}
 .tnb{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ko);color:#fff;font:700 11px/18px Barlow,sans-serif;font-style:normal;text-align:center}
 .tnb[hidden]{display:none}
 @media(min-width:701px){.tnb{position:static;margin-left:4px}}
-.prept{display:flex;gap:6px;margin:0 0 12px}
-.prept a{flex:1;justify-content:center;border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:700}
-.prept a[aria-pressed=true]{background:var(--co);border-color:var(--co);color:#fff}
+.prept{margin:0 0 12px}
+.prept a{border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700}
+/* Préparer : liste des grilles (12/12/2026) */
+.cat{--fc:var(--co)}.cat.f-lf7{--fc:var(--f7)}.cat.f-lf8{--fc:var(--f8)}.cat.f-lf12{--fc:var(--f12)}.cat.f-lf15{--fc:var(--f15)}
+.cat h2{text-align:center;margin:0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--fc) 12%,var(--card));color:var(--ink);font-size:24px}
+.cat .valid{text-align:center;color:var(--mut);margin:8px 0 10px;font-size:15px}
+.cat .valid::first-letter{text-transform:uppercase}
+.pm{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.pm li{display:grid;grid-template-columns:30px 1fr 1fr;align-items:center;gap:6px;font-size:15px}
+.pm i{font-style:normal;text-align:center;color:var(--mut);background:var(--bg,rgba(0,0,0,.04));border:1px solid var(--line);border-radius:8px;padding:6px 0;font-size:14px}
+.pm .d,.pm .e{padding:7px 10px;border-radius:8px;background:color-mix(in srgb,var(--line) 35%,var(--card));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm .d{text-align:right}
+.pm li.l2 .d,.pm li.l2 .e{font-weight:700}
+.pbtn{display:block;width:100%;margin-top:12px;padding:14px;font-size:18px;font-weight:700;border-radius:14px;justify-content:center;text-align:center}
+.cat.choisie .pbtn{background:color-mix(in srgb,var(--fc) 12%,var(--card));color:var(--ink);border:1px solid var(--fc)}
 .aj-c{margin-bottom:14px}
 .ajh{font-size:20px;margin:14px 0 8px;padding-left:10px;border-left:4px solid var(--x)}
 .ajd summary{cursor:pointer;color:var(--mut);font-weight:600;margin:6px 0}

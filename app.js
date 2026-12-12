@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-12.1';
+const VERSION='2026-12-12.2';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -307,9 +307,9 @@ function viewScan(){
 const chance=pr=>pr>0?(pr>=0.5?'1 sur 2':'1 sur '+Math.round(1/pr).toLocaleString('fr-FR')):'';
 
 /* ---------- Onglets (demande de l'utilisateur, 12/12/2026) : Préparer · À jouer · Mes jeux · Bilans · Paramètres ----------
-   Anciennes adresses gardées : #bulletin → Préparer, #rapports → Bilans ; #grilles (grilles FDJ à venir) fait partie de Préparer. */
-const route=()=>{const h=location.hash;return h==='#parametres'?'param':h==='#rapports'||h==='#bilans'?'bilans':h==='#grilles'?'grilles':h==='#ajouer'?'ajouer':h==='#jeux'?'jeux':'prep'};
-const ONG={prep:'tpr',grilles:'tpr',ajouer:'taj',jeux:'tje',bilans:'tbi',param:'tp'};
+   Anciennes adresses gardées : #bulletin → Préparer, #rapports → Bilans ; #grilles → Préparer (liste) ; #grille = une grille ouverte dans Préparer. */
+const route=()=>{const h=location.hash;return h==='#parametres'?'param':h==='#rapports'||h==='#bilans'?'bilans':h==='#grille'?'pgrille':h==='#ajouer'?'ajouer':h==='#jeux'?'jeux':'prep'};
+const ONG={prep:'tpr',pgrille:'tpr',ajouer:'taj',jeux:'tje',bilans:'tbi',param:'tp'};
 /* ---------- En-tête ---------- */
 function renderTop(){
   const el=document.getElementById('me');
@@ -323,7 +323,7 @@ function renderTop(){
 const ro=typeof ResizeObserver==='function'?new ResizeObserver(()=>drawCum()):null;
 function render(){
   renderTop();const a=document.activeElement,aid=a&&a.id,val=a&&a.value;
-  const pages=()=>{if(!ready)return'<p>Chargement…</p>';const r=route();return r==='bilans'?viewRap():r==='grilles'?viewCat():r==='ajouer'?viewAJouer():r==='jeux'?viewJeux():viewBul()};
+  const pages=()=>{if(!ready)return'<p>Chargement…</p>';const r=route();return r==='bilans'?viewRap():r==='pgrille'?viewBul():r==='ajouer'?viewAJouer():r==='jeux'?viewJeux():viewCat()};
   app.innerHTML=bandeauMaj()+(location.hash==='#parametres'?viewParam():local?(moi?pages():'<p>Chargement…</p>'):phase==='login'?viewLogin():phase==='refus'?viewRefus():phase==='erreur'?viewErreur():phase==='gate'?viewGate():phase==='ok'?pages():'<p>Chargement…</p>');
   if(aid&&a.tagName==='INPUT'&&a.type!=='file'){const n=document.getElementById(aid);if(n&&n!==a){n.value=val;n.focus()}}
   if(ro){ro.disconnect();const c=document.getElementById('cumfig');if(c)ro.observe(c)}
@@ -385,15 +385,14 @@ const enPrep=g=>!passee(g)||(!compteGrille(g).joue&&Date.now()-Date.parse(g.clot
 // Mes jeux : grilles où quelque chose est joué (grille commune payée, ou flash joués)
 const enJeux=g=>compteGrille(g).joue;
 const choisirSel=(gs,cle,defaut)=>{if(sel&&gs.some(g=>g.id===sel))return;const m=ld(cle);sel=gs.some(g=>g.id===m)?m:(defaut||gs[gs.length-1]||{}).id||null};
-const prepTop=on=>`<div class="sw prept">${[['prep','#preparer','Mes grilles'],['grilles','#grilles','Grilles FDJ à venir']].map(([k,h,l])=>`<a href="${h}" class="btn" aria-pressed="${on===k}">${l}</a>`).join('')}</div>`;
+// Préparer (12/12/2026) : la liste des grilles (viewCat), chacune avec son bouton « Préparer » ; une grille ouverte = #grille
 function viewBul(){
   const gs=mesGrilles().filter(enPrep);choisirSel(gs,'selP',gs.find(g=>!passee(g)));
-  const rail=`<div class="rail">${gs.map(g=>{const n=nOf(g),r=resOf(g).filter(Boolean).length,st=r===n?'terminée':r?r+'/'+n+' résultats':played(g)?'jouée':revealed(g.id)?'grilles dévoilées':validated(g.id,moi)?'tes pronos sont validés':'à pronostiquer';
-    return`<button class="gc f-${fk(g)}" data-sel="${esc(g.id)}" aria-current="${g.id===sel&&!creating}"><b>LF${fk(g).slice(2)} ${g.numero?'n°'+esc(g.numero):'pré-liste'}</b><small>${fdate(g.date)} · ${st}</small></button>`}).join('')}<a class="gc add" href="#grilles"><b>+ Choisir</b><small>dans les grilles FDJ</small></a><button class="gc" data-act="new"><b>+ À la main</b><small>une grille pas encore listée</small></button></div>`;
-  const apercu=bandeauApercu();
-  const vide=`<div class="card"><h2>Aucune grille en préparation</h2><p class="sub">Choisis une grille dans « Grilles FDJ à venir », ou ajoute-la à la main avec le bouton ci-dessus. Les grilles jouées sont dans « Mes jeux ».</p>${local?'<div class="row"><button data-act="exemple">Créer une grille d’exemple (fictive)</button></div>':''}</div>`;
-  return apercu+prepTop('prep')+viewScan()+rappels(gs)+rail+(creating?viewForm():sel&&S.g[sel]?viewGrid({id:sel,...S.g[sel]}):vide);
+  const retour=`<div class="row prept"><a href="#preparer" class="btn">← Toutes les grilles</a></div>`;
+  const vide=`<div class="card"><h2>Aucune grille ouverte</h2><p class="sub">Choisis une grille dans la liste de « Préparer ».</p></div>`;
+  return bandeauApercu()+retour+viewScan()+(creating?viewForm():sel&&S.g[sel]?viewGrid({id:sel,...S.g[sel]}):vide);
 }
+
 /* ---------- Mes jeux : ce qui est joué, résultats et gains ---------- */
 function viewJeux(){
   const gs=mesGrilles().filter(enJeux);choisirSel(gs,'selJ',null);
@@ -670,22 +669,32 @@ const bandeauApercu=()=>local?`<div class="apercu"><b>Mode APERÇU (essai)</b> :
 /* ---------- Grilles à venir (récupérées sur le site FDJ par le robot GitHub) ---------- */
 const GARDE_JOURS=14; // même durée que le robot (robot/recup.js)
 const FILTRES=[['','Toutes'],...FKEYS.map(k=>[k,'LF'+k.slice(2)]),['l2','Ligue 2']];
+// Préparer (12/12/2026, d'après une capture d'une autre appli envoyée par l'utilisateur) : chaque grille avec ses matchs
+// et un bouton « Préparer LF… » ; grilles déjà choisies : « Continuer » ; une grille manquante s'ajoute à la main.
+const LONG={...PARIS,weekday:'long',day:'numeric',month:'long'};
+const fvalid=g=>{if(g.cloture){const d=new Date(g.cloture);if(!isNaN(d))return d.toLocaleDateString('fr-FR',LONG)+' '+fheure(g.cloture)}const d=new Date((g.date||'')+'T12:00:00Z');return(isNaN(d)?fdate(g.date):d.toLocaleDateString('fr-FR',LONG))+(g.heure?' '+esc(g.heure):'')};
+const tCl=g=>Date.parse(g.cloture||g.date+'T23:59:59')||0;
 function viewCat(){
-  // toutes les grilles pas encore clôturées, même celles déjà choisies (marquées « Dans le Bulletin ») : 08/12/2026
-  const all=grids().filter(g=>!passee(g)),finies=grids().filter(g=>g.choisie===false&&passee(g)).reverse();
+  const all=grids().filter(g=>!passee(g)).sort((a,b)=>tCl(a)-tCl(b));
+  const finies=grids().filter(g=>passee(g)&&Date.now()-tCl(g)<GARDE_JOURS*864e5&&(g.choisie===false||enPrep(G(g.id)))).sort((a,b)=>tCl(b)-tCl(a));
   const okF=g=>!catF||(catF==='l2'?nbL2(g)*2>=nOf(g):fk(g)===catF),L=all.filter(okF);
   const quand=meta&&meta.at?`${fjour(meta.at)} à ${fheure(meta.at)}`:'';
-  const etat=meta?(meta.ok?`<p class="leg">Dernière récupération sur le site FDJ : ${quand}.</p>`:`<p class="alerte"><b>Dernière récupération échouée</b> (${quand}) : ${esc(meta.message||'raison inconnue')}. Les grilles peuvent toujours être ajoutées à la main dans « Préparer ».</p>`)
+  const etat=meta?(meta.ok?`<p class="leg">Dernière récupération sur le site FDJ : ${quand}.</p>`:`<p class="alerte"><b>Dernière récupération échouée</b> (${quand}) : ${esc(meta.message||'raison inconnue')}. Ajoute la grille à la main (bouton en bas de la liste).</p>`)
     :`<p class="leg">${local?'Aperçu : pas de récupération automatique ici.':'Pas encore de récupération automatique (le robot GitHub n’a pas encore tourné).'}</p>`;
-  const carte=g=>{const n=nOf(g),M=Array.isArray(g.matchs)?g.matchs:[],l2=nbL2(g);
-    return`<div class="card cat${g.choisie===false?'':' choisie'}"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}Clôture ${g.cloture?fjour(g.cloture)+' à '+fheure(g.cloture):fdate(g.date)+(g.heure?' à '+esc(g.heure):'')} · ${l2}/${n} match${l2>1?'s':''} de Ligue 2</p></div>${g.choisie===false?`<button class="go" data-jouer="${esc(g.id)}">${passee(g)?'Ajouter (déjà jouée)':'Jouer cette grille'}</button>`:`<button data-sel="${esc(g.id)}">✓ Déjà choisie · ouvrir</button>`}</div>
-    <ol class="cm">${M.map(m=>`<li${estL2(m.d)||estL2(m.e)?' class="l2"':''}>${esc(m.d)} – ${esc(m.e)}</li>`).join('')}</ol></div>`};
-  return bandeauApercu()+prepTop('grilles')+etatGrilles()+`<div class="card"><h2>Grilles FDJ à venir</h2><p class="sub">Toutes les grilles Loto Foot que la FDJ propose en ce moment. Choisis celles que vous jouez : elles passent dans « Mes grilles », pour Tani et pour Julien. Celles déjà choisies restent ici, marquées « Déjà choisie ».</p>${etat}
+  const carte=g=>{const M=Array.isArray(g.matchs)?g.matchs:[],choisie=g.choisie!==false,LF='LF '+fk(g).slice(2),gg=G(g.id),n=nOf(g);
+    const st=!choisie?'':compteGrille(gg).joue?'jouée':revealed(g.id)?'grilles dévoilées':validated(g.id,moi)?'pronos validés':'à pronostiquer';
+    const btn=!choisie?`<button class="go pbtn" data-jouer="${esc(g.id)}">${passee(g)?'Ajouter un ticket joué · '+LF:'Préparer '+LF}</button>`
+      :`<button class="pbtn" data-sel="${esc(g.id)}">✓ ${passee(g)?'Ouvrir':'Continuer'} ${LF} · ${st}</button>`;
+    return`<div class="card cat f-${fk(g)}${choisie?' choisie':''}"><h2>${gname(g)}</h2><p class="valid">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}${passee(g)?'Clôturée':'Validation avant'} ${fvalid(g)}</p>
+    ${M.length?`<ol class="pm">${M.map((m,i)=>`<li${estL2(m.d)||estL2(m.e)?' class="l2"':''}><i>${i+1}</i><span class="d">${esc(m.d)}</span><span class="e">${esc(m.e)}</span></li>`).join('')}</ol>`:`<p class="sub">${n} matchs (liste pas encore connue).</p>`}${btn}</div>`};
+  const main=`<div class="card"><h2>Grille pas dans la liste ?</h2><p class="sub">Si la FDJ n’a pas pu être lue, ajoute la grille toi-même : formule, numéro, date et matchs dans l’ordre du bulletin.</p><div class="row"><button data-act="new">+ Ajouter une grille à la main</button></div></div>`;
+  return bandeauApercu()+etatGrilles()+rappels(mesGrilles().filter(enPrep))+`<div class="card"><h2>Préparer</h2><p class="sub">Les grilles Loto Foot proposées par la FDJ. Touche « Préparer » sous celle que vous jouez : elle est ajoutée pour Tani et pour Julien.</p>${etat}
   <div class="sw filt">${FILTRES.map(([k,l])=>`<button data-catf="${k}" aria-pressed="${catF===k}">${l}</button>`).join('')}</div>
   <p class="leg">« Ligue 2 » : au moins la moitié des matchs avec un club de Ligue 2 (liste dans config.js). Les matchs de Ligue 2 sont en gras.</p></div>
   ${L.length?L.map(carte).join(''):`<div class="card"><p class="empty">${all.length?'Aucune grille avec ce filtre.':'Aucune grille à venir pour l’instant.'}</p></div>`}
-  ${local&&!all.some(g=>g.choisie===false)?'<div class="card"><div class="row" style="margin-top:0"><button data-act="exemplescat">Créer des grilles d’exemple (fictives)</button></div></div>':''}
-  ${finies.length?`<div class="card"><h2>Déjà clôturées</h2><p class="sub">Les grilles des ${GARDE_JOURS} derniers jours, pour ajouter un ticket joué au PMU (à la main ou en le scannant). Elles disparaissent ensuite si personne ne les a ajoutées.</p></div>${finies.map(carte).join('')}`:''}`;
+  ${local&&(!all.some(g=>g.choisie===false)||!mesGrilles().length)?`<div class="card"><div class="row" style="margin-top:0">${mesGrilles().length?'':'<button data-act="exemple">Créer une grille d’exemple (fictive)</button>'}${all.some(g=>g.choisie===false)?'':'<button data-act="exemplescat">Créer des grilles d’exemple (fictives)</button>'}</div></div>`:''}
+  ${main}
+  ${finies.length?`<div class="card"><h2>Déjà clôturées</h2><p class="sub">Les grilles des ${GARDE_JOURS} derniers jours où rien n’est noté comme joué, pour ajouter un ticket joué au PMU (à la main ou en le scannant).</p></div>${finies.map(carte).join('')}`:''}`;
 }
 
 /* ---------- Paramètres (08/12/2026) : mise à jour de l'appli, grilles, apparence, compte, copie de secours ---------- */
@@ -821,8 +830,8 @@ function drawCum(){
 /* ---------- Actions ---------- */
 // Ouvre une grille : dans l'onglet où l'on est si elle y est, sinon Préparer (pas encore jouée) ou Mes jeux
 function ouvrir(id){const g=S.g[id];if(!g)return;const r=route(),gg=G(id);sel=id;creating=false;confirmDel=false;flEdit=null;
-  const t=r==='jeux'&&enJeux(gg)?'jeux':r==='prep'&&enPrep(gg)?'prep':enPrep(gg)&&!enJeux(gg)?'prep':enJeux(gg)?'jeux':'prep';
-  sv(t==='jeux'?'selJ':'selP',id);const h=t==='jeux'?'#jeux':'#preparer';if(location.hash!==h)location.hash=h;else render()}
+  const t=r==='jeux'&&enJeux(gg)?'jeux':(r==='prep'||r==='pgrille')&&enPrep(gg)?'prep':enPrep(gg)&&!enJeux(gg)?'prep':enJeux(gg)?'jeux':'prep';
+  sv(t==='jeux'?'selJ':'selP',id);const h=t==='jeux'?'#jeux':'#grille';if(location.hash!==h)location.hash=h;else render()}
 function setGrid(id,patch){S.g[id]={...S.g[id],...patch};save('grilles/'+id,patch,true);render()}
 function setPick(k,c){const key=sel+'_'+k,d={g:sel,j:k,c};S.p[key]=d;save('pronos/'+key,d);render()}
 function setFlash(lignes,prix,info){const F=flashOf(sel,moi),I=info||F.info,key=sel+'_'+moi;
@@ -843,7 +852,7 @@ function exemple(){
   const C=(CFG.CLUBS_LIGUE2||[]).map(c=>c.nom);const d=new Date();d.setDate(d.getDate()+3);const dt=ymd(d),id='lf8-'+dt;
   const matchs=Array.from({length:8},(_,i)=>({d:C[2*i]||'Équipe '+(2*i+1),e:C[2*i+1]||'Équipe '+(2*i+2)}));
   const doc={formule:'lf8',numero:'',date:dt,heure:'',matchs,res:Array(8).fill(''),prix:CFG.PRIX_DEFAUT||1,rapports:{},payeur:'',choisie:true,exemple:true};
-  S.g[id]=doc;db.set('grilles/'+id,doc);sel=id;sv('sel',id);render();
+  S.g[id]=doc;db.set('grilles/'+id,doc);sel=id;sv('selP',id);if(location.hash!=='#grille')location.hash='#grille';else render();
 }
 // Aperçu seulement : des grilles fictives dans « Grilles à venir », pour voir l'écran sans le robot.
 function exemplesCat(){
@@ -856,11 +865,11 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(ds.claim){claim(ds.claim);return}
   if(ds.catf!==undefined){catF=ds.catf;sv('catF',catF);render();return}
-  if(ds.jouer){const id=ds.jouer;if(!S.g[id])return;setGrid(id,{choisie:true});sel=id;sv('selP',id);creating=false;flash('Grille ajoutée : à toi de faire tes pronos.');location.hash='#preparer';return}
+  if(ds.jouer){const id=ds.jouer;if(!S.g[id])return;setGrid(id,{choisie:true});sel=id;sv('selP',id);creating=false;vue='pronos';sv('vue',vue);flash('Grille ajoutée : à toi de faire tes pronos.');location.hash='#grille';return}
   if(ds.me&&local){if(ds.me===moi)return;flushAll().then(()=>{moi=ds.me;sv('moi',moi);db.setUser(moi);startData()});return}
   if(ds.vue){vue=ds.vue;sv('vue',vue);flEdit=null;render();return}
   if(ds.sel){ouvrir(ds.sel);return}
-  if(ds.prep){if(ds.pv){vue=ds.pv;sv('vue',vue)}sel=ds.prep;sv('selP',sel);creating=false;flEdit=null;location.hash='#preparer';render();return}
+  if(ds.prep){if(ds.pv){vue=ds.pv;sv('vue',vue)}sel=ds.prep;sv('selP',sel);creating=false;flEdit=null;location.hash='#grille';render();return}
   if(ds.aj&&ds.g&&S.g[ds.g]){const id=ds.g,g=G(id),k=ds.aj;
     if(k==='cpay'){if(!stats(g,'COMMUNE').full)return;setGrid(id,{payeur:ds.v,nonJouee:null});flash('Grille commune marquée jouée.');return}
     if(k==='cnon'){setGrid(id,{payeur:'',nonJouee:true});return}
@@ -919,7 +928,7 @@ document.addEventListener('click',e=>{
   if(a==='fladd'&&sel){const F=flashOf(sel,moi);F.lignes.push(Array(nOf(G(sel))).fill(''));F.info.push({});flEdit={li:F.lignes.length-1,i:0};setFlash(F.lignes,undefined,F.info);return}
   if(a==='exemple'){exemple();return}
   if(a==='exemplescat'){exemplesCat();return}
-  if(a==='new'){creating=true;draft={f:'lf8',num:'',date:today(),heure:'',m:[]};location.hash='#preparer';render();return}
+  if(a==='new'){creating=true;draft={f:'lf8',num:'',date:today(),heure:'',m:[]};location.hash='#grille';render();return}
   if(a==='cancel'){creating=false;render();return}
   if(a==='del'){confirmDel=true;render();return}
   if(a==='delno'){confirmDel=false;render();return}
@@ -957,7 +966,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='rp'){setGrid(sel,{prix:v||CFG.PRIX_DEFAUT||1});return}
   // tous les rangs sont réécrits (les anciennes grilles avaient r8 / r7)
   const g=G(sel),rapports={};fOf(g).rangs.forEach(k=>rapports[k]=rapOf(g,k));rapports[t.dataset.rap]=v===null?'':v;setGrid(sel,{rapports})});
-window.addEventListener('hashchange',render);
+window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
 window.addEventListener('beforeunload',()=>{flushAll()});
 
 /* ---------- Démarrage ---------- */

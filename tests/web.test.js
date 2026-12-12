@@ -69,7 +69,8 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   for (let i = 0; i < 8; i++) { await t.fill('#fa' + i, clubs[2 * i]); await t.fill('#fb' + i, clubs[2 * i + 1]); }
   await t.click('[data-act=create]');
   const G = 'lf8-' + DJ;
-  verif('Julien voit la grille n°172 apparaître', await jusqua(async () => (await j.locator('.gc').first().innerText()).includes('172')));
+  verif('Julien voit la grille n°172 apparaître', await jusqua(async () => await j.locator('.cat.choisie').filter({ hasText: 'n°172' }).count() === 1));
+  await j.click('[data-sel="' + G + '"]');
 
   console.log('— Grilles perso cachées');
   for (let i = 0; i < 8; i++) await t.click(`[data-pick="${i}"][data-k=TANI][data-s="1"]`);
@@ -117,7 +118,9 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   await t.evaluate(() => { location.hash = '#grilles'; });
   verif('Tani voit la grille LF12 dans « Grilles à venir »', await jusqua(async () => await t.locator('.cat').filter({ hasText: 'Loto Foot 12 n°108' }).count() === 1));
   verif('… avec la date de la dernière récupération', await jusqua(async () => (await t.locator('#app').innerText()).includes('Dernière récupération sur le site FDJ')));
-  verif('… pas encore dans les grilles de Julien', await j.locator('.gc').filter({ hasText: 'LF12' }).count() === 0);
+  await j.evaluate(() => { location.hash = '#preparer'; });
+  await j.locator('.cat').filter({ hasText: 'Loto Foot 12 n°108' }).waitFor();
+  verif('… pas encore dans les grilles de Julien', await j.locator('.cat.choisie').filter({ hasText: 'Loto Foot 12 n°108' }).count() === 0);
   await t.evaluate(() => { location.hash = '#parametres'; });
   verif('Paramètres : compte de Tani, dernière récupération, « Relire les grilles »', await jusqua(async () => { const x = await t.locator('#app').innerText(); return x.includes('Connecté : Tani') && x.includes('Dernière récupération sur le site FDJ') && await t.locator('[data-act=relire]:not([disabled])').count() === 1; }));
   verif('… et ce que le téléphone a reçu : la grille la plus lointaine, venue de la base', await jusqua(async () => /la plus lointaine : Loto Foot 12 n°108/.test(await t.locator('#app').innerText()) && /depuis la base/.test(await t.locator('#app').innerText())));
@@ -126,15 +129,15 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   await t.evaluate(() => { location.hash = '#grilles'; });
   await t.locator(`[data-jouer="${GF}"]`).waitFor();
   await t.click(`[data-jouer="${GF}"]`);
-  verif('Tani la choisit : elle passe dans les grilles de Julien', await jusqua(async () => await j.locator('.gc').filter({ hasText: 'LF12 n°108' }).count() === 1));
+  verif('Tani la choisit : elle passe dans les grilles de Julien', await jusqua(async () => await j.locator('.cat.choisie').filter({ hasText: 'Loto Foot 12 n°108' }).count() === 1));
   await j.click(`[data-sel="${GF}"]`);
   verif('bulletin LF12 chez Julien : 12 matchs, 7/12 de Ligue 2', await jusqua(async () => await j.locator('.mr').count() === 12 && (await j.locator('.gh .sub').first().innerText()).includes('7/12 matchs de Ligue 2')));
   for (let i = 0; i < 12; i++) await j.click(`[data-pick="${i}"][data-k=JULIEN][data-s="N"]`);
   verif('grille perso de 12 matchs enregistrée (acceptée par les règles)', await jusqua(async () => { let ok = false; await env.withSecurityRulesDisabled(async c => { const d = await c.firestore().doc('pronos/' + GF + '_JULIEN').get(); ok = d.exists && d.data().c.length === 12 && d.data().c[11] === 'N'; }); return ok; }));
-  await j.click('[data-sel="' + G + '"]');
 
   console.log('— Suppression de la grille par Julien');
-  await j.click('[data-sel="' + G + '"]').catch(() => {});
+  await j.evaluate(() => { location.hash = '#preparer'; });
+  await j.click('[data-sel="' + G + '"]');
   await j.click('[data-vue=mise]');
   await j.click('[data-act=del]'); await j.click('[data-act=delok]');
   verif('la grille disparaît chez Tani', await jusqua(async () => !(await S(t)).g[G]));
