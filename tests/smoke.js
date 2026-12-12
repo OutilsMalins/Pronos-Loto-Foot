@@ -93,8 +93,16 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
 
   console.log('Grille commune, résultats, rapports');
   await page.click('[data-copy=TANI]'); await wait(500);
-  await vueTab('mise');
-  await page.click('[data-pay=PARTAGE]'); await wait();
+  await page.evaluate(() => { location.hash = '#ajouer'; }); await wait(300);
+  check(await page.locator('#taj[aria-current=page]').count() === 1 && await page.locator(`[data-aj=cpay][data-g="${gid}"]`).count() === 3, 'À jouer : grille commune prête, « Je l’ai jouée, payée par » Tani / Julien / Moitié chacun');
+  check(await page.locator('#ajNb').innerText() === '1', 'pastille « À jouer » : 1 chose à jouer');
+  await page.screenshot({ path: path.join(OUT, 'tel-3a-a-jouer.png'), fullPage: true });
+  await page.click(`[data-aj=cpay][data-g="${gid}"][data-v=PARTAGE]`); await wait(400);
+  check((await S()).g[gid].payeur === 'PARTAGE' && /Jouée/.test(await page.locator('.aj-c').first().innerText()) && await page.locator('#ajNb').isHidden(), 'commune marquée jouée (moitié chacun), plus rien à jouer');
+  await page.click(`[data-aj=cann][data-g="${gid}"]`); await wait(300);
+  check(!(await S()).g[gid].payeur && await page.locator(`[data-aj=cpay][data-g="${gid}"]`).count() === 3, '« Annuler » : de nouveau à jouer');
+  await page.click(`[data-aj=cpay][data-g="${gid}"][data-v=PARTAGE]`); await wait(400);
+  await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
   await vueTab('pronos');
   const res = ['1', '1', '1', '1', '1', '1', 'A', '2'];
   for (let i = 0; i < 8; i++) await page.click(`[data-res="${i}"][data-s="${res[i]}"]`);
@@ -119,20 +127,30 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(await page.locator('.fl8').first().innerText().then(t => /2 €/.test(t)), 'ligne flash avec un double : 2 €');
   await page.screenshot({ path: path.join(OUT, 'tel-3-commune-resultats-flash.png'), fullPage: true });
 
-  check(/Pas encore validés/.test(await page.locator('.fval').innerText()) && fl.etat === 'brouillon', 'flash pas encore validés : message « Pas encore validés »');
+  check(/Pas encore joués/.test(await page.locator('.fval').innerText()) && fl.etat === 'brouillon', 'flash pas encore joués : message, et lien vers « À jouer »');
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
-  check(/\+10,50 € au total sur 1 grille/.test(await page.locator('h2').first().innerText()), 'flash pas validés : pas comptés dans les Rapports (+10,50 €)');
+  check(/\+10,50 € au total sur 1 grille/.test(await page.locator('h2').first().innerText()), 'flash pas joués : pas comptés dans les Bilans (+10,50 €)');
+  await page.click('#taj'); await wait(300);
+  check(await page.locator(`[data-aj=fjoue][data-g="${gid}"]`).count() === 1 && /Je les ai joués \(2 €\)/.test(await page.locator('#app').innerText()), 'À jouer : mes flash à recopier, « ✓ Je les ai joués (2 €) »');
+  await page.click(`[data-aj=fnon][data-g="${gid}"]`); await wait(300);
+  check((await S()).f[gid + '_JULIEN'].etat === 'nonjoue', '« Je ne les joue pas » : flash pas joués');
+  await page.click(`[data-aj=fann][data-g="${gid}"]`); await wait(300);
+  await page.click(`[data-aj=fjoue][data-g="${gid}"]`); await wait(500);
+  check((await S()).f[gid + '_JULIEN'].etat === 'joue' && /Joués/.test(await page.locator('.aj-c').first().innerText()), '« Je les ai joués » : flash joués');
+  await page.screenshot({ path: path.join(OUT, 'tel-3b-a-jouer-fait.png'), fullPage: true });
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
-  await page.click('[data-act=flval]'); await wait(500);
-  check((await S()).f[gid + '_JULIEN'].etat === 'joue' && /Tes flash sont validés/.test(await page.locator('.fval').innerText()) && await page.locator('[data-fl]').count() === 0 && await page.locator('#ppN').count() === 0, '« Valider mes flash » : validés, plus modifiables (ni génération)');
-  await page.screenshot({ path: path.join(OUT, 'tel-3b-flash-valides.png'), fullPage: true });
+  check(/Tes flash sont joués/.test(await page.locator('.fval').innerText()) && await page.locator('[data-fl]').count() === 0 && await page.locator('#ppN').count() === 0, 'Préparer → Loto Flash : joués, plus modifiables (ni génération)');
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
   const titre = await page.locator('h2').first().innerText();
   check(/\+8,50 € au total sur 1 grille/.test(titre), 'Rapports : « ' + titre + ' » (commune +10,50 €, flash de Julien −2 €)');
   await page.screenshot({ path: path.join(OUT, 'tel-4-rapports.png'), fullPage: true });
 
   console.log('Onglets');
-  check(await page.locator('.tabs a').count() === 4 && await page.locator('.tabs a svg').count() === 4, 'barre d’onglets avec icônes (Bulletin, Grilles à venir, Rapports, Paramètres)');
+  check(await page.locator('.tabs a').count() === 5 && await page.locator('.tabs a svg').count() === 5 && (await page.locator('.tabs').innerText()).replace(/\s+/g, ' ').trim() === 'Préparer À jouer Mes jeux Bilans Paramètres', 'barre de 5 onglets : Préparer, À jouer, Mes jeux, Bilans, Paramètres');
+  await page.click('#tje'); await wait(300);
+  check(await page.locator(`.rail [data-sel="${gid}"]`).count() === 1 && /Résultats/.test(await page.locator('.ong').innerText()) && /Gains/.test(await page.locator('.ong').innerText()), 'Mes jeux : la grille jouée, avec Résultats / Loto Flash / Gains');
+  await page.screenshot({ path: path.join(OUT, 'tel-4b-mes-jeux.png'), fullPage: true });
+  await page.click('#tpr'); await wait(300);
   const barre = await page.locator('.tabs').boundingBox();
   check(barre && barre.y + barre.height >= 844 - 2, 'téléphone : barre d’onglets en bas de l’écran');
   check(await page.locator('.brand .ballon').innerText() === '⚽', 'logo : l’émoji ballon dans l’en-tête');
@@ -150,12 +168,12 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.click('[data-catf=""]'); await wait();
   const g12 = await page.locator('.cat').filter({ hasText: 'Loto Foot 12' }).locator('[data-jouer]').getAttribute('data-jouer');
   await page.click(`[data-jouer="${g12}"]`); await wait(300);
-  check(await page.evaluate(() => location.hash) === '#bulletin' && (await S()).g[g12].choisie === true, '« Jouer cette grille » : la grille LF12 passe dans le Bulletin');
+  check(await page.evaluate(() => location.hash) === '#preparer' && (await S()).g[g12].choisie === true, '« Jouer cette grille » : la grille LF12 passe dans Préparer → Mes grilles');
   await page.evaluate(() => { location.hash = '#grilles'; }); await wait(300);
   const c12 = page.locator('.cat').filter({ hasText: 'Loto Foot 12' });
-  check(await c12.count() === 1 && /Dans le Bulletin/.test(await c12.innerText()) && await c12.locator(`[data-sel="${g12}"]`).count() === 1 && await c12.locator('[data-jouer]').count() === 0, 'Grilles à venir : la grille choisie reste visible, marquée « Dans le Bulletin »');
+  check(await c12.count() === 1 && /Déjà choisie/.test(await c12.innerText()) && await c12.locator(`[data-sel="${g12}"]`).count() === 1 && await c12.locator('[data-jouer]').count() === 0, 'Grilles FDJ à venir : la grille choisie reste visible, marquée « Déjà choisie »');
   await page.click(`[data-sel="${g12}"]`); await wait(300);
-  check(await page.evaluate(() => location.hash) === '#bulletin', '« Dans le Bulletin · ouvrir » mène au Bulletin');
+  check(await page.evaluate(() => location.hash) === '#preparer', '« Déjà choisie · ouvrir » mène à Préparer');
   await vueTab('pronos');
   check(await page.locator('.mr').count() === 12, 'bulletin LF12 : 12 matchs');
   for (let i = 0; i < 12; i++) await page.click(`[data-pick="${i}"][data-k=JULIEN][data-s="1"]`);
@@ -258,7 +276,8 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const fp = (await S()).f[g12 + '_JULIEN'];
   check(fp.lignes.length === lignesAvant + 2 && fp.lignes.slice(-2).every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'avec un pourcentage saisi : 2 grilles « selon tes pourcentages » (2 doubles), le 1 à 80 % est joué');
 
-  await page.click('[data-act=flval]'); await wait(500);
+  await page.evaluate(() => { location.hash = '#ajouer'; }); await wait(300);
+  await page.click(`[data-aj=fjoue][data-g="${g12}"]`); await wait(500);
   console.log('Rapports : équilibre, saison, copie de secours');
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
   const rap = await page.locator('#app').innerText();
@@ -274,7 +293,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
   check(/Limite de la saison/.test(await page.locator('#app').innerText()), 'Bulletin : alerte de limite de la saison');
   const rp = await page.evaluate(() => { const d = new Date(Date.now() + 5 * 3600e3); return window.__prono.rappels([{ id: 'lf8-2099-01-01', formule: 'lf8', numero: '9', date: d.toISOString().slice(0, 10), cloture: d.toISOString(), matchs: [], res: [] }]); });
-  check(/clôture dans <b>(4|5) h/.test(rp) && /ta grille n’est pas validée/.test(rp), 'rappel : grille qui ferme dans 5 h, grille pas validée');
+  check(/clôture dans <b>(4|5) h/.test(rp) && /tes pronos ne sont pas validés/.test(rp), 'rappel : grille qui ferme dans 5 h, grille pas validée');
   await page.fill('#lim', '').catch(() => {});
 
   console.log('Lecture d\'un ticket (texte lu par la photo)');

@@ -63,11 +63,12 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
 
   console.log('— Grille ajoutée par Tani, vue par Julien');
   await t.click('[data-act=new]');
-  await t.fill('#fn', '172'); await t.fill('#fd', '2026-12-12'); await t.fill('#fh', '19h55');
+  const demain = new Date(Date.now() + 864e5), DJ = demain.getFullYear() + '-' + String(demain.getMonth() + 1).padStart(2, '0') + '-' + String(demain.getDate()).padStart(2, '0');
+  await t.fill('#fn', '172'); await t.fill('#fd', DJ); await t.fill('#fh', '19h55');
   const clubs = ['Nancy', 'Metz', 'Reims', 'Pau', 'Annecy', 'Red Star', 'Dijon', 'Dunkerque', 'Guingamp', 'Boulogne', 'Nantes', 'Rodez', 'Laval', 'Sochaux', 'Clermont', 'Grenoble'];
   for (let i = 0; i < 8; i++) { await t.fill('#fa' + i, clubs[2 * i]); await t.fill('#fb' + i, clubs[2 * i + 1]); }
   await t.click('[data-act=create]');
-  const G = 'lf8-2026-12-12';
+  const G = 'lf8-' + DJ;
   verif('Julien voit la grille n°172 apparaître', await jusqua(async () => (await j.locator('.gc').first().innerText()).includes('172')));
 
   console.log('— Grilles perso cachées');
@@ -95,8 +96,9 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   await t.click('[data-act=fladd]');
   for (let i = 0; i < 8; i++) { await t.click('[data-flp="N"]'); await t.click('[data-act=flnext]'); }
   verif('Julien voit la ligne flash de Tani', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.lignes.length === 1 && f.lignes[0].c[7] === 'N'; }));
-  await t.click('[data-act=flval]');
-  verif('Tani valide ses flash : accepté par la base, Julien le voit (« validés »)', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.etat === 'joue' && f.joueLe > 0; }));
+  await t.evaluate(() => { location.hash = '#ajouer'; });
+  await t.locator(`[data-aj=fjoue][data-g="${G}"]`).click();
+  verif('Tani marque ses flash joués (onglet À jouer) : accepté par la base, Julien le voit', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.etat === 'joue' && f.joueLe > 0; }));
   await t.screenshot({ path: path.join(__dirname, 'captures', 'web-tani.png'), fullPage: true }).catch(() => {});
 
   console.log('— Rechargement : les données restent');
@@ -115,7 +117,7 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   await t.evaluate(() => { location.hash = '#grilles'; });
   verif('Tani voit la grille LF12 dans « Grilles à venir »', await jusqua(async () => await t.locator('.cat').filter({ hasText: 'Loto Foot 12 n°108' }).count() === 1));
   verif('… avec la date de la dernière récupération', await jusqua(async () => (await t.locator('#app').innerText()).includes('Dernière récupération sur le site FDJ')));
-  verif('… pas encore dans le Bulletin de Julien', await j.locator('.gc').filter({ hasText: 'LF12' }).count() === 0);
+  verif('… pas encore dans les grilles de Julien', await j.locator('.gc').filter({ hasText: 'LF12' }).count() === 0);
   await t.evaluate(() => { location.hash = '#parametres'; });
   verif('Paramètres : compte de Tani, dernière récupération, « Relire les grilles »', await jusqua(async () => { const x = await t.locator('#app').innerText(); return x.includes('Connecté : Tani') && x.includes('Dernière récupération sur le site FDJ') && await t.locator('[data-act=relire]:not([disabled])').count() === 1; }));
   verif('… et ce que le téléphone a reçu : la grille la plus lointaine, venue de la base', await jusqua(async () => /la plus lointaine : Loto Foot 12 n°108/.test(await t.locator('#app').innerText()) && /depuis la base/.test(await t.locator('#app').innerText())));
@@ -124,7 +126,7 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   await t.evaluate(() => { location.hash = '#grilles'; });
   await t.locator(`[data-jouer="${GF}"]`).waitFor();
   await t.click(`[data-jouer="${GF}"]`);
-  verif('Tani la joue : elle passe dans le Bulletin de Julien', await jusqua(async () => await j.locator('.gc').filter({ hasText: 'LF12 n°108' }).count() === 1));
+  verif('Tani la choisit : elle passe dans les grilles de Julien', await jusqua(async () => await j.locator('.gc').filter({ hasText: 'LF12 n°108' }).count() === 1));
   await j.click(`[data-sel="${GF}"]`);
   verif('bulletin LF12 chez Julien : 12 matchs, 7/12 de Ligue 2', await jusqua(async () => await j.locator('.mr').count() === 12 && (await j.locator('.gh .sub').first().innerText()).includes('7/12 matchs de Ligue 2')));
   for (let i = 0; i < 12; i++) await j.click(`[data-pick="${i}"][data-k=JULIEN][data-s="N"]`);

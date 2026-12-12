@@ -213,7 +213,7 @@ button:active:not(:disabled){transform:scale(.97)}
 @media(max-width:520px){.ong button{flex-direction:column;gap:2px;font-size:13px;min-height:56px;line-height:1.1}.ong .nb{position:absolute;top:4px;right:8px}}
 /* téléphone : barre d'onglets en bas de l'écran, comme une appli */
 @media(max-width:700px){
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;gap:0;display:grid;grid-template-columns:repeat(4,1fr);
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;gap:0;display:grid;grid-template-columns:repeat(5,1fr);
     background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
     border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -8px 24px -16px rgba(0,0,0,.3)}
   .tabs a{flex-direction:column;gap:2px;justify-content:center;color:var(--mut);opacity:1;padding:6px 4px;border-radius:14px;font-size:12px;font-weight:700}
@@ -310,3 +310,19 @@ a.btn.go{background:var(--co);color:#fff}
 .in-barre i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#2fbf77,#ffd400);transform:scaleX(0);transform-origin:left;animation:in-charge 4.9s linear forwards}
 @keyframes in-charge{to{transform:scaleX(1)}}
 @keyframes in-fondu{from{opacity:0}to{opacity:1}}
+/* Onglets Préparer · À jouer · Mes jeux · Bilans (12/12/2026) */
+.tabs a{position:relative}
+.tnb{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ko);color:#fff;font:700 11px/18px Barlow,sans-serif;font-style:normal;text-align:center}
+.tnb[hidden]{display:none}
+@media(min-width:701px){.tnb{position:static;margin-left:4px}}
+.prept{display:flex;gap:6px;margin:0 0 12px}
+.prept a{flex:1;justify-content:center;border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:700}
+.prept a[aria-pressed=true]{background:var(--co);border-color:var(--co);color:#fff}
+.aj-c{margin-bottom:14px}
+.ajh{font-size:20px;margin:14px 0 8px;padding-left:10px;border-left:4px solid var(--x)}
+.ajd summary{cursor:pointer;color:var(--mut);font-weight:600;margin:6px 0}
+.ajm{margin:4px 0 0;padding-left:26px;columns:2 200px;font-size:14px}
+.fl8.aj .b{width:34px;height:34px;font-size:15px}
+.st small{display:block;color:var(--mut);font-size:12px;font-weight:500}
+.aj-c button.lien{min-height:0;padding:0;border:0;background:none;color:var(--t);text-decoration:underline;font-weight:600;margin-left:6px}
+@media(max-width:700px){.tabs a{font-size:11px;padding:6px 2px}}
