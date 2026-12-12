@@ -48,13 +48,13 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   const t = await telephone('Tani'), j = await telephone('Julien');
   verif('écran « Se connecter avec Google »', await jusqua(async () => await t.locator('[data-act=login]').count() === 1));
   await t.evaluate(e => window.__prono.connexionTest(e), TANI);
-  verif('Tani : « Qui es-tu ? »', await jusqua(async () => await phase(t) === 'gate'));
-  await t.click('[data-claim=TANI]');
-  verif('Tani : connecté comme Tani', await jusqua(async () => (await t.locator('#me').innerText()).includes('Connecté : Tani')));
+  verif('Tani : connecté comme Tani tout seul (adresse de Tani), sans choix', await jusqua(async () => (await t.locator('#me').innerText()).includes('Connecté : Tani')));
+  verif('… pas de bouton « Changer » ni d’écran « Qui es-tu ? »', await t.locator('#me button, [data-claim], [data-act=quit]').count() === 0);
   await j.evaluate(e => window.__prono.connexionTest(e), JULIEN);
-  verif('Julien : « Tani (déjà pris) » désactivé', await jusqua(async () => await j.locator('[data-claim=TANI][disabled]').count() === 1));
-  await j.click('[data-claim=JULIEN]');
-  verif('Julien : connecté comme Julien', await jusqua(async () => (await j.locator('#me').innerText()).includes('Connecté : Julien')));
+  verif('Julien : connecté comme Julien tout seul (adresse de Julien)', await jusqua(async () => (await j.locator('#me').innerText()).includes('Connecté : Julien')));
+  await attendre(1500);
+  { let ok = false; await env.withSecurityRulesDisabled(async c => { const f = c.firestore(), a = await f.doc('joueurs/TANI').get(), b = await f.doc('joueurs/JULIEN').get(); ok = a.exists && b.exists && a.data().uid !== b.data().uid; });
+    verif('… lien enregistré : joueurs/TANI et joueurs/JULIEN', ok); }
 
   const intrus = await telephone('Intrus');
   await intrus.evaluate(() => window.__prono.connexionTest('quelquun@exemple.invalid'));
@@ -151,10 +151,9 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   });
   verif('pronos, validations et flash effacés aussi', restes === 0, restes + ' document(s) restant(s)');
 
-  console.log('— Changer de joueur');
-  await j.click('[data-act=quit]');
-  verif('Julien revient à « Qui es-tu ? »', await jusqua(async () => await phase(j) === 'gate'));
-  verif('« Julien » est de nouveau libre', await jusqua(async () => await j.locator('[data-claim=JULIEN]:not([disabled])').count() === 1));
+  console.log('— Changer de joueur : impossible');
+  await j.evaluate(() => { location.hash = '#parametres'; });
+  verif('Paramètres : pas de « Changer de joueur », nom lié à l’adresse', await jusqua(async () => /impossible de passer de Tani à Julien/.test(await j.locator('#app').innerText()) && await j.locator('[data-act=quit]').count() === 0));
 
   verif('aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
   await browser.close(); srv.close(); await env.cleanup();

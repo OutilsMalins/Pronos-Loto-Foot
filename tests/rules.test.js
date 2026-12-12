@@ -33,19 +33,30 @@ const oui = (nom, p) => cas(nom, p, true), non = (nom, p) => cas(nom, p, false);
   await non('adresse non vérifiée : lire les grilles', nonVerifie.collection('grilles').get());
   await oui('Tani : lire les grilles', t.collection('grilles').get());
 
-  console.log('— Qui es-tu ?');
+  console.log('— Qui es-tu ? (le nom est lié à l’adresse)');
+  await oui('l’adresse de Tani lit qui/TANI', t.doc('qui/TANI').get());
+  await non('… mais pas qui/JULIEN', t.doc('qui/JULIEN').get());
+  await oui('l’adresse de Julien lit qui/JULIEN', j.doc('qui/JULIEN').get());
+  await non('… mais pas qui/TANI', j.doc('qui/TANI').get());
+  await non('autre compte : ni qui/TANI', intrus.doc('qui/TANI').get());
+  await non('… ni qui/JULIEN', intrus.doc('qui/JULIEN').get());
+  await non('Julien ne peut pas prendre « TANI » (même libre)', j.doc('joueurs/TANI').set({ uid: 'uidJ' }));
+  await non('Julien ne peut pas enregistrer « TANI » comme son nom', j.doc('users/uidJ').set({ nom: 'TANI' }));
   await oui('Tani prend « TANI »', t.doc('joueurs/TANI').set({ uid: 'uidT' }));
   await oui('Tani enregistre son nom', t.doc('users/uidT').set({ nom: 'TANI' }));
-  await non('Julien ne peut pas prendre « TANI » (déjà pris)', j.doc('joueurs/TANI').set({ uid: 'uidJ' }));
-  await non('Tani ne peut pas être aussi « JULIEN »', t.doc('joueurs/JULIEN').set({ uid: 'uidT' }));
+  await non('Tani ne peut pas prendre « JULIEN » (même libre)', t.doc('joueurs/JULIEN').set({ uid: 'uidT' }));
+  await non('Tani ne peut pas changer son nom en « JULIEN »', t.doc('users/uidT').set({ nom: 'JULIEN' }));
   await non('Julien ne peut pas prendre « JULIEN » au nom de Tani', j.doc('joueurs/JULIEN').set({ uid: 'uidT' }));
   await oui('Julien prend « JULIEN »', j.doc('joueurs/JULIEN').set({ uid: 'uidJ' }));
   await oui('Julien enregistre son nom', j.doc('users/uidJ').set({ nom: 'JULIEN' }));
   await non('Julien ne lit pas users/ de Tani', j.doc('users/uidT').get());
   await non('Julien ne peut pas libérer « TANI »', j.doc('joueurs/TANI').delete());
+  await non('Tani ne peut pas libérer « TANI » (plus de « Changer de joueur »)', t.doc('joueurs/TANI').delete());
+  await non('Tani ne peut pas effacer son nom', t.doc('users/uidT').delete());
 
   console.log('— Grilles');
   await oui('Tani crée une grille', t.doc('grilles/' + G).set({ numero: '', date: '2026-12-08', matchs: [], res: c8('') }));
+  await non('Tani ne peut pas écrire les pronos de Julien', t.doc('pronos/' + G + '_JULIEN').set({ g: G, j: 'JULIEN', c: c8('1') }));
   await non('identifiant de grille invalide refusé', t.doc('grilles/autre-chose').set({ numero: '' }));
   await oui('Tani crée une grille Loto Foot 15 à la main', t.doc('grilles/lf15-2026-12-09').set({ formule: 'lf15', numero: '', date: '2026-12-09', matchs: [], res: Array(15).fill('') }));
   await non('formule inconnue (lf9) refusée', t.doc('grilles/lf9-2026-12-09').set({ numero: '' }));
@@ -102,8 +113,8 @@ const oui = (nom, p) => cas(nom, p, true), non = (nom, p) => cas(nom, p, false);
   await oui('puis la validation de Julien', t.doc('valid/' + G + '_JULIEN').delete());
   await oui('puis les flash', t.doc('flash/' + G + '_TANI').delete());
 
-  console.log('— Changer de joueur');
-  await oui('Julien libère « JULIEN »', j.doc('joueurs/JULIEN').delete());
+  console.log('— Changer de joueur : impossible');
+  await non('Julien ne peut pas libérer « JULIEN »', j.doc('joueurs/JULIEN').delete());
 
   await env.cleanup();
   console.log(`\n${n - ko} réussies, ${ko} échouées`);

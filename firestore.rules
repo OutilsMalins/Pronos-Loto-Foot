@@ -12,10 +12,15 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.auth.token.email in ['tani@exemple.invalid', 'julien@exemple.invalid'];
     }
-    // Le compte connecté est bien ce joueur (joueurs/{NOM}.uid = son identifiant).
+    // Le nom est lié à l'adresse (12/12/2026) : l'adresse de Tani = TANI, celle de Julien = JULIEN.
+    // Impossible de passer d'un nom à l'autre. (Mêmes adresses factices qu'au-dessus, à remplacer aussi.)
+    function nomDuCompte() {
+      return request.auth.token.email == 'tani@exemple.invalid' ? 'TANI'
+        : request.auth.token.email == 'julien@exemple.invalid' ? 'JULIEN' : '';
+    }
+    // Le compte connecté est bien ce joueur.
     function estJoueur(nom) {
-      return exists(/databases/$(database)/documents/joueurs/$(nom))
-        && get(/databases/$(database)/documents/joueurs/$(nom)).data.uid == request.auth.uid;
+      return nomDuCompte() == nom;
     }
     function grille(gid) { return exists(/databases/$(database)/documents/grilles/$(gid)); }
     function valide(gid, nom) { return exists(/databases/$(database)/documents/valid/$(gid + '_' + nom)); }
@@ -25,21 +30,23 @@ service cloud.firestore {
     function gidDe(id) { return id.split('_')[0]; }
     function nomDe(id) { return id.split('_')[1]; }
 
-    // Lien compte ↔ joueur. Un nom pris ne peut pas être pris par l'autre compte ;
-    // un même compte ne peut pas être les deux joueurs.
+    // « Qui suis-je ? » : l'appli lit qui/TANI et qui/JULIEN (documents vides) ; seule la lecture
+    // de son propre nom est permise. C'est comme ça qu'elle trouve le nom sans connaître les adresses.
+    match /qui/{nom} {
+      allow get: if autorise() && nom == nomDuCompte();
+    }
+    // Lien compte ↔ joueur (gardé pour l'appli) : chacun seulement sous son propre nom, jamais effacé.
     match /joueurs/{nom} {
       allow read: if autorise();
-      allow create: if autorise() && nom in ['TANI', 'JULIEN']
+      allow create, update: if autorise() && nom == nomDuCompte()
         && request.resource.data.keys().hasOnly(['uid'])
-        && request.resource.data.uid == request.auth.uid
-        && !estJoueur(nom == 'TANI' ? 'JULIEN' : 'TANI');
-      allow delete: if autorise() && resource.data.uid == request.auth.uid;
+        && request.resource.data.uid == request.auth.uid;
     }
     match /users/{uid} {
-      allow read, delete: if autorise() && uid == request.auth.uid;
+      allow read: if autorise() && uid == request.auth.uid;
       allow create, update: if autorise() && uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['nom'])
-        && request.resource.data.nom in ['TANI', 'JULIEN'];
+        && request.resource.data.nom == nomDuCompte();
     }
 
     // Grilles : modifiables par les deux (résultats, rapports, payeur, choix…).
