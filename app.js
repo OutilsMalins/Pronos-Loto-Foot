@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-12.3';
+const VERSION='2026-12-12.4';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -314,8 +314,7 @@ const ONG={prep:'tpr',pgrille:'tpr',ajouer:'taj',jeux:'tje',bilans:'tbi',param:'
 function renderTop(){
   const el=document.getElementById('me');
   if(local){el.className='me';el.innerHTML='<span>Aperçu, je suis</span>'+ME.map(p=>`<button data-me="${p.k}" aria-pressed="${p.k===moi}" style="--x:${p.c}">${p.n}</button>`).join('')}
-  else if(moi){el.className='who';el.innerHTML=`<span>Connecté : ${pname(moi)}</span>`}
-  else if(usr){el.className='who';el.innerHTML=`<button data-act="logout">Se déconnecter</button>`}
+  // 12/12/2026 : plus rien en haut dans la vraie appli (pas de changement de nom) ; compte et « Se déconnecter » dans Paramètres
   else{el.className='';el.innerHTML=''}
   const h=ONG[route()];Object.values(ONG).forEach(id=>{const a=document.getElementById(id);if(a)a.setAttribute('aria-current',id===h?'page':'false')});
   const nb=document.getElementById('ajNb');if(nb){const k=ready&&moi?aJouerNb():0;nb.textContent=k||'';nb.hidden=!k}
@@ -345,7 +344,7 @@ function viewErreur(){
 }
 function viewGate(){
   return`<div class="card gate"><h2>Qui es-tu ?</h2><p class="sub">Ce choix est lié à ton compte Google (${esc(usr&&usr.email)}). Ta grille perso reste invisible pour l’autre tant que vous n’avez pas validé tous les deux.</p>
-  <div class="sw" style="margin-top:16px">${ME.map(p=>{const j=S.j[p.k],pris=!!(j&&j.uid&&j.uid!==usr.uid);return`<button data-claim="${p.k}" ${pris||claiming?'disabled':''} style="color:${p.c}">${p.n}${pris?' (déjà pris)':''}</button>`}).join('')}</div></div>`;
+  <div class="sw" style="margin-top:16px">${ME.map(p=>{const j=S.j[p.k],pris=!!(j&&j.uid&&j.uid!==usr.uid);return`<button data-claim="${p.k}" ${pris||claiming?'disabled':''} style="color:${p.c}">${p.n}${pris?' (déjà pris)':''}</button>`}).join('')}</div><div class="row"><button data-act="logout">Se déconnecter</button></div></div>`;
 }
 const loginErr=e=>{const c=e&&e.code||'';
   if(c==='auth/unauthorized-domain')return'Ce site n’est pas autorisé dans Firebase : Authentication → Paramètres → Domaines autorisés → ajouter outilsmalins.github.io.';
@@ -740,7 +739,7 @@ function viewParam(){
   const quand=meta&&meta.at?`${fjour(meta.at)} à ${fheure(meta.at)}`:'';
   const robot=local?'<p class="leg">Aperçu : pas de récupération automatique ici.</p>':meta?(meta.ok?`<p class="leg">Dernière récupération sur le site FDJ : <b>${quand}</b>.</p>`:`<p class="alerte"><b>Dernière récupération échouée</b> (${quand}) : ${esc(meta.message||'raison inconnue')}.</p>`):'<p class="leg">Pas encore d’information du robot.</p>';
   const compte=local?`<p class="sub">Mode aperçu (essai) : rien n’est enregistré.</p>${CFG.FIREBASE?`<div class="row"><a class="btn go" href="${esc(vraieAdresse())}">Ouvrir la vraie appli</a></div>`:''}`
-    :usr?`<p class="sub">Connecté${moi?' : <b>'+pname(moi)+'</b>':''}${usr.email?' ('+esc(usr.email)+')':''}.</p><p class="leg">Le nom est lié à l’adresse Google : impossible de passer de Tani à Julien ou l’inverse.</p><div class="row"><button data-act="logout">Se déconnecter</button></div>`:'<p class="sub">Pas connecté.</p>';
+    :usr?`<p class="sub">Connecté${moi?' : <b>'+pname(moi)+'</b>':''}${usr.email?' ('+esc(usr.email)+')':''}.</p><p class="leg">Le nom est lié à l’adresse Google : impossible de passer de Tani à Julien ou l’inverse. Pour changer de compte : « Se déconnecter », puis « Se connecter avec Google » avec l’autre compte.</p><div class="row"><button data-act="logout">Se déconnecter</button></div>`:'<p class="sub">Pas connecté.</p><div class="row"><button class="go" data-act="login">Se connecter avec Google</button></div>';
   return bandeauApercu()+`<div class="card par"><h2>Mise à jour de l’appli</h2>
   <p class="sub">Version installée : <b>${VERSION}</b>. L’appli vérifie toute seule à l’ouverture et te propose de la mettre à jour (bandeau en haut). Si ça ne marche pas, fais-le ici.</p>${etat}
   <div class="row"><button data-act="chmaj"${majCours?' disabled':''}>Rechercher une mise à jour</button><button class="go" data-act="maj">${majDispo?'Mettre à jour maintenant':'Recharger l’appli'}</button></div>
@@ -923,7 +922,7 @@ document.addEventListener('click',e=>{
   if(a==='maj'){majApp();return}
   if(a==='relire'&&!local&&moi){startData();flash('Grilles relues.');return}
   if(a==='login'){login();return}
-  if(a==='logout'){flushAll().then(()=>auth.signOut());return}
+  if(a==='logout'){flushAll().then(()=>auth.signOut());if(location.hash==='#parametres')location.hash='#preparer';return}
   if(a==='retry'){identifier();return}
   if(a==='flnext'){if(flEdit&&flEdit.i<nOf(G(sel))-1)flEdit={li:flEdit.li,i:flEdit.i+1};else flEdit=null;render();return}
   if(a==='valid'&&sel){valider();return}
