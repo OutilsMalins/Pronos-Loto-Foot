@@ -10,9 +10,20 @@ const fs = require('fs'), path = require('path');
 
 const FACTICES = { TANI: 'tani@exemple.invalid', JULIEN: 'julien@exemple.invalid' };
 
+// Les adresses de la liste « request.auth.token.email in [...] » des règles en place
+const adressesDe = src => { const m = /request\.auth\.token\.email\s+in\s+\[([^\]]*)\]/.exec(src || ''); return m ? (m[1].match(/'[^']*'/g) || []).map(x => x.slice(1, -1).trim().toLowerCase()) : []; };
+
 // Partie sans réseau (testée par tests/regles.test.js). Lance une Error (sans adresse dedans) si quelque chose cloche.
+// Si un seul des deux est relié à un compte (15/12/2026 : Julien ne l'était pas), l'autre adresse est celle qui reste
+// dans la liste des règles en place (exactement 2 adresses, dont celle du compte relié).
 function preparer({ modele, actuelle, emails }) {
-  const t = String(emails.TANI || '').trim().toLowerCase(), j = String(emails.JULIEN || '').trim().toLowerCase();
+  let t = String(emails.TANI || '').trim().toLowerCase(), j = String(emails.JULIEN || '').trim().toLowerCase(), deduit = '';
+  if (!t !== !j) {
+    const L = adressesDe(actuelle), connu = t || j;
+    if (L.length !== 2 || !L.includes(connu) || L[0] === L[1]) throw new Error('un seul des deux est relié à un compte, et les règles actuelles ne permettent pas de trouver l’autre adresse : rien n’est installé');
+    const autre = L.find(x => x !== connu);
+    if (t) { j = autre; deduit = 'JULIEN'; } else { t = autre; deduit = 'TANI'; }
+  }
   const ok = e => /^[^\s@'"\\]+@[^\s@'"\\]+\.[a-z]{2,}$/.test(e);
   if (!ok(t)) throw new Error('adresse du compte relié à « Tani » introuvable ou invalide');
   if (!ok(j)) throw new Error('adresse du compte relié à « Julien » introuvable ou invalide');
@@ -24,7 +35,7 @@ function preparer({ modele, actuelle, emails }) {
     throw new Error('les adresses des comptes reliés à Tani et Julien ne sont pas celles des règles actuelles : rien n’est installé (à vérifier à la main)');
   const source = modele.split("'" + FACTICES.TANI + "'").join("'" + t + "'").split("'" + FACTICES.JULIEN + "'").join("'" + j + "'");
   if (source.includes('exemple.invalid')) throw new Error('il reste une adresse factice : rien n’est installé');
-  return { source, inchange: source === actuelle, cacher: [t, j] };
+  return { source, inchange: source === actuelle, cacher: [t, j], deduit };
 }
 
 const nettoyer = (msg, cacher) => (cacher || []).reduce((m, e) => e ? m.split(e).join('***') : m, String(msg || ''))
@@ -44,7 +55,7 @@ async function main() {
   const emails = {};
   for (const k of ['TANI', 'JULIEN']) {
     const d = await db.doc('joueurs/' + k).get();
-    if (!d.exists || !d.data().uid) throw new Error('« ' + k + ' » n’est relié à aucun compte (ouvrir l’appli une fois avec ce compte)');
+    if (!d.exists || !d.data().uid) { console.log('   ' + k + ' : pas encore relié à un compte'); continue; }
     const u = await auth.getUser(d.data().uid);
     if (!u.emailVerified) throw new Error('adresse du compte relié à « ' + k + ' » non vérifiée');
     emails[k] = u.email;
@@ -60,6 +71,7 @@ async function main() {
   const modele = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
   const p = preparer({ modele, actuelle, emails });
   main.cacher = p.cacher;
+  if (p.deduit) console.log('   ' + p.deduit + ' : adresse = l’autre adresse des règles actuelles');
   console.log('3. Vérifications : les deux adresses sont bien celles des règles actuelles');
   if (p.inchange) { console.log('Les règles en place sont déjà les bonnes : rien à faire.'); return; }
   if (essai) { console.log('Essai : tout est prêt, rien n’est installé.'); return; }

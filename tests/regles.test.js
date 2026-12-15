@@ -22,9 +22,15 @@ const e1 = erreur(() => preparer({ modele, actuelle: ancienne, emails: { TANI: T
 verif('adresse absente des règles actuelles → refus', /pas celles des règles actuelles/.test(e1));
 verif('… et le message ne montre aucune adresse', !/@/.test(e1));
 verif('Tani et Julien sur le même compte → refus', /même compte/.test(erreur(() => preparer({ modele, actuelle: ancienne, emails: { TANI: T, JULIEN: T } }))));
-verif('compte non relié → refus', /Julien/.test(erreur(() => preparer({ modele, actuelle: ancienne, emails: { TANI: T } }))));
 verif('règles actuelles illisibles → refus', /illisibles/.test(erreur(() => preparer({ modele, actuelle: '', emails: { TANI: T, JULIEN: J } }))));
 verif('adresse avec apostrophe refusée (pas d’injection dans les règles)', /invalide/.test(erreur(() => preparer({ modele, actuelle: ancienne, emails: { TANI: "x'@a.fr", JULIEN: J } }))));
+const pj = preparer({ modele, actuelle: ancienne, emails: { TANI: T } });
+verif('Julien pas relié : son adresse = l’autre adresse des règles actuelles', pj.source === p.source && pj.deduit === 'JULIEN');
+const pt = preparer({ modele, actuelle: ancienne, emails: { JULIEN: J } });
+verif('Tani pas reliée : son adresse = l’autre adresse des règles actuelles', pt.source === p.source && pt.deduit === 'TANI');
+verif('un seul relié, mais son adresse n’est pas dans les règles → refus', /ne permettent pas/.test(erreur(() => preparer({ modele, actuelle: ancienne, emails: { TANI: 'autre@exemple.test' } }))));
+verif('un seul relié, règles avec 3 adresses → refus', /ne permettent pas/.test(erreur(() => preparer({ modele, actuelle: "email in ['" + T + "', '" + J + "', 'x@exemple.test']", emails: { TANI: T } }))));
+verif('personne de relié → refus', /introuvable/.test(erreur(() => preparer({ modele, actuelle: ancienne, emails: {} }))));
 verif('nettoyage des messages : adresses masquées', nettoyer('erreur pour ' + T + ' et quelqu.un@gmail.com', [T]) === 'erreur pour *** et ***');
 
 console.log(`\n${n - ko} réussies, ${ko} échouées`);
