@@ -1,0 +1,49 @@
+# Installe les règles Firestore (firestore.rules) dans le vrai projet Firebase (15/12/2026).
+# Le dépôt est public : firestore.rules garde des adresses FACTICES ; robot/regles.js retrouve les vraies
+# dans Firebase (comptes reliés à Tani et Julien), vérifie qu'elles sont déjà dans les règles en place, puis publie.
+# Aucune adresse n'est affichée dans le journal (public).
+# Se lance tout seul quand firestore.rules change sur main, ou à la demande : onglet Actions → « Règles Firebase » → Run workflow
+# (case « essai » = vérifier sans rien installer).
+name: Règles Firebase
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - robot/regles.js
+      - .github/workflows/regles.yml
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: 'Essai : vérifier sans rien installer'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regles-firebase
+  cancel-in-progress: false
+
+jobs:
+  regles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Installer
+        working-directory: robot
+        run: npm ci --no-audit --no-fund
+      - name: Vérifier les règles
+        run: node tests/regles.test.js
+      - name: Installer les règles dans Firebase
+        working-directory: robot
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ESSAI: ${{ inputs.essai && '--essai' || '' }}
+        run: node regles.js $ESSAI
