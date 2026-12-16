@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-12.4';
+const VERSION='2026-12-16.1';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -720,7 +720,7 @@ async function majApp(){
   const u=new URL(location.href);u.searchParams.set('maj',Date.now());location.replace(u.toString())}
 const bandeauMaj=()=>majDispo?`<div class="majb"><span><b>Nouvelle version de l’appli</b> disponible.</span><button class="go" data-act="maj">Mettre à jour</button></div>`:'';
 // Apparence, gardée sur ce téléphone (appliquée aussi dès l'ouverture par index.html)
-const APP=[['intro','Animation au lancement',[['','Oui'],['non','Non']]],['theme','Thème',[['auto','Automatique'],['light','Clair'],['dark','Sombre']]],['taille','Taille du texte',[['','Normale'],['grand','Grande'],['tgrand','Très grande']]],['anim','Animations',[['','Oui'],['non','Non']]]];
+const APP=[['intro','Animation au lancement',[['','Oui'],['non','Non']]],['son','Son de l’animation',[['','Oui'],['non','Non']]],['theme','Thème',[['auto','Automatique'],['light','Clair'],['dark','Sombre']]],['taille','Taille du texte',[['','Normale'],['grand','Grande'],['tgrand','Très grande']]],['anim','Animations',[['','Oui'],['non','Non']]]];
 function appliquerApparence(){const r=document.documentElement;APP.forEach(([k])=>{const v=ld(k)||'';if(v&&v!=='auto')r.dataset[k]=v;else delete r.dataset[k]})}
 function viewRaz(){
   if(!(local&&moi)&&phase!=='ok')return'<p class="sub">Connecte-toi d’abord.</p>';
@@ -987,25 +987,187 @@ async function fbStart(){
 }
 // « ?apercu » à la fin de l'adresse : mode aperçu (en mémoire) même quand Firebase est configuré.
 appliquerApparence();
-/* Animation de lancement (demande de l'utilisateur, 11/12/2026 : « environ 5 secondes, sympa, stylé ») : à chaque ouverture de l'appli
-   (et par le QR code imprimé, adresse « ?qr »). Stade la nuit, projecteurs, ballon qui roule, jongle puis est frappé, titre qui s'allume,
-   flashs des photographes, confettis. Une touche pour passer. Pas d'animation si « Animation au lancement : Non », « Animations : Non »
-   ou « réduire les animations » du téléphone. */
+/* Animation de lancement. 11/12/2026 : « environ 5 secondes, sympa, stylé ». 16/12/2026 : « ajoute des sons, enlève les confettis,
+   fais un truc plus réel ». À chaque ouverture (et par le QR code imprimé, « ?qr »). Vue de derrière le filet d'un but, stade la nuit :
+   tribunes pleines, projecteurs qui s'allument, pelouse tondue en bandes, une frappe de loin qui finit au fond des filets (le filet se
+   déforme), le public se lève, flashs des téléphones, l'écran géant affiche « BUT ! » puis « LOTO FOOT ». Tout est dessiné dans un
+   <canvas> (aucune image ni marque). Sons fabriqués par le téléphone (Web Audio, aucun fichier) : ambiance, frappe, filet, clameur,
+   sifflet. Les navigateurs (Safari surtout) interdisent le son avant une touche : bouton « Activer le son », qui relance l'animation
+   avec le son. Sur iPhone, le bouton silencieux coupe aussi ce son. Une touche ailleurs passe l'animation.
+   Pas d'animation si « Animation au lancement : Non », « Animations : Non » ou « réduire les animations » du téléphone ;
+   pas de son si « Son de l'animation : Non ». */
 function intro(){
   const r=document.documentElement;
   if(window.__PRONO_NOINTRO||ld('intro')==='non'||r.dataset.anim==='non'||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))return;
-  const rnd=(a,b)=>a+Math.random()*(b-a),C=['#ffffff','#ffd400','#2f6bff','#e07b16','#2fbf77','#e0457b'];
-  const conf=Array.from({length:56},(_,i)=>`<i style="--a:${Math.round(rnd(0,360))}deg;--d:${Math.round(rnd(26,62))}vmin;--c:${C[i%C.length]};--r:${Math.round(rnd(0,900))}deg;--t:${rnd(1,1.8).toFixed(2)}s"></i>`).join('');
-  const flashs=Array.from({length:26},()=>`<b style="left:${rnd(2,98).toFixed(1)}%;top:${rnd(3,34).toFixed(1)}%;--w:${rnd(2.9,4.6).toFixed(2)}s"></b>`).join('');
-  const titre=[...'LOTO FOOT'].map((c,i)=>`<span style="--i:${i}">${c===' '?'&nbsp;':c}</span>`).join('');
+  const AC=window.AudioContext||window.webkitAudioContext,sonOk=!!AC&&ld('son')!=='non';
   const el=document.createElement('div');el.id='intro';el.setAttribute('aria-hidden','true');
-  el.innerHTML=`<div class="in-ciel"></div><div class="in-proj g"></div><div class="in-proj d"></div><div class="in-flashs">${flashs}</div><div class="in-pelouse"><i></i></div>
-  <div class="in-scene"><div class="in-b"><div class="in-ballon">⚽</div><div class="in-onde"></div><div class="in-conf">${conf}</div></div><div class="in-titre">${titre}</div><p class="in-sous">Tani &amp; Julien</p></div>
-  <div class="in-bas"><div class="in-barre"><i></i></div><p>Touche l’écran pour passer</p></div><div class="in-eclair"></div>`;
+  el.innerHTML=`<canvas class="in-cv"></canvas><div class="in-ecran"><span class="in-horloge">89:47</span><b class="in-but">BUT !</b><div class="in-t"><b class="in-titre">LOTO FOOT</b><small class="in-sous">Tani &amp; Julien</small></div></div>
+  <div class="in-bas">${sonOk?'<button type="button" class="in-son">🔊 Activer le son</button>':''}<div class="in-barre"><i></i></div><p>Touche l’écran pour passer</p></div>`;
   document.body.appendChild(el);
-  const fin=()=>{if(el.classList.contains('out'))return;el.classList.add('out');setTimeout(()=>{el.remove();
-    const b=document.querySelector('.brand .ballon');if(b){b.style.animation='none';void b.offsetWidth;b.style.animation=''}},600)}; // le ballon de l'en-tête rebondit ensuite
-  el.addEventListener('click',fin);setTimeout(fin,5000);
+  const cv=el.querySelector('canvas'),g=cv.getContext('2d'),ecran=el.querySelector('.in-ecran'),horloge=el.querySelector('.in-horloge'),barre=el.querySelector('.in-barre i'),btnSon=el.querySelector('.in-son');
+  const W=Math.max(1,innerWidth),H=Math.max(1,innerHeight),dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  ecran.style.top=Math.round(H*.115)+'px';
+  // Caméra : 1,6 m de haut, derrière le filet (plan du filet à 2 m, ligne de but à 4 m)
+  const K=1.1*H,yH=.3*H,HC=1.6,P=(X,Y,d)=>[W/2+K*X/d,yH+K*(HC-Y)/d];
+  const DUREE=5,TK=.75,TI=1.8,X0=.15,Y0=1.25,NET=2,RB=.11; // départ de la frappe, impact, point d'impact (m)
+  const rnd=(a,b)=>a+Math.random()*(b-a),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const toile=(w,h)=>{const c=document.createElement('canvas');c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);return[c,x]};
+
+  // ---- Décor fixe : ciel, toit, panneaux, pelouse, lignes, but d'en face, barre transversale ----
+  const [fond,f]=toile(W,H);
+  const yToit=P(0,31,126)[1],yBase=P(0,0,111)[1];
+  let gr=f.createLinearGradient(0,0,0,yBase);gr.addColorStop(0,'#03070e');gr.addColorStop(1,'#0b1522');f.fillStyle=gr;f.fillRect(0,0,W,yBase);
+  f.fillStyle='#05080c';f.fillRect(0,yToit-H*.03,W,H*.035); // toit
+  f.fillStyle='#10151c';f.fillRect(0,yToit,W,yBase-yToit); // béton des tribunes (sous le public)
+  // anneau entre les deux tribunes, avec un ruban lumineux
+  const yAn1=P(0,15.5,121)[1],yAn2=P(0,13.2,119)[1];f.fillStyle='#0a0e13';f.fillRect(0,yAn1,W,yAn2-yAn1);
+  f.fillStyle='rgba(255,190,80,.55)';f.fillRect(0,yAn2-Math.max(1,(yAn2-yAn1)*.25),W,Math.max(1,(yAn2-yAn1)*.25));
+  // pelouse : bord, puis bandes de tonte (5,25 m) entre les deux lignes de but
+  f.fillStyle='#173f22';f.fillRect(0,yBase,W,H-yBase);
+  const quad=(pts,c)=>{f.fillStyle=c;f.beginPath();pts.forEach(([X,d],i)=>{const p=P(X,0,d);i?f.lineTo(p[0],p[1]):f.moveTo(p[0],p[1])});f.closePath();f.fill()};
+  quad([[-40,2.4],[40,2.4],[40,4],[-40,4]],'#225f2b');
+  for(let i=0;i<20;i++){const d1=4+i*5.25,d2=d1+5.25;quad([[-34,d1],[34,d1],[34,d2],[-34,d2]],i%2?'#2c7a33':'#26692c')}
+  quad([[-40,109],[40,109],[40,111],[-40,111]],'#1f5426');
+  // grain de l'herbe
+  for(let i=0;i<2600;i++){const y=rnd(yBase,H),s=.6+1.6*(y-yBase)/(H-yBase);f.fillStyle=Math.random()<.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.07)';f.fillRect(rnd(0,W),y,s,s*.6)}
+  // éclairage des projecteurs sur la pelouse (plus clair au centre)
+  gr=f.createRadialGradient(W/2,H*.5,H*.05,W/2,H*.5,H*.8);gr.addColorStop(0,'rgba(255,255,230,.10)');gr.addColorStop(.6,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.35)');
+  f.fillStyle=gr;f.fillRect(0,yBase,W,H-yBase);
+  // lignes blanches (au sol)
+  const trait=pts=>{if(pts.length<2)return;f.strokeStyle='rgba(240,244,236,.8)';f.lineCap='round';
+    for(let i=1;i<pts.length;i++){const [X1,d1]=pts[i-1],[X2,d2]=pts[i],dm=(d1+d2)/2,a=P(X1,0,d1),b=P(X2,0,d2),trav=Math.abs(b[0]-a[0])/(Math.hypot(b[0]-a[0],b[1]-a[1])||1);
+      f.lineWidth=Math.max(.5,trav*K*HC*.12/(dm*dm)+(1-trav)*K*.12/dm);f.beginPath();f.moveTo(a[0],a[1]);f.lineTo(b[0],b[1]);f.stroke()}};
+  const point=d=>{const p=P(0,0,d);f.fillStyle='rgba(240,244,236,.85)';f.beginPath();f.ellipse(p[0],p[1],Math.max(.8,K*.15/d),Math.max(.5,K*HC*.15/(d*d)),0,0,7);f.fill()};
+  const cercle=(cd,R,garde)=>{const pts=[];for(let a=0;a<=64;a++){const t=a/64*2*Math.PI,X=R*Math.sin(t),d=cd+R*Math.cos(t);if(garde(d))pts.push([X,d]);else{trait(pts);pts.length=0}}trait(pts)};
+  [4,56.5,109].forEach(d=>trait([[-34,d],[34,d]]));
+  [-34,34].forEach(X=>trait([[X,4],[X,109]]));
+  [[4,1],[109,-1]].forEach(([d0,s])=>{
+    trait([[-9.16,d0],[-9.16,d0+s*5.5],[9.16,d0+s*5.5],[9.16,d0]]);
+    trait([[-20.16,d0],[-20.16,d0+s*16.5],[20.16,d0+s*16.5],[20.16,d0]]);
+    const sp=d0+s*11;cercle(sp,9.15,d=>s>0?d>d0+16.5:d<d0-16.5);point(sp)});
+  cercle(56.5,9.15,()=>true);point(56.5);
+  // but d'en face (petit)
+  f.strokeStyle='rgba(250,250,250,.9)';f.lineWidth=Math.max(.8,K*.12/109);f.beginPath();
+  [[-3.66,0],[-3.66,2.44],[3.66,2.44],[3.66,0]].forEach(([X,Y],i)=>{const p=P(X,Y,109);i?f.lineTo(p[0],p[1]):f.moveTo(p[0],p[1])});f.stroke();
+  // panneaux lumineux au bord du terrain, en face
+  const pa=P(0,.9,111.5)[1],pb=P(0,0,111.5)[1];f.fillStyle='#0b0f14';f.fillRect(0,pa,W,pb-pa);
+  f.fillStyle='#ffb347';f.font=`700 ${Math.max(5,(pb-pa)*.8)}px "Barlow Condensed",Barlow,sans-serif`;f.textBaseline='middle';
+  for(let x=-((pb-pa)*6);x<W;x+=(pb-pa)*14)f.fillText('LOTO FOOT · TANI & JULIEN',x,(pa+pb)/2);
+  // vignettage
+  gr=f.createRadialGradient(W/2,H*.48,Math.min(W,H)*.25,W/2,H*.48,Math.hypot(W,H)*.62);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.6)');f.fillStyle=gr;f.fillRect(0,0,W,H);
+
+  // ---- Public : deux dessins (assis / debout qui saute), alternés après le but ----
+  const gens=[],TEINT=['#e0b896','#c99a7a','#a8765a','#7a5038','#f0c9a8'],HABIT=['#1b2029','#262b35','#323846','#3d4352','#cfd3d8','#8a1f2b','#1f3f7a','#2f6a3f','#c9a227','#b04a1a','#5a2a6e','#e8e8e8'];
+  const rangs=(Ya,Yb,da)=>{for(let Y=Ya,d=da;Y<Yb;Y+=.42,d+=.8){const pw=K*.47/d,y=P(0,Y,d)[1],lum=.32+.38*cl((Yb-Y)/(Yb-Ya),0,1);
+    for(let x=-pw*rnd(0,1);x<W+pw;x+=pw*rnd(.72,.9)){if(Math.random()<.04)continue;gens.push({x,y,pw,lum,c:HABIT[Math.random()<.72?(Math.random()*4|0):(4+Math.random()*8|0)],t:TEINT[Math.random()*5|0],s:rnd(.3,1)})}}};
+  rangs(1.2,13.2,112.5);rangs(15.6,30.5,122);
+  const foule=saut=>{const [c,x]=toile(W,H);gens.forEach(p=>{const dy=saut?-p.pw*p.s*.7:0;x.globalAlpha=p.lum;x.fillStyle=p.c;x.fillRect(p.x,p.y-p.pw*.95+dy,p.pw*.78,p.pw*.95);
+    x.fillStyle=p.t;x.fillRect(p.x+p.pw*.2,p.y-p.pw*1.35+dy,p.pw*.38,p.pw*.4);if(saut&&p.s>.6){x.fillStyle=p.t;x.fillRect(p.x-p.pw*.08,p.y-p.pw*1.75+dy,p.pw*.14,p.pw*.5);x.fillRect(p.x+p.pw*.72,p.y-p.pw*1.75+dy,p.pw*.14,p.pw*.5)}});return c};
+  const fouleA=foule(false),fouleB=foule(true);
+
+  // ---- Lumières : projecteurs sous le toit, flashs des téléphones ----
+  const lueur=(rad,c,a)=>{const [s,x]=toile(rad*2,rad*2),q=x.createRadialGradient(rad,rad,0,rad,rad,rad);q.addColorStop(0,c+a+')');q.addColorStop(.25,c+(a*.35)+')');q.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=q;x.fillRect(0,0,rad*2,rad*2);return s};
+  const LAMPE=lueur(40,'rgba(255,250,225,',1),FLASH=lueur(10,'rgba(255,255,255,',1);
+  const lampes=[];for(let X=-90;X<=90;X+=8){const p=P(X,30.6,126);if(p[0]>-40&&p[0]<W+40)lampes.push({x:p[0],y:p[1],on:rnd(.12,.65)})}
+  let flashs=[];
+
+  // ---- Ballon : coordonnées 3D (X, hauteur, distance), dessin avec ombres et pentagones ----
+  const PHI=(1+Math.sqrt(5))/2,ICO=[[0,1,PHI],[0,-1,PHI],[0,1,-PHI],[0,-1,-PHI],[1,PHI,0],[-1,PHI,0],[1,-PHI,0],[-1,-PHI,0],[PHI,0,1],[-PHI,0,1],[PHI,0,-1],[-PHI,0,-1]].map(v=>{const n=Math.hypot(...v);return v.map(a=>a/n)});
+  const ballon=(x,y,rad,rot,alpha)=>{g.save();g.globalAlpha=alpha;g.beginPath();g.arc(x,y,rad,0,7);g.fillStyle='#f4f5f6';g.fill();
+    if(rad>4){g.clip();const ca=Math.cos(rot),sa=Math.sin(rot),cb2=Math.cos(rot*.37),sb=Math.sin(rot*.37);g.fillStyle='#14171b';
+      ICO.forEach(([a,b,c])=>{let X=a*ca+c*sa,Z=-a*sa+c*ca,Y=b*cb2-Z*sb;Z=b*sb+Z*cb2;if(Z<.05)return;const ux=X,uy=-Y,n=Math.hypot(ux,uy)||1,s=rad*.36;
+        g.beginPath();for(let k=0;k<5;k++){const t=k/5*2*Math.PI+rot*.2,la=Math.cos(t)*s*Z,lb=Math.sin(t)*s;const px=x+X*rad+(ux/n)*la-(uy/n)*lb,py=y-Y*rad+(uy/n)*la+(ux/n)*lb;k?g.lineTo(px,py):g.moveTo(px,py)}g.closePath();g.fill()})}
+    const q=g.createRadialGradient(x-rad*.35,y-rad*.4,rad*.1,x,y,rad*1.05);q.addColorStop(0,'rgba(255,255,255,.55)');q.addColorStop(.5,'rgba(0,0,0,0)');q.addColorStop(1,'rgba(0,0,0,.55)');
+    g.fillStyle=q;g.fillRect(x-rad,y-rad,rad*2,rad*2);g.restore()};
+  let bal=null;const balRaz=()=>{bal={phase:0,X:X0,Y:Y0,d:NET+RB,vy:0,vd:0,rot:0}};
+  const posBallon=(t,dt)=>{
+    if(t<TK)return null;
+    if(t<TI){const u=(t-TK)/(TI-TK),e=u*(1.15-.15*u);return{X:-2.2+(X0+2.2)*u+.8*Math.sin(Math.PI*u),Y:1.6+(Y0-1.6)*u+.35*Math.sin(Math.PI*u),d:34+(NET+RB-34)*e,rot:t*22}}
+    const s=t-TI;if(s<.18){balRaz();return{X:X0,Y:Y0,d:NET+RB-.6*Math.sin(Math.PI*s/.18),rot:TI*22+s*8}}
+    // ensuite : retombe dans le but en rebondissant (petite simulation)
+    if(bal.phase===0){bal.phase=1;bal.vd=2.4}
+    bal.vy-=9.8*dt;bal.Y+=bal.vy*dt;if(bal.Y<RB){bal.Y=RB;bal.vy=-bal.vy*.45;if(Math.abs(bal.vy)<.4)bal.vy=0}
+    bal.vd*=Math.pow(.45,dt);bal.d=Math.min(4.3,bal.d+bal.vd*dt);bal.rot+=bal.vd*dt*6;return{X:X0,Y:bal.Y,d:bal.d,rot:TI*22+1.4+bal.rot}};
+  const ecartFilet=t=>{const s=t-TI;if(s<0)return 0;if(s<.18)return .6*Math.sin(Math.PI*s/.18);return -.2*Math.exp(-4*(s-.18))*Math.sin(12*(s-.18))};
+
+  // ---- Filet : maillage de 12 cm, déformé autour du point d'impact ----
+  const filet=(t)=>{const a=ecartFilet(t),sig2=2*.35*.35,Xm=(W/2)*NET/K+.3,Ya=HC+yH*NET/K+.3,Yb=HC-(H-yH)*NET/K-.3,
+      pt=(X,Y)=>{const w=Math.sin(t*1.3+Y*2)*.004,dd=NET-a*Math.exp(-((X-X0)**2+(Y-Y0)**2)/sig2);return P(X+w,Y,dd)};
+    g.strokeStyle='rgba(232,238,244,.34)';g.lineWidth=1.3;
+    const ligne=(n,f2)=>{g.beginPath();for(let k=0;k<=n;k++){const p=f2(k/n);k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}g.stroke()};
+    for(let X=Math.floor(-Xm/.12)*.12;X<=Xm;X+=.12)ligne(40,u=>pt(X,Yb+(Ya-Yb)*u));
+    for(let Y=Math.floor(Yb/.12)*.12;Y<=Ya;Y+=.12)ligne(24,u=>pt(-Xm+2*Xm*u,Y))};
+
+  let t0=performance.now(),dern=t0,raf=0,etatEcran='';
+  // ---- Son (Web Audio) ----
+  let ac=null,maitre=null,sonActif=false;
+  const bruit=ac=>{const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b};
+  const planifier=(ac,maitre)=>{const T=ac.currentTime+.05,B=bruit(ac),src=(off)=>{const s=ac.createBufferSource();s.buffer=B;s.loop=true;s.start(T,off||0);s.stop(T+DUREE+1);return s};
+    const env=(p,pts)=>{p.setValueAtTime(0,T);pts.forEach(([t,v])=>p.linearRampToValueAtTime(v,T+t))};
+    // public : plusieurs bandes de bruit filtré, chacune qui « respire » (murmure), + couche « aaah » (voyelles) pour la clameur
+    const foule=ac.createGain();foule.connect(maitre);env(foule.gain,[[.6,.16],[TK,.18],[TI,.34],[TI+.5,1],[3.4,.9],[4.8,.42],[DUREE,.3]]);
+    [320,520,850,1300,2100].forEach((fq,i)=>{const s=src(rnd(0,1.9)),bp=ac.createBiquadFilter(),gn=ac.createGain(),lfo=ac.createOscillator(),lg=ac.createGain();
+      bp.type='bandpass';bp.frequency.value=fq;bp.Q.value=.9;gn.gain.value=[.9,.8,.6,.4,.25][i];lfo.frequency.value=rnd(.25,1.6);lg.gain.value=gn.gain.value*.45;
+      lfo.connect(lg);lg.connect(gn.gain);lfo.start(T);lfo.stop(T+DUREE+1);s.connect(bp);bp.connect(gn);gn.connect(foule)});
+    const cri=ac.createGain();cri.connect(maitre);env(cri.gain,[[TI,0],[TI+.35,.7],[3.6,.6],[4.9,.15]]);
+    [[730,6],[1150,7],[2500,9]].forEach(([fq,q])=>{const s=src(rnd(0,1.9)),bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=fq;bp.Q.value=q;s.connect(bp);bp.connect(cri)});
+    // frappe lointaine
+    const choc=(t,f1,f2,dur,vol,brut)=>{const o=ac.createOscillator(),gn=ac.createGain();o.frequency.setValueAtTime(f1,T+t);o.frequency.exponentialRampToValueAtTime(f2,T+t+dur);
+      gn.gain.setValueAtTime(0,T+t);gn.gain.linearRampToValueAtTime(vol,T+t+.005);gn.gain.exponentialRampToValueAtTime(.001,T+t+dur);o.connect(gn);gn.connect(maitre);o.start(T+t);o.stop(T+t+dur+.05);
+      if(brut){const s=ac.createBufferSource(),hp=ac.createBiquadFilter(),gb=ac.createGain();s.buffer=B;hp.type='highpass';hp.frequency.value=brut[0];
+        gb.gain.setValueAtTime(0,T+t);gb.gain.linearRampToValueAtTime(brut[1],T+t+.01);gb.gain.exponentialRampToValueAtTime(.001,T+t+brut[2]);s.connect(hp);hp.connect(gb);gb.connect(maitre);s.start(T+t,rnd(0,1));s.stop(T+t+brut[2]+.05)}};
+    choc(TK-.03,110,50,.16,.18,[1200,.05,.04]);
+    choc(TI,150,65,.14,.45,[1800,.45,.45]); // ballon dans le filet + froissement du filet
+    // coup de sifflet de l'arbitre
+    const sif=(t,dur)=>{const gn=ac.createGain(),lp=ac.createBiquadFilter(),v=ac.createOscillator(),vg=ac.createGain();lp.type='lowpass';lp.frequency.value=4500;
+      gn.gain.setValueAtTime(0,T+t);gn.gain.linearRampToValueAtTime(.09,T+t+.02);gn.gain.setValueAtTime(.09,T+t+dur-.06);gn.gain.linearRampToValueAtTime(0,T+t+dur);
+      v.frequency.value=32;vg.gain.value=70;v.connect(vg);v.start(T+t);v.stop(T+t+dur+.05);
+      [2850,2910].forEach(fq=>{const o=ac.createOscillator();o.type='triangle';o.frequency.value=fq;vg.connect(o.frequency);o.connect(lp);o.start(T+t);o.stop(T+t+dur+.05)});lp.connect(gn);gn.connect(maitre)};
+    sif(3.15,.55)};
+  const demarrerSon=()=>{if(sonActif||!ac)return;sonActif=true;if(btnSon)btnSon.remove();el.dataset.son='on';t0=performance.now();balRaz();flashs=[];planifier(ac,maitre)};
+  window.__sonStade=planifier; // pour les tests : rendu hors ligne du son
+  if(sonOk){try{ac=new AC();maitre=ac.createGain();const comp=ac.createDynamicsCompressor();maitre.gain.value=.85;maitre.connect(comp);comp.connect(ac.destination);
+    if(ac.state==='running')setTimeout(demarrerSon,0);else{const p=ac.resume();if(p&&p.then)p.then(()=>{if(ac&&ac.state==='running'&&performance.now()-t0<400)demarrerSon()}).catch(()=>{})}}catch(e){ac=null}}
+  if(btnSon&&ac)btnSon.addEventListener('click',e=>{e.stopPropagation();const p=ac.resume();(p&&p.then?p:Promise.resolve()).then(demarrerSon).catch(()=>{})});
+  else if(btnSon)btnSon.remove();
+
+  // ---- Image par image ----
+  balRaz();
+  const image=now=>{const t=(now-t0)/1000,dt=Math.min(.05,(now-dern)/1000);dern=now;
+    if(t>=DUREE){fin();return}
+    const s=t-TI,secousse=s>0&&s<.35?(1-s/.35)*5:0,z=1+.05*(t/DUREE)+(s>0&&s<.5?.012*Math.sin(Math.PI*s/.5):0);
+    g.setTransform(dpr*z,0,0,dpr*z,dpr*(W/2*(1-z)+rnd(-1,1)*secousse),dpr*(H*.45*(1-z)+rnd(-1,1)*secousse));
+    g.globalCompositeOperation='source-over';g.globalAlpha=1;g.drawImage(fond,0,0,W,H);
+    g.drawImage(s>.05&&Math.floor(s/.11)%2?fouleB:fouleA,0,0,W,H);
+    // projecteurs : s'allument un par un (petits clignotements), puis lumière forte
+    g.globalCompositeOperation='lighter';
+    lampes.forEach(l=>{const a=t<l.on?0:t<l.on+.12?(Math.random()<.5?.3:1):1;if(!a)return;g.globalAlpha=a;g.drawImage(LAMPE,l.x-13,l.y-9,26,18);g.globalAlpha=a*.35;g.drawImage(LAMPE,l.x-45,l.y-2,90,4)});
+    // flashs des téléphones dans les tribunes après le but
+    if(s>.1&&t<DUREE-.4){const n=Math.random()*3|0;for(let i=0;i<n;i++)flashs.push({x:rnd(0,W),y:rnd(yToit+(yBase-yToit)*.05,yBase-2),v:rnd(.07,.14),r:rnd(3,7),n:t})}
+    flashs=flashs.filter(f2=>t-f2.n<f2.v);flashs.forEach(f2=>{g.globalAlpha=1-(t-f2.n)/f2.v;g.drawImage(FLASH,f2.x-f2.r,f2.y-f2.r,f2.r*2,f2.r*2)});
+    g.globalCompositeOperation='source-over';g.globalAlpha=1;
+    // ballon (traînée quand il va vite), avec son ombre sur la pelouse
+    const b=posBallon(t,dt);
+    if(b){const p=P(b.X,b.Y,b.d),rad=K*RB/b.d,o=P(b.X,0,b.d);
+      g.globalAlpha=cl(.5-b.Y*.08,.08,.5);g.fillStyle='#000';g.beginPath();g.ellipse(o[0],o[1],rad*1.1,rad*.28,0,0,7);g.fill();g.globalAlpha=1;
+      if(t<TI&&t>TK+.05){for(let k=3;k>0;k--){const q=posBallon(t-k*.012,0),pq=P(q.X,q.Y,q.d);ballon(pq[0],pq[1],K*RB/q.d,q.rot,.12)}}
+      ballon(p[0],p[1],rad,b.rot,1)}
+    filet(t);
+    // fondu d'ouverture
+    if(t<.5){g.fillStyle=`rgba(0,0,0,${1-t/.5})`;g.setTransform(dpr,0,0,dpr,0,0);g.fillRect(0,0,W,H)}
+    // écran géant : horloge, puis « BUT ! », puis « LOTO FOOT »
+    const e2=t<.45?'':t<TI+.06?'horloge':t<2.95?'but':'titre';if(e2!==etatEcran){etatEcran=e2;ecran.className='in-ecran '+e2}
+    if(e2==='horloge')horloge.textContent='89:'+(47+Math.floor(t));
+    barre.style.transform=`scaleX(${cl(t/DUREE,0,1)})`;
+    raf=requestAnimationFrame(image)};
+  const fin=()=>{if(el.classList.contains('out'))return;el.classList.add('out');cancelAnimationFrame(raf);
+    if(ac){try{maitre.gain.cancelScheduledValues(ac.currentTime);maitre.gain.setValueAtTime(maitre.gain.value,ac.currentTime);maitre.gain.linearRampToValueAtTime(0,ac.currentTime+.5)}catch(e){}setTimeout(()=>{try{ac.close()}catch(e){}ac=null},700)}
+    setTimeout(()=>{el.remove();const b=document.querySelector('.brand .ballon');if(b){b.style.animation='none';void b.offsetWidth;b.style.animation=''}},600)}; // le ballon de l'en-tête rebondit ensuite
+  el.addEventListener('click',fin);
+  setTimeout(()=>{if(performance.now()-t0>(DUREE+3)*1000)fin()},(DUREE+8)*1000); // filet de sécurité si l'image s'arrête (appli en arrière-plan)
+  window.__introTemps=()=>(performance.now()-t0)/1000; // pour les captures des tests
+  raf=requestAnimationFrame(image);
 }
 intro();
 if(/[?&]qr\b/.test(location.search)){try{const u=new URL(location.href);u.searchParams.delete('qr');history.replaceState(null,'',u.toString())}catch(e){}}
