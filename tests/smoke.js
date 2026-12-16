@@ -77,7 +77,8 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(await page.locator('[data-act=unvalid]').count() === 0, 'plus d’« Annuler ma validation » après le dévoilement');
   check(await page.locator('text=d’accord sur 0/8').count() === 1, 'compteur « d’accord sur 0/8 » (aucun prono identique)');
 
-  check(/Grille commune selon vos pourcentages/.test(await page.locator('#app').innerText()) && /Ni Tani ni Julien n’a mis de pourcentages/.test(await page.locator('#app').innerText()), 'après le dévoilement : carte « Grille commune selon vos pourcentages »');
+  check(await page.locator('#app button.lien[data-vue=pct]').count() === 1, 'après le dévoilement : lien vers l’onglet Pourcentages pour la grille commune');
+  check(await page.locator('.ong [data-vue]').count() === 4 && await page.locator('.ong [data-vue=pct]').count() === 1, 'Préparer : 4 onglets dans la grille, dont « Pourcentages »');
   const cm = await page.evaluate(() => {
     const P = window.__prono, S = P.S, g = { id: 'lf7-test', formule: 'lf7' };
     S.f['lf7-test_TANI'] = { pp: [{ '1': 80, N: 20, '2': '' }, { '1': 50, N: 50, '2': 0 }, {}, {}, {}, {}, {}] };
@@ -200,12 +201,15 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(Math.abs(fx.sans['1'] - 1 / 3) < 1e-9 && Math.abs(fx.sans.N - 1 / 3) < 1e-9, 'grille sans chances calculées : 1 chance sur 3 pour chaque signe');
   check(Math.abs(fx.avec['1'] - 0.7) < 1e-9, 'chances rangées par le robot lues dans la grille');
   check(await page.locator('[data-gen]').count() === 0 && !/Prudent|Audacieux/.test(await page.locator('#app').innerText()), 'plus de boutons Prudent / Malin / Audacieux');
+  check(await page.locator('#ppN').count() === 0 && await page.locator('.ppl').count() === 0, 'Loto Flash : plus de générateur ni de pourcentages (onglet à part)');
   const avant = (await S()).f[g12 + '_JULIEN'].lignes.length;
+  await vueTab('pct');
+  check(await page.locator('[data-ppsrc=hasard][aria-pressed=true]').count() === 1, 'Pourcentages : aucun pourcentage → « Au hasard » choisi');
   await page.fill('#ppN', '3'); await page.locator('#ppN').blur(); await wait();
   await page.selectOption('#ppTr', '1'); await wait();
   check(await page.locator('#ppDb option').count() === 7, 'LF12 avec 1 triple : 0 à 6 doubles proposés (limite FDJ)');
   await page.selectOption('#ppDb', '2'); await wait();
-  check(await page.inputValue('#ppB') === '36' && /3 grilles × 12 € = 36 €/.test(await page.locator('.gen2').innerText()), '3 grilles avec 1 triple et 2 doubles : 3 × 12 € = 36 €');
+  check(await page.inputValue('#ppB') === '36' && /3 grilles × 12 € = 36 €/.test(await page.locator('#app').innerText()), '3 grilles avec 1 triple et 2 doubles : 3 × 12 € = 36 €');
   await page.fill('#ppB', '50'); await page.locator('#ppB').blur(); await wait();
   check(await page.inputValue('#ppN') === '4' && await page.inputValue('#ppB') === '48', 'mise de 50 € → 4 grilles (48 €)');
   await page.click('[data-act=ppcalc]'); await wait();
@@ -216,6 +220,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.screenshot({ path: path.join(OUT, 'tel-8-flash-choix.png'), fullPage: true });
   await page.click('[data-act=ppadd]'); await wait(600);
   const fl2 = (await S()).f[g12 + '_JULIEN'];
+  await vueTab('flash');
   check(fl2.lignes.length === avant + 4 && fl2.lignes.slice(-4).every(l => l.mode === 'hasard' && l.c.length === 12 && l.c.filter(v => v.length === 3).length === 1 && l.c.filter(v => v.length === 2).length === 2), '4 grilles ajoutées aux flash (1 triple + 2 doubles chacune)');
   check(new Set(fl2.lignes.slice(-4).map(l => l.c.join('|'))).size === 4, 'les 4 grilles sont différentes');
   await page.click(`[data-fldel="${avant}"]`); await wait(500);
@@ -266,13 +271,12 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(gp.saisons === '2026-2027 2026-2027 2025-2026', 'saison du 1er juillet au 30 juin');
   const lignesAvant = (await S()).f[g12 + '_JULIEN'].lignes.length;
   await page.click('[data-act=cancel]'); await wait(); await page.evaluate(() => { location.hash = '#preparer'; }); await wait(300); await page.click(`[data-sel="${g12}"]`); await wait();
-  await vueTab('flash');
-  check(/au hasard/.test(await page.locator('.mode').innerText()), 'aucun pourcentage : mode « au hasard » affiché');
-  await page.click('.ppd summary'); await wait();
-  check(await page.locator('.ppd .ppr').count() === 12, 'pourcentages des 12 matchs, pré-remplis, modifiables');
+  await vueTab('pct');
+  check(await page.locator('[data-ppsrc=hasard][aria-pressed=true]').count() === 1, 'aucun pourcentage : « Au hasard » choisi');
+  check(await page.locator('.ppl .ppr').count() === 12, 'pourcentages des 12 matchs, modifiables');
   await page.fill('#pp0_1', '80'); await page.locator('#pp0_1').blur(); await wait(600);
   check((await S()).f[g12 + '_JULIEN'].pp[0]['1'] === 80 && (await S()).f[g12 + '_JULIEN'].lignes.length === lignesAvant, 'pourcentage enregistré avec les flash, sans toucher aux lignes');
-  check(/au hasard/.test(await page.locator('.mode').innerText()) === false && /selon tes pourcentages/.test(await page.locator('.mode').innerText()), 'un pourcentage saisi : mode « selon tes pourcentages » affiché');
+  check(await page.locator('[data-ppsrc=moi][aria-pressed=true]').count() === 1, 'un pourcentage saisi : « Mes pourcentages » choisi');
   await page.fill('#ppN', '2'); await page.locator('#ppN').blur(); await wait();
   await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '2'); await wait();
   await page.click('[data-act=ppcalc]'); await wait();
@@ -326,14 +330,17 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   console.log('Grille commune selon vos pourcentages (écran)');
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(200);
   await page.click(`[data-sel="${gid}"]`); await wait();
-  await vueTab('flash'); await page.click('.ppd summary'); await wait();
+  await vueTab('pct');
   await page.fill('#pp0_2', '90'); await page.locator('#pp0_2').blur(); await wait(500);
-  await vueTab('pronos');
-  check(/1\/8 match rempli/.test(await page.locator('#app').innerText()), 'la carte voit le pourcentage de Julien (1/8 match)');
-  await page.selectOption('#cmDb', '1'); await wait();
-  await page.click('[data-act=cmcalc]'); await wait();
+  check(/Julien : 1\/8 match rempli/.test(await page.locator('#app').innerText()), 'étape 2 : le pourcentage de Julien compté (1/8 match)');
+  await page.click('[data-ppsrc=commun]'); await wait();
+  check(/Seuls les pourcentages de Julien/.test(await page.locator('#app').innerText()), 'en commun avec un seul joueur : c’est dit');
+  await page.fill('#ppN', '1'); await page.locator('#ppN').blur(); await wait();
+  await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '1'); await wait();
+  await page.click('[data-act=ppcalc]'); await wait();
   await page.screenshot({ path: path.join(OUT, 'tel-9-commune-pourcentages.png'), fullPage: true });
-  await page.click('[data-act=cmok]'); await wait(600);
+  check(await page.locator('[data-act=ppcom]').count() === 1, '1 grille « en commun » : bouton « Mettre dans la grille commune »');
+  await page.click('[data-act=ppcom]'); await wait(600);
   const cmc = (await S()).p[gid + '_COMMUNE'].c;
   check(cmc[0] === '2' && cmc.filter(v => v.length === 2).length === 1 && cmc.every(Boolean), 'grille commune remplie : le 2 à 90 % au match 1, un double, 8 matchs');
 
@@ -400,21 +407,32 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(await pq.locator('#intro').count() === 0 && await pq.locator('.tabs').isVisible(), 'animation finie toute seule vers 5,5 s, l’appli est là');
   check(await pq.locator('.in-conf, .in-pelouse').count() === 0, 'plus de confettis (stade dessiné dans un canvas)');
   await pq.goto(URL); await pq.waitForFunction(() => window.__introTemps && window.__introTemps() > 1);
-  check(await pq.locator('#intro .in-son').count() === 1, 'bouton « Activer le son » (le navigateur bloque le son sans une touche)');
-  await pq.click('#intro .in-son'); await pq.waitForTimeout(300);
-  check(await pq.locator('#intro').count() === 1 && await pq.locator('#intro').getAttribute('data-son') === 'on' && await pq.locator('#intro .in-son').count() === 0 && await pq.evaluate(() => window.__introTemps() < 1), '« Activer le son » : l’animation repart du début, avec le son (elle ne se ferme pas)');
+  check(await pq.locator('#intro button').count() === 0 && /Touche l’écran pour le son/.test(await pq.locator('#intro .in-bas').innerText()), 'son bloqué par le navigateur : pas de bouton, « Touche l’écran pour le son »');
+  await pq.click('#intro'); await pq.waitForTimeout(300);
+  check(await pq.locator('#intro').count() === 1 && await pq.locator('#intro').getAttribute('data-son') === 'on' && await pq.evaluate(() => window.__introTemps() < 1) && /pour passer/.test(await pq.locator('#intro .in-bas').innerText()), '1re touche : le son part, l’animation repart du début (elle ne se ferme pas)');
   await pq.waitForFunction(() => document.querySelector('#intro .in-ecran.but'), null, { timeout: 4000 }).catch(() => {});
   check(/BUT/.test(await pq.locator('#intro .in-ecran.but').innerText().catch(() => '')), 'écran géant : « BUT ! » après l’impact');
   const sonRendu = await pq.evaluate(async () => { const SR = 22050, c = new OfflineAudioContext(1, SR * 5, SR), m = c.createGain(), comp = c.createDynamicsCompressor(); m.gain.value = .85; m.connect(comp); comp.connect(c.destination); window.__sonStade(c, m); const d = (await c.startRendering()).getChannelData(0);
     const rms = (a, z) => { let s = 0; for (let k = Math.round(a * SR); k < Math.round(z * SR); k++) s += d[k] * d[k]; return Math.sqrt(s / ((z - a) * SR)); }; let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v)); return { avant: rms(.6, 1.6), apres: rms(2.2, 3.2), pk }; });
-  check(sonRendu.avant > .005 && sonRendu.apres > 2 * sonRendu.avant && sonRendu.pk <= 1, 'son (rendu hors ligne) : ambiance, puis clameur après le but plus forte (' + sonRendu.avant.toFixed(3) + ' → ' + sonRendu.apres.toFixed(3) + '), sans saturer');
+  check(sonRendu.avant > .01 && sonRendu.apres > 2 * sonRendu.avant && sonRendu.pk <= 1, 'son (rendu hors ligne) : ambiance, puis clameur après le but plus forte (' + sonRendu.avant.toFixed(3) + ' → ' + sonRendu.apres.toFixed(3) + '), sans saturer');
   await pq.evaluate(() => { localStorage.setItem('son', 'non'); }); await pq.reload(); await pq.waitForTimeout(400);
-  check(await pq.locator('#intro').count() === 1 && await pq.locator('#intro .in-son').count() === 0, 'Paramètres « Son de l’animation : Non » : animation sans bouton de son');
+  check(await pq.locator('#intro').count() === 1 && !/pour le son/.test(await pq.locator('#intro .in-bas').innerText()), 'Paramètres « Son de l’animation : Non » : animation sans son');
+  await pq.click('#intro'); await pq.waitForTimeout(800);
+  check(await pq.locator('#intro').count() === 0, 'sans son : une touche passe l’animation');
+  {
+    const b2 = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), p2 = await b2.newPage({ viewport: { width: 390, height: 844 } });
+    await p2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await p2.goto(URL); await p2.waitForTimeout(700);
+    check(await p2.locator('#intro').getAttribute('data-son') === 'on', 'navigateur qui accepte le son sans toucher : le son part tout seul');
+    await b2.close();
+  }
   await pq.evaluate(() => { localStorage.removeItem('son'); });
   await pq.goto(URL + '&qr'); await pq.waitForTimeout(500);
   check(await pq.locator('#intro').count() === 1 && !/qr/.test(new globalThis.URL(pq.url()).search), '« ?qr » (QR code imprimé) : animation, « qr » retiré de l’adresse');
+  await pq.mouse.click(200, 400); await pq.waitForTimeout(300);
+  check(await pq.locator('#intro').count() === 1 && await pq.locator('#intro').getAttribute('data-son') === 'on', '1re touche (son bloqué) : le son part, l’animation reste');
   await pq.mouse.click(200, 400); await pq.waitForTimeout(800);
-  check(await pq.locator('#intro').count() === 0, 'une touche sur l’écran passe l’animation');
+  check(await pq.locator('#intro').count() === 0, '2e touche sur l’écran : l’animation est passée');
   await pq.evaluate(() => { location.hash = '#parametres'; }); await pq.waitForTimeout(300);
   await pq.click('[data-app=intro][data-v=non]'); await pq.reload(); await pq.waitForTimeout(400);
   check(await pq.locator('#intro').count() === 0, 'Paramètres → « Animation au lancement : Non » : plus d’animation');

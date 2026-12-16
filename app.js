@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-16.1';
+const VERSION='2026-12-16.2';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -86,8 +86,7 @@ function firebaseDB(fs){
 /* ---------- État ---------- */
 let S={g:{},p:{},v:{},f:{},j:{}},db=null,moi=null,local=true,ready=false;
 let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase (Firebase) : load | login | refus | erreur | gate | ok
-let cmDb=0,cmTr=0,cmRes=null;
-let reglages=null,reglErr=false,ppD=null,ppGid=null,ppNb='1',ppDb=0,ppTr=0,ppRes=null;
+let reglages=null,reglErr=false,ppD=null,ppGid=null,ppNb='1',ppDb=0,ppTr=0,ppRes=null,ppSrc=null;
 let vue=ld('vue')||'pronos';
 let gCache=false,gRecu=null; // grilles : seulement la mémoire du téléphone (pas de réponse du serveur) ? heure de réception
 let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null;
@@ -193,7 +192,7 @@ function probas(g){
   return Array.from({length:n},(_,i)=>{const p=P[i]||{},a=+p['1'],b=+p.N,c=+p['2'],t=a+b+c;
     return t>0&&a>=0&&b>=0&&c>=0?{'1':a/t,N:b/t,'2':c/t,nd:+p.nd||0,ne:+p.ne||0}:{'1':1/3,N:1/3,'2':1/3,nd:0,ne:0}})}
 // Prudent / Malin / Audacieux retirés à la demande de l'utilisateur (06/12/2026) : étiquettes gardées pour les anciennes lignes.
-const LIB={prudent:'Prudent',malin:'Malin',audacieux:'Audacieux',pmu:'PMU (ticket scanné)',perso:'selon tes pourcentages',hasard:'au hasard'};
+const LIB={prudent:'Prudent',malin:'Malin',audacieux:'Audacieux',pmu:'PMU (ticket scanné)',perso:'selon tes pourcentages',commun:'selon vos pourcentages en commun',hasard:'au hasard'};
 /* ---------- Scan d'un ticket du PMU ----------
    Gratuit : lecture du texte dans le téléphone (Tesseract.js, chargé depuis jsDelivr au premier scan seulement).
    Ticket Loto Foot (photo du 05/12/2026) : « Loto Foot 8 N° … », puis une ligne par match
@@ -449,8 +448,11 @@ const IC={
   flash:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
   mise:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.9 0-3 1-3 2.2 0 2.8 6 1.6 6 4.4 0 1.3-1.2 2.4-3 2.4-1.4 0-2.6-.6-3.2-1.6M12 6v2M12 16.8V18"/></svg>'};
 // Onglets d'une grille (demande de l'utilisateur, 06/12/2026 : « du design avec des onglets »)
-const VUES=[['pronos','Pronos',IC.pronos],['flash','Loto Flash',IC.flash],['mise','Mise et résultats',IC.mise]];
-const NOMS_VUES={prep:{pronos:'Pronos',flash:'Loto Flash',mise:'Infos'},jeux:{pronos:'Résultats',flash:'Loto Flash',mise:'Gains'}};
+IC.pct='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>';
+// Onglet « Pourcentages » séparé de Loto Flash (demande de l'utilisateur, 16/12/2026 : « c'est vraiment autre chose ») ; seulement dans Préparer
+const VUES=[['pronos','Pronos',IC.pronos],['pct','Pourcentages',IC.pct],['flash','Loto Flash',IC.flash],['mise','Mise et résultats',IC.mise]];
+const NOMS_VUES={prep:{pronos:'Pronos',pct:'Pourcent.',flash:'Loto Flash',mise:'Infos'},jeux:{pronos:'Résultats',flash:'Loto Flash',mise:'Gains'}};
+const vuesDe=r=>VUES.filter(([k])=>NOMS_VUES[r==='jeux'?'jeux':'prep'][k]);
 function viewGrid(g){
   const f=fOf(g),n=f.n,r=resOf(g),M=Array.isArray(g.matchs)?g.matchs:[],ST={};P.forEach(p=>ST[p.k]=stats(g,p.k));const rv=revealed(g.id);
   const tp=picks(g.id,'TANI'),jp=picks(g.id,'JULIEN');let agree=0;const nA=r.filter(x=>x==='A').length;
@@ -465,11 +467,12 @@ function viewGrid(g){
     <div class="big">${x.hits}<small>/${x.known||n}</small></div><p>${x.known<n?`bons sur ${x.known} résultat${x.known>1?'s':''} connu${x.known>1?'s':''}`:'bons résultats'}</p>
     <p>${multTxt(x)} · ${x.full?eur(x.mise):'incomplète'}</p>
     ${x.done?`<p>Lignes ${f.rangs.map(k=>`${k} bons : <b>${x.rg[k]}</b>`).join(' · ')}</p><p>${isC?'Gains':'Aurait rapporté'} : <b>${eur(x.gain)}</b></p>${isC?(played(g)?`<p>Bilan : <b class="${x.gain-x.mise>=0?'pos':'neg'}">${sgn(x.gain-x.mise)}</b></p>`:'<p>Grille marquée non jouée.</p>'):''}`:`<p>Rapports calculés une fois les ${n} résultats saisis.</p>`}`}</div>`}).join('');
-  const nf=flashOf(g.id,moi).lignes.length,V=VUES.some(([k])=>k===vue)?vue:'pronos';
-  const NV=NOMS_VUES[route()==='jeux'?'jeux':'prep'],ong=`<div class="ong" role="tablist" aria-label="Parties de la grille">${VUES.map(([k,l,ic])=>`<button role="tab" data-vue="${k}" aria-selected="${V===k}">${ic}<span>${NV[k]||l}</span>${k==='flash'&&nf?`<i class="nb">${nf}</i>`:''}</button>`).join('')}</div>`;
+  const nf=flashOf(g.id,moi).lignes.length,VV=vuesDe(route()),V=VV.some(([k])=>k===vue)?vue:'pronos';
+  const NV=NOMS_VUES[route()==='jeux'?'jeux':'prep'],ong=`<div class="ong" role="tablist" aria-label="Parties de la grille" style="--nv:${VV.length}">${VV.map(([k,l,ic])=>`<button role="tab" data-vue="${k}" aria-selected="${V===k}">${ic}<span>${NV[k]||l}</span>${k==='flash'&&nf?`<i class="nb">${nf}</i>`:''}</button>`).join('')}</div>`;
   const tete=`<div class="card tete">${g.alerte?`<p class="alerte"><b>Alerte</b> : ${esc(g.alerte)}</p>`:''}${g.numero?'':'<p class="pre"><b>Pré-liste</b> : la FDJ peut encore changer les matchs. Ajoute le numéro officiel dès qu’il sort.</p>'}${g.source==='fdj'?'<p class="leg" style="margin:0 0 8px">Grille récupérée automatiquement sur le site de la FDJ.</p>':''}
   <div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b>Exemple fictif</b> · ':''}Clôture ${fdate(g.date)}${g.heure?' à '+esc(g.heure):''}${nbL2(g)?` · ${nbL2(g)}/${n} matchs de Ligue 2`:''}${tp&&jp?` · d’accord sur ${agree}/${n} matchs`:''}</p></div><div class="chips">${P.map(chip).join('')}</div></div>${ong}</div>`;
   if(V==='flash')return tete+viewFlash(g);
+  if(V==='pct')return tete+viewPct(g);
   if(V==='mise')return tete+`<div class="two" style="margin-top:12px"><div class="card"><h2 style="font-size:28px;margin-bottom:12px">Mise et rapports</h2>
     <label>Qui a payé la grille commune ?</label><p class="leg" style="margin:2px 0 0">Seulement la grille commune. Les Loto Flash : chacun dit s’il a joué les siens dans l’onglet « À jouer ».</p><p class="leg" style="margin:2px 0 0">${equiTxt(equilibre())}</p><div class="sw" style="margin:6px 0 14px">${PAY.map(([k,l])=>`<button data-pay="${k}" aria-pressed="${(g.payeur||'')===k}">${l}</button>`).join('')}</div>
     <div class="fl"><label>Numéro officiel<input id="rn" inputmode="numeric" value="${esc(g.numero||'')}" placeholder="pré-liste"></label><label>Prix d’une combinaison<input id="rp" inputmode="decimal" value="${esc(g.prix??(CFG.PRIX_DEFAUT||1))}"></label>${f.rangs.map(k=>`<label>Rapport ${k} bons (€)<input id="rap${k}" data-rap="${k}" inputmode="decimal" value="${esc(rapOf(g,k))}" placeholder="officiel FDJ"></label>`).join('')}</div>
@@ -478,7 +481,7 @@ function viewGrid(g){
     <div class="row">${confirmDel?`<span>Supprimer la grille, ses pronos et ses flash ?</span><button class="danger" data-act="delok">Oui, supprimer</button><button data-act="delno">Non</button>`:'<button class="danger" data-act="del">Supprimer la grille</button>'}</div></div>
   <div class="card"><h2 style="font-size:28px;margin-bottom:12px">Résultat de la grille</h2><div class="pc">${cards}</div></div></div>`;
   return tete+`<div class="card" style="margin-top:12px"><div class="hd"><span>Match</span>${P.map(p=>`<span style="--x:${p.c}"><i></i>${p.k===moi?p.n+' (toi)':p.n}</span>`).join('')}<span>Résultat</span></div>
-  ${rows}${ft}${valBar(g)}</div>${rv?viewCommunPct(g):''}`;
+  ${rows}${ft}${valBar(g)}</div>${rv&&route()!=='jeux'&&!passee(g)?`<div class="card" style="margin-top:12px"><p style="margin:0">Pour remplir la grille commune avec vos pourcentages en commun : <button class="lien" data-vue="pct">onglet Pourcentages</button>.</p></div>`:''}`;
 }
 
 /* ---------- À jouer (12/12/2026) : ce qu'il faut recopier au PMU, et dire si on l'a joué ou non ----------
@@ -550,10 +553,7 @@ function viewFlash(g){
       return`<div class="fl8"><span class="k">${li+1}</span>${cells}<span class="sc">${s.known?s.hits+'/'+s.known:''}${s.full&&s.comb>1?`<small>${eur(s.mise)}</small>`:''}</span>${md?`<span class="md">Flash ${md}${inf.pr?` · chance estimée d’avoir tout bon : ${chance(inf.pr)}`:''}</span>`:''}${ed?`<button class="x" data-fldel="${li}" aria-label="Supprimer la ligne ${li+1}">Suppr.</button>`:''}${s.full&&!s.legal?`<span class="warn">${multTxt(s)} : la FDJ refuse cette ligne.</span>`:''}${pick}</div>`}).join(''):'<p class="empty" style="padding:4px 0">Aucune ligne flash.</p>'}</div>
     ${mien?valFlash(g,f):''}${ed?`${passee(g)?'<p class="leg" style="margin:10px 0 0">Grille clôturée : plus de génération de grilles. Tu peux toujours ajouter tes lignes à la main ou scanner ton ticket.</p>':''}
     <div class="row" style="margin-top:10px"><label class="scanbtn">Scanner un ticket du PMU<input type="file" id="scanFile" accept="image/*" hidden></label><button data-act="fladd">+ Ligne à la main</button><label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id,moi).prix)}" style="width:80px"></label></div>`:''}</div>`};
-  const I=g.probaInfo,P=probas(g),bien=P.filter(p=>p.nd>=5&&p.ne>=5).length;
-  const src=I&&I.n?`calculées par le robot le ${fjour(I.maj)} à ${fheure(I.maj)} d’après la forme des équipes (résultats officiels FDJ : ${I.n} matchs depuis le ${fdate(I.deb)} ; ${bien}/${n} match${bien>1?'s':''} où les deux équipes ont au moins 5 matchs connus)`:'pas encore calculées par le robot : 1 chance sur 3 pour chaque signe';
-  return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2>${route()==='jeux'?'<p class="sub">Les lignes de chacun et leurs résultats.</p>':`<p class="sub">Choisis le nombre de grilles, les doubles et les triples, ou ta mise. <b>Sans pourcentages</b> : grilles complètement au hasard, toutes différentes. <b>Avec tes pourcentages</b> : les combinaisons les plus probables d’après eux.</p>`}</div></div>
-  ${passee(g)||!ME.some(p=>p.k===moi)||route()==='jeux'?'':viewGen(g,src,flashJoue(g.id,moi))}
+  return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2>${route()==='jeux'?'<p class="sub">Les lignes de chacun et leurs résultats.</p>':`<p class="sub">Les lignes flash de chacun : à la main, ou en scannant ton ticket. Pour générer des grilles (au hasard ou selon vos pourcentages) : <button class="lien" data-vue="pct">onglet Pourcentages</button>.</p>`}</div></div>
   <div class="two" style="margin-top:0">${ME.map(col).join('')}</div></div>`;
 }
 
@@ -571,25 +571,6 @@ const pct1=x=>{if(!x||SG.every(s=>vide(x[s])))return null;const v=SG.map(s=>Math
 function ppCommun(g){const A=ppDe(g.id,'TANI'),B=ppDe(g.id,'JULIEN');
   return Array.from({length:nOf(g)},(_,i)=>{const t=pct1(A&&A[i]),j=pct1(B&&B[i]),L=[t,j].filter(Boolean);
     const m=L.length?Object.fromEntries(SG.map(s=>[s,L.reduce((a,x)=>a+x[s],0)/L.length])):{'1':1/3,N:1/3,'2':1/3};return{...m,t,j}})}
-function viewCommunPct(g){
-  const n=nOf(g),f=fOf(g),M=Array.isArray(g.matchs)?g.matchs:[],C=ppCommun(g),nb=C.filter(x=>x.t||x.j).length;
-  cmTr=Math.min(cmTr,maxTr(f));cmDb=Math.min(cmDb,maxDb(f,cmTr));
-  const pc=v=>Math.round(v*100);
-  const qui=x=>x.t&&x.j?`Tani ${SG.map(s=>pc(x.t[s])).join('/')} · Julien ${SG.map(s=>pc(x.j[s])).join('/')}`:x.t?'Tani seul':x.j?'Julien seul':'personne : 1 chance sur 3';
-  const rows=C.map((x,i)=>{const m=M[i]||{};return`<div class="cpr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}<small>${qui(x)}</small></span>${SG.map(s=>`<span class="cpv"><i>${s}</i>${pc(x[s])} %</span>`).join('')}</div>`}).join('');
-  const sel=(id,max,v)=>`<select id="${id}">${Array.from({length:max+1},(_,k)=>`<option value="${k}"${k===v?' selected':''}>${k}</option>`).join('')}</select>`;
-  const r=cmRes&&cmRes.gid===g.id?cmRes:null,com=picks(g.id,'COMMUNE')||[];
-  const res=r?`<div class="ppres"><div class="fl8"><span class="k">C</span>${r.c.map(v=>`<span class="b on ro" style="--x:var(--co)">${esc(sig(v))}</span>`).join('')}</div>
-    <p>Chance d’avoir les ${n} bons avec cette grille : <b>${chance(r.pr)||'quasi nulle'}</b>, d’après vos pourcentages en commun. Mise : <b>${eur(Math.pow(2,cmDb)*Math.pow(3,cmTr)*prixOf(g))}</b>.</p>
-    ${com.some(Boolean)?'<p class="warn">Elle remplacera la grille commune actuelle.</p>':''}
-    <div class="row"><button class="go" data-act="cmok">Mettre dans la grille commune</button><button data-act="cmno">Annuler</button></div></div>`:'';
-  return`<div class="card" style="margin-top:12px"><h2 style="font-size:26px">Grille commune selon vos pourcentages</h2>
-  <p class="sub">${nb?`Vos pourcentages (onglet Loto Flash) sont mis en commun : la moyenne des deux, match par match. ${nb}/${n} match${nb>1?'s':''} rempli${nb>1?'s':''} par au moins l’un de vous.`:'Ni Tani ni Julien n’a mis de pourcentages pour cette grille (onglet Loto Flash → « Pourcentages des matchs »).'}</p>
-  ${nb?`<div class="cpl">${rows}</div>
-  <div class="fl"><label>Triples${sel('cmTr',maxTr(f),cmTr)}</label><label>Doubles${sel('cmDb',maxDb(f,cmTr),cmDb)}</label></div>
-  <div class="row"><button class="go" data-act="cmcalc">Calculer la grille commune</button></div>${res}
-  <p class="leg">La grille prend les signes les plus probables d’après vos pourcentages en commun, puis place les triples et les doubles là où ils ajoutent le plus de chances. Ce n’est pas une prédiction.</p>`:''}</div>`;
-}
 function ppNorm(pp,n){return Array.from({length:n},(_,i)=>{const x=pp&&pp[i]||{},v=SG.map(s=>Math.max(0,+x[s]||0)),t=v[0]+v[1]+v[2];
   return t>0?{'1':v[0]/t,N:v[1]/t,'2':v[2]/t}:{'1':1/3,N:1/3,'2':1/3}})}
 // Pourcentages : vides par défaut (= grilles au hasard). Une case vide vaut 0 ; un match tout vide = 1 chance sur 3.
@@ -630,38 +611,58 @@ function grillesPerso(P,nb,d,t,deja){
   return{lignes:out,total}}
 const maxTr=f=>Math.max(...Object.keys(f.maxDoubles||{0:0}).map(Number));
 const maxDb=(f,t)=>(f.maxDoubles||{})[t]||0;
-function viewGen(g,src,seulPct){
-  if(!ppD||ppGid!==g.id){ppD=ppDepart(g);ppGid=g.id;ppRes=null}
-  const n=nOf(g),f=fOf(g),M=Array.isArray(g.matchs)?g.matchs:[],prix=flashOf(g.id,moi).prix;
+/* Onglet Pourcentages (demande de l'utilisateur, 16/12/2026) : 1. chacun met ses pourcentages ; 2. l'appli les met en commun
+   (moyenne, voir ppCommun) ; 3. elle génère les grilles selon la mise totale, les triples, les doubles et le nombre de grilles,
+   à partir de MES pourcentages, des pourcentages EN COMMUN, ou au hasard. Les grilles vont dans mes flash ; une seule grille
+   « en commun » peut aussi remplir la grille commune (une fois les deux pronos validés). */
+function srcEstim(g){const I=g.probaInfo,n=nOf(g),bien=probas(g).filter(p=>p.nd>=5&&p.ne>=5).length;
+  return I&&I.n?`calculées par le robot le ${fjour(I.maj)} à ${fheure(I.maj)} d’après la forme des équipes (résultats officiels FDJ : ${I.n} matchs depuis le ${fdate(I.deb)} ; ${bien}/${n} match${bien>1?'s':''} où les deux équipes ont au moins 5 matchs connus)`:'pas encore calculées par le robot : 1 chance sur 3 pour chaque signe'}
+const nbRemplis=pp=>pp?pp.filter(x=>pct1(x)).length:0;
+function srcDe(g){if(ppSrc)return ppSrc;const a=ppSaisis(ppD),b=nbRemplis(ppDe(g.id,other(moi)));return a&&b?'commun':a?'moi':b?'commun':'hasard'}
+function viewPct(g){
+  if(!ppD||ppGid!==g.id){ppD=ppDepart(g);ppGid=g.id;ppRes=null;ppSrc=null}
+  const n=nOf(g),f=fOf(g),M=Array.isArray(g.matchs)?g.matchs:[],prix=flashOf(g.id,moi).prix,o=other(moi),pc=v=>Math.round(v*100);
+  const mine=ppSaisis(ppD),nT=nbRemplis(ppDe(g.id,'TANI')),nJ=nbRemplis(ppDe(g.id,'JULIEN')),C=ppCommun(g),src=srcDe(g);
   ppTr=Math.min(ppTr,maxTr(f));ppDb=Math.min(ppDb,maxDb(f,ppTr));
   const cout=Math.pow(2,ppDb)*Math.pow(3,ppTr)*prix,nb=Math.max(0,Math.floor(num(ppNb)||0));
-  const pct=ppSaisis(ppD);
   const rows=ppD.map((x,i)=>{const m=M[i]||{},t=SG.reduce((a,s)=>a+(+x[s]||0),0),vd=SG.every(s=>vide(x[s]));
     return`<div class="ppr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}</span>${SG.map(s=>`<label>${s}<input id="pp${i}_${s}" data-pp="${i}" data-s="${s}" inputmode="numeric" value="${esc(x[s])}" aria-label="Match ${i+1}, ${s} en %"></label>`).join('')}<span class="ppt${vd||Math.round(t)===100?'':' warn'}">${vd?'–':Math.round(t)+' %'}</span></div>`}).join('');
-  const sel=(id,max,v)=>`<select id="${id}">${Array.from({length:max+1},(_,k)=>`<option value="${k}"${k===v?' selected':''}>${k}</option>`).join('')}</select>`;
-  const ppdH=`<details class="ppd"${pct?' open':''}><summary>Pourcentages des matchs (facultatif)</summary>
-    <p class="leg">Laisse vide pour des grilles au hasard. Si tu remplis, l’appli prend les combinaisons les plus probables d’après tes chiffres (un match laissé vide = 1 chance sur 3 pour chaque signe ; un total différent de 100 % est ramené à 100 %). Enregistrés avec tes flash de cette grille (visibles par ${pname(other(moi))}).</p>
+  const c1=`<div class="card pct" style="margin-top:12px"><h2><i class="et">1</i>Mes pourcentages</h2>
+    <p class="sub">Pour chaque match, ta chance (en %) de 1, N et 2. Enregistrés tout seuls, ${pname(o)} les voit. Un match laissé vide = 1 chance sur 3 ; un total différent de 100 % est ramené à 100 %.</p>
     <div class="ppl">${rows}</div>
-    <div class="row"><button data-act="ppestim">Remplir avec l’estimation de l’appli</button>${pct?'<button data-act="ppreset">Tout effacer (retour au hasard)</button>':''}</div>
-    <p class="leg">Estimation de l’appli : ${src}.</p></details>`;
-  // flash validés : plus de génération, mais les pourcentages restent modifiables (ils servent aussi à la grille commune)
-  if(seulPct)return`<div class="gen2"><p class="leg" style="margin:0 0 6px">Tes flash sont joués : pour en générer d’autres, touche « Modifier mes flash ».</p>${ppdH}</div>`;
-  const r=ppRes&&ppRes.gid===g.id?ppRes:null;
+    <div class="row"><button data-act="ppestim">Remplir avec l’estimation de l’appli</button>${mine?'<button data-act="ppreset">Tout effacer</button>':''}</div>
+    <p class="leg">Estimation de l’appli : ${srcEstim(g)}.</p></div>`;
+  const qui=x=>x.t&&x.j?`Tani ${SG.map(s=>pc(x.t[s])).join('/')} · Julien ${SG.map(s=>pc(x.j[s])).join('/')}`:x.t?'Tani seul':x.j?'Julien seul':'personne : 1 chance sur 3';
+  const crow=C.map((x,i)=>{const m=M[i]||{};return`<div class="cpr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}<small>${qui(x)}</small></span>${SG.map(s=>`<span class="cpv"><i>${s}</i>${pc(x[s])} %</span>`).join('')}</div>`}).join('');
+  const c2=`<div class="card pct" style="margin-top:12px"><h2><i class="et">2</i>Pourcentages en commun</h2>
+    <p class="sub">Tani : <b>${nT}/${n}</b> match${nT>1?'s':''} rempli${nT>1?'s':''} · Julien : <b>${nJ}/${n}</b> match${nJ>1?'s':''} rempli${nJ>1?'s':''}. La moyenne des deux, match par match ; un match rempli par un seul : ses chiffres.</p>
+    ${nT||nJ?`<details class="ppd"${nT&&nJ?' open':''}><summary>Voir les pourcentages en commun</summary><div class="cpl">${crow}</div></details>`:'<p class="empty" style="padding:4px 0">Personne n’a encore mis de pourcentages.</p>'}</div>`;
+  const sel=(id,max,v)=>`<select id="${id}">${Array.from({length:max+1},(_,k)=>`<option value="${k}"${k===v?' selected':''}>${k}</option>`).join('')}</select>`;
+  const SRC=[['moi','Mes pourcentages'],['commun','En commun'],['hasard','Au hasard']];
+  const manque=src==='moi'&&!mine?'Tu n’as pas encore mis de pourcentages (étape 1).':src==='commun'&&!nT&&!nJ?'Personne n’a encore mis de pourcentages.':src==='commun'&&!(nT&&nJ)?`Seuls les pourcentages de ${nT?'Tani':'Julien'} sont remplis : la moyenne attendra ceux de ${nT?'Julien':'Tani'}.`:'';
+  const bloque=src==='moi'&&!mine||src==='commun'&&!nT&&!nJ;
+  const r=ppRes&&ppRes.gid===g.id?ppRes:null,joue=flashJoue(g.id,moi),rv=revealed(g.id),com=picks(g.id,'COMMUNE')||[];
+  const dit=r&&(r.mode==='commun'?'vos pourcentages en commun':'tes pourcentages');
   const res=r?`<div class="ppres"><p><b>${r.lignes.length} grille${r.lignes.length>1?'s':''}</b> (${typeNom(r.type)}) pour <b>${eur(r.lignes.length*r.type.cout)}</b>.</p>
-    ${r.hasard?'<p>Grilles tirées <b>complètement au hasard</b> (aucun pourcentage saisi), toutes différentes. Touche « Générer » à nouveau pour un autre tirage.</p>':`<p>Chance d’avoir les ${n} bons avec l’une de ces grilles : <b>${chance(r.total)||'quasi nulle'}</b>${r.lignes.length>1?` (une seule grille : ${chance(r.lignes[0].pr)})`:''}, d’après tes pourcentages.</p>`}
+    ${r.mode==='hasard'?'<p>Grilles tirées <b>complètement au hasard</b>, toutes différentes. Touche « Générer » à nouveau pour un autre tirage.</p>':`<p>Chance d’avoir les ${n} bons avec l’une de ces grilles : <b>${chance(r.total)||'quasi nulle'}</b>${r.lignes.length>1?` (une seule grille : ${chance(r.lignes[0].pr)||'quasi nulle'})`:''}, d’après ${dit}.</p>`}
     ${r.lignes.length<r.voulu?`<p class="warn">Seulement ${r.lignes.length} grille${r.lignes.length>1?'s':''} différente${r.lignes.length>1?'s':''} possible${r.lignes.length>1?'s':''} : les autres seraient des doublons.</p>`:''}
     <div class="fx">${r.lignes.map((l,j)=>`<div class="fl8"><span class="k">${j+1}</span>${l.c.map(v=>`<span class="b on ro" style="--x:var(--co)">${esc(sig(v))}</span>`).join('')}</div>`).join('')}</div>
-    <div class="row"><button class="go" data-act="ppadd">Ajouter ces ${r.lignes.length} grille${r.lignes.length>1?'s':''} à mes flash</button><button data-act="ppno">Annuler</button></div></div>`:'';
-  return`<div class="gen2"><div class="fl">
-    <label>Nombre de grilles<input id="ppN" inputmode="numeric" value="${esc(ppNb)}"></label>
+    ${joue?'<p class="leg">Tes flash de cette grille sont marqués joués : pour en ajouter, touche d’abord « Modifier mes flash » dans l’onglet Loto Flash.</p>':''}
+    ${r.mode==='commun'&&r.lignes.length===1?(rv?`${com.some(Boolean)?'<p class="warn">« Mettre dans la grille commune » remplace la grille commune actuelle.</p>':''}`:'<p class="leg">La grille commune se remplit une fois vos deux pronos validés (onglet Pronos).</p>'):''}
+    <div class="row">${r.mode==='commun'&&r.lignes.length===1&&rv?'<button class="go" data-act="ppcom">Mettre dans la grille commune</button>':''}<button class="${r.mode==='commun'&&r.lignes.length===1&&rv?'':'go'}" data-act="ppadd"${joue?' disabled':''}>Ajouter ${r.lignes.length>1?'ces '+r.lignes.length+' grilles':'cette grille'} à mes flash</button><button data-act="ppno">Annuler</button></div></div>`:'';
+  const c3=`<div class="card pct" style="margin-top:12px"><h2><i class="et">3</i>Générer les grilles</h2>
+    ${passee(g)?'<p class="sub">Grille clôturée : plus de génération de grilles.</p>':`<p class="sub">À partir de :</p>
+    <div class="sw" style="margin:6px 0 10px">${SRC.map(([k,l])=>`<button data-ppsrc="${k}" aria-pressed="${src===k}">${l}</button>`).join('')}</div>
+    ${manque?`<p class="warn" style="margin:0 0 8px">${manque}</p>`:''}
+    <div class="fl">
+    <label>Mise totale (€)<input id="ppB" inputmode="decimal" value="${nb?String(Math.round(nb*cout*100)/100).replace('.',','):''}"></label>
     <label>Triples par grille${sel('ppTr',maxTr(f),ppTr)}</label>
     <label>Doubles par grille${sel('ppDb',maxDb(f,ppTr),ppDb)}</label>
-    <label>Mise totale (€)<input id="ppB" inputmode="decimal" value="${nb?String(Math.round(nb*cout*100)/100).replace('.',','):''}"></label></div>
-  <p class="sub" style="margin:6px 0">${nb?`${nb} grille${nb>1?'s':''} × ${eur(cout)} = <b>${eur(nb*cout)}</b>`:'Indique le nombre de grilles ou la mise.'} · avec ${ppTr} triple${ppTr>1?'s':''}, au plus ${maxDb(f,ppTr)} double${maxDb(f,ppTr)>1?'s':''} (limite FDJ). Changer la mise change le nombre de grilles.</p>
-  <p class="mode">${pct?'Mode : <b>selon tes pourcentages</b>':'Mode : <b>au hasard</b> (aucun pourcentage saisi)'}</p>
-${ppdH}
-  <div class="row"><button class="go" data-act="ppcalc"${nb?'':' disabled'}>Générer ${nb>1?'les '+nb+' grilles':'la grille'}</button><span class="danger" id="pperr"></span></div>${res}
-  <p class="leg">Ce n’est pas une prédiction : aucune grille ne garantit un gain. L’appli ne joue pas pour vous : recopiez les grilles au PMU ou dans l’appli FDJ. Une case d’une grille ajoutée se touche pour changer un signe.</p></div>`;
+    <label>Nombre de grilles<input id="ppN" inputmode="numeric" value="${esc(ppNb)}"></label></div>
+    <p class="sub" style="margin:6px 0">${nb?`${nb} grille${nb>1?'s':''} × ${eur(cout)} = <b>${eur(nb*cout)}</b>`:'Indique la mise ou le nombre de grilles.'} · avec ${ppTr} triple${ppTr>1?'s':''}, au plus ${maxDb(f,ppTr)} double${maxDb(f,ppTr)>1?'s':''} (limite FDJ). Changer la mise change le nombre de grilles.</p>
+    <div class="row"><button class="go" data-act="ppcalc"${nb&&!bloque?'':' disabled'}>Générer ${nb>1?'les '+nb+' grilles':'la grille'}</button><span class="danger" id="pperr"></span></div>${res}
+    <p class="leg">${src==='hasard'?'Au hasard : chaque signe a la même chance, triples et doubles sur des matchs tirés au sort.':'L’appli prend les combinaisons les plus probables d’après ces pourcentages, puis place les triples et les doubles là où ils ajoutent le plus de chances.'} Jamais deux fois la même grille, ni une grille déjà dans tes flash. Ce n’est pas une prédiction : aucune grille ne garantit un gain. L’appli ne joue pas pour vous : recopiez les grilles au PMU ou dans l’appli FDJ.</p>`}</div>`;
+  return c1+c2+c3;
 }
 
 // Mode aperçu (« ?apercu » dans l'adresse) : bien visible, pour ne pas le confondre avec la vraie appli (08/12/2026 : l'utilisateur
@@ -870,6 +871,7 @@ document.addEventListener('click',e=>{
   if(ds.catf!==undefined){catF=ds.catf;sv('catF',catF);render();return}
   if(ds.jouer){const id=ds.jouer;if(!S.g[id])return;setGrid(id,{choisie:true});sel=id;sv('selP',id);creating=false;vue='pronos';sv('vue',vue);flash('Grille ajoutée : à toi de faire tes pronos.');location.hash='#grille';return}
   if(ds.me&&local){if(ds.me===moi)return;flushAll().then(()=>{moi=ds.me;sv('moi',moi);db.setUser(moi);startData()});return}
+  if(ds.ppsrc){ppSrc=ds.ppsrc;ppRes=null;render();return}
   if(ds.vue){vue=ds.vue;sv('vue',vue);flEdit=null;render();return}
   if(ds.sel){ouvrir(ds.sel);return}
   if(ds.prep){if(ds.pv){vue=ds.pv;sv('vue',vue)}sel=ds.prep;sv('selP',sel);creating=false;flEdit=null;location.hash='#grille';render();return}
@@ -905,18 +907,16 @@ document.addEventListener('click',e=>{
   if(a==='razok'&&raz){const st=new Date().toISOString(),n=raz.sel.size;raz.sel.forEach(id=>{if(S.g[id]){S.g[id]={...S.g[id],horsRapports:st};save('grilles/'+id,{horsRapports:st},true)}});raz=null;render();flash(n?'Bilans remis à zéro ('+n+' grille'+(n>1?'s':'')+').':'Aucune grille choisie.');return}
   if(a==='razundo'){const st=derniereRaz();if(!st)return;let n=0;Object.keys(S.g).forEach(id=>{if(S.g[id].horsRapports===st){n++;S.g[id]={...S.g[id],horsRapports:null};save('grilles/'+id,{horsRapports:null},true)}});render();flash(n+' grille'+(n>1?'s':'')+' de nouveau dans les Bilans.');return}
   if(a==='appdef'){APP.forEach(([k])=>{try{localStorage.removeItem(k)}catch(e){}});appliquerApparence();render();flash('Apparence remise par défaut.');return}
-  if(a==='cmcalc'&&sel&&revealed(sel)){const g=G(sel),x=grillesPerso(ppCommun(g),1,cmDb,cmTr);if(x.lignes[0])cmRes={gid:sel,c:x.lignes[0].c,pr:x.lignes[0].pr};render();return}
-  if(a==='cmok'&&sel&&cmRes&&cmRes.gid===sel&&revealed(sel)){setPick('COMMUNE',cmRes.c.slice());cmRes=null;flash('Grille commune remplie avec vos pourcentages.');return}
-  if(a==='cmno'){cmRes=null;render();return}
+  if(a==='ppcom'&&sel&&ppRes&&ppRes.gid===sel&&ppRes.mode==='commun'&&ppRes.lignes.length===1&&revealed(sel)){const c=ppRes.lignes[0].c.slice();ppRes=null;setPick('COMMUNE',c);flash('Grille commune remplie avec vos pourcentages en commun (onglet Pronos).');return}
   if(a==='ppreset'&&sel){const key=sel+'_'+moi;if(S.f[key]){const d={...S.f[key]};delete d.pp;S.f[key]=d;save('flash/'+key,d)}ppD=null;ppRes=null;render();return}
   if(a==='ppestim'&&sel){ppD=ppEstim(G(sel));ppRes=null;const key=sel+'_'+moi;S.f[key]={...(S.f[key]||{g:sel,j:moi,lignes:[]}),pp:ppD.map(x=>({...x}))};save('flash/'+key,S.f[key]);render();return}
-  if((a==='ppcalc'||a==='ppadd')&&sel&&flashJoue(sel,moi))return;
+  if(a==='ppadd'&&sel&&flashJoue(sel,moi))return;
   if(a==='ppcalc'&&sel&&ppD){const g=G(sel);if(passee(g))return;const prix=flashOf(sel,moi).prix,nb=Math.min(200,Math.floor(num(ppNb)||0)),type={d:ppDb,t:ppTr,cout:Math.pow(2,ppDb)*Math.pow(3,ppTr)*prix};
     if(!nb){document.getElementById('pperr').textContent='Indique le nombre de grilles.';return}
-    const deja=flashOf(sel,moi).lignes,hasard=!ppSaisis(ppD);
-    const x=hasard?grillesHasard(nOf(g),nb,ppDb,ppTr,deja):grillesPerso(ppNorm(ppD,nOf(g)),nb,ppDb,ppTr,deja);ppRes={gid:sel,type,lignes:x.lignes,total:x.total||0,voulu:nb,hasard};render();return}
-  if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel){const F=flashOf(sel,moi);ppRes.lignes.forEach(l=>{F.lignes.push(l.c.slice());F.info.push(ppRes.hasard?{mode:'hasard'}:{mode:'perso',pr:l.pr})});const nb=ppRes.lignes.length;ppRes=null;
-    setFlash(F.lignes,undefined,F.info);flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' à tes flash : valide-les quand tu les as jouées.');return}
+    const deja=flashOf(sel,moi).lignes,mode=srcDe(g);if(mode==='moi'&&!ppSaisis(ppD))return;
+    const x=mode==='hasard'?grillesHasard(nOf(g),nb,ppDb,ppTr,deja):grillesPerso(mode==='commun'?ppCommun(g):ppNorm(ppD,nOf(g)),nb,ppDb,ppTr,deja);ppRes={gid:sel,type,lignes:x.lignes,total:x.total||0,voulu:nb,mode};render();return}
+  if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel){const F=flashOf(sel,moi);ppRes.lignes.forEach(l=>{F.lignes.push(l.c.slice());F.info.push(ppRes.mode==='hasard'?{mode:'hasard'}:{mode:ppRes.mode==='commun'?'commun':'perso',pr:l.pr})});const nb=ppRes.lignes.length;ppRes=null;
+    setFlash(F.lignes,undefined,F.info);flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' à tes flash (onglet Loto Flash) : valide-les quand tu les as jouées.');return}
   if(a==='secours'){copieSecours();return}
   if(a==='chmaj'){chercherMaj(true);return}
   if(a==='maj'){majApp();return}
@@ -954,8 +954,6 @@ document.addEventListener('change',e=>{const t=e.target;
     db.set('reglages/commun',{limite:v},{merge:true}).then(()=>flash(v?'Limite enregistrée.':'Limite retirée.'),e=>flash(e&&e.code==='permission-denied'?'Refusé : les règles Firebase doivent être mises à jour pour la limite.':'Échec de l’enregistrement, réessaie.'));render();return}
   if(t.id==='ppN'){const v=num(t.value);ppNb=v?String(Math.min(200,Math.floor(v))):'';ppRes=null;render();return}
   if(t.id==='ppB'){const v=num(t.value),c=Math.pow(2,ppDb)*Math.pow(3,ppTr)*flashOf(sel,moi).prix;ppNb=v?String(Math.min(200,Math.floor(v/c+1e-9))):'';if(v&&v<c)flash('Mise trop petite : une grille coûte '+eur(c)+'.');ppRes=null;render();return}
-  if(t.id==='cmTr'){cmTr=+t.value||0;cmRes=null;render();return}
-  if(t.id==='cmDb'){cmDb=+t.value||0;cmRes=null;render();return}
   if(t.id==='ppTr'){ppTr=+t.value||0;ppRes=null;render();return}
   if(t.id==='ppDb'){ppDb=+t.value||0;ppRes=null;render();return}
   if(t.dataset&&t.dataset.pp!==undefined&&sel&&ppD){const v=t.value.trim()===''?'':num(t.value);if(v===null||v>100){flash('Pourcentage entre 0 et 100.');render();return}
@@ -1002,9 +1000,9 @@ function intro(){
   const AC=window.AudioContext||window.webkitAudioContext,sonOk=!!AC&&ld('son')!=='non';
   const el=document.createElement('div');el.id='intro';el.setAttribute('aria-hidden','true');
   el.innerHTML=`<canvas class="in-cv"></canvas><div class="in-ecran"><span class="in-horloge">89:47</span><b class="in-but">BUT !</b><div class="in-t"><b class="in-titre">LOTO FOOT</b><small class="in-sous">Tani &amp; Julien</small></div></div>
-  <div class="in-bas">${sonOk?'<button type="button" class="in-son">🔊 Activer le son</button>':''}<div class="in-barre"><i></i></div><p>Touche l’écran pour passer</p></div>`;
+  <div class="in-bas"><div class="in-barre"><i></i></div><p>Touche l’écran pour passer</p></div>`;
   document.body.appendChild(el);
-  const cv=el.querySelector('canvas'),g=cv.getContext('2d'),ecran=el.querySelector('.in-ecran'),horloge=el.querySelector('.in-horloge'),barre=el.querySelector('.in-barre i'),btnSon=el.querySelector('.in-son');
+  const cv=el.querySelector('canvas'),g=cv.getContext('2d'),ecran=el.querySelector('.in-ecran'),horloge=el.querySelector('.in-horloge'),barre=el.querySelector('.in-barre i');
   const W=Math.max(1,innerWidth),H=Math.max(1,innerHeight),dpr=Math.min(2,window.devicePixelRatio||1);
   cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
   ecran.style.top=Math.round(H*.115)+'px';
@@ -1100,37 +1098,84 @@ function intro(){
     for(let Y=Math.floor(Yb/.12)*.12;Y<=Ya;Y+=.12)ligne(24,u=>pt(-Xm+2*Xm*u,Y))};
 
   let t0=performance.now(),dern=t0,raf=0,etatEcran='';
-  // ---- Son (Web Audio) ----
+  // ---- Son (Web Audio), refait le 16/12/2026 : l'ancien public (bruit filtré qui « respire ») sonnait comme du vent.
+  // Maintenant : des dizaines de voix (son de gorge + voyelles a, o, è, eu), un écho de stade, des applaudissements,
+  // des sifflets de supporters, puis le coup de sifflet de l'arbitre. Tout est calculé (aucun enregistrement). ----
   let ac=null,maitre=null,sonActif=false;
   const bruit=ac=>{const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b};
-  const planifier=(ac,maitre)=>{const T=ac.currentTime+.05,B=bruit(ac),src=(off)=>{const s=ac.createBufferSource();s.buffer=B;s.loop=true;s.start(T,off||0);s.stop(T+DUREE+1);return s};
-    const env=(p,pts)=>{p.setValueAtTime(0,T);pts.forEach(([t,v])=>p.linearRampToValueAtTime(v,T+t))};
-    // public : plusieurs bandes de bruit filtré, chacune qui « respire » (murmure), + couche « aaah » (voyelles) pour la clameur
-    const foule=ac.createGain();foule.connect(maitre);env(foule.gain,[[.6,.16],[TK,.18],[TI,.34],[TI+.5,1],[3.4,.9],[4.8,.42],[DUREE,.3]]);
-    [320,520,850,1300,2100].forEach((fq,i)=>{const s=src(rnd(0,1.9)),bp=ac.createBiquadFilter(),gn=ac.createGain(),lfo=ac.createOscillator(),lg=ac.createGain();
-      bp.type='bandpass';bp.frequency.value=fq;bp.Q.value=.9;gn.gain.value=[.9,.8,.6,.4,.25][i];lfo.frequency.value=rnd(.25,1.6);lg.gain.value=gn.gain.value*.45;
-      lfo.connect(lg);lg.connect(gn.gain);lfo.start(T);lfo.stop(T+DUREE+1);s.connect(bp);bp.connect(gn);gn.connect(foule)});
-    const cri=ac.createGain();cri.connect(maitre);env(cri.gain,[[TI,0],[TI+.35,.7],[3.6,.6],[4.9,.15]]);
-    [[730,6],[1150,7],[2500,9]].forEach(([fq,q])=>{const s=src(rnd(0,1.9)),bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=fq;bp.Q.value=q;s.connect(bp);bp.connect(cri)});
-    // frappe lointaine
+  // écho d'un stade : bruit qui s'éteint en ~2,5 s, adouci (les aigus s'éteignent plus vite)
+  const echoStade=ac=>{const sr=ac.sampleRate,n=Math.round(sr*2.6),b=ac.createBuffer(2,n,sr);
+    for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){const t=i/sr,k=.25+.7*Math.exp(-t*1.2);lp+=k*((Math.random()*2-1)-lp);d[i]=lp*Math.exp(-t*2.4)*(t<.02?t/.02:1)}}
+    return b};
+  // applaudissements : des centaines de petits claquements au hasard (calculés une fois)
+  const claps=(ac,dur,par)=>{const sr=ac.sampleRate,n=Math.round(sr*dur),b=ac.createBuffer(2,n,sr);
+    for(let c=0;c<2;c++){const d=b.getChannelData(c),nb=Math.round(dur*par);for(let k=0;k<nb;k++){const a=Math.floor(Math.random()*(n-800)),v=.3+Math.random()*.7,tau=sr*(.004+Math.random()*.006);
+      for(let i=0;i<700;i++)d[a+i]+=(Math.random()*2-1)*v*Math.exp(-i/tau)}}
+    return b};
+  const planifier=(ac,maitre)=>{const T=ac.currentTime+.05,B=bruit(ac),FIN=T+DUREE+1;
+    const sortie=ac.createGain(),sec=ac.createGain(),rev=ac.createConvolver(),hum=ac.createGain(),doux=ac.createBiquadFilter();
+    doux.type='lowpass';doux.frequency.value=5200;sortie.gain.value=1.5;sortie.connect(doux);doux.connect(maitre);
+    rev.buffer=echoStade(ac);sec.gain.value=.55;hum.gain.value=.75;sec.connect(sortie);hum.connect(rev);rev.connect(sortie);
+    const vers=(nd,pan,s,h)=>{const p=ac.createStereoPanner?ac.createStereoPanner():null;if(p){p.pan.value=pan;nd.connect(p);nd=p}const a=ac.createGain(),b=ac.createGain();a.gain.value=s;b.gain.value=h;nd.connect(a);nd.connect(b);a.connect(sec);b.connect(hum)};
+    // son de gorge : harmoniques qui baissent comme une vraie voix
+    const re=new Float32Array(48),im=new Float32Array(48);for(let k=1;k<48;k++)im[k]=1/Math.pow(k,1.25);const gorge=ac.createPeriodicWave(re,im);
+    // voyelles (formants F1 F2 F3, valeurs moyennes d'une voix d'homme)
+    const VOY=[[730,1090,2440],[570,840,2410],[530,1840,2480],[500,1400,2400]];
+    const bus=[];VOY.forEach(F=>[-.7,0,.7].forEach(pan=>{const e=ac.createGain(),o=ac.createGain();e.gain.value=1;
+      F.forEach((f,j)=>{const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f*rnd(.95,1.05);bp.Q.value=[6,9,12][j];const g2=ac.createGain();g2.gain.value=[1.6,.9,.45][j];e.connect(bp);bp.connect(g2);g2.connect(o)});
+      vers(o,pan,.5,1);bus.push(e)}));
+    // le public : 42 voix. Avant le but : on parle (syllabes au hasard) ; au tir : « ooooh » qui monte ; au but : tout le monde crie, la voix monte.
+    for(let v=0;v<42;v++){const o=ac.createOscillator(),gv=ac.createGain(),vib=ac.createOscillator(),vg=ac.createGain();
+      o.setPeriodicWave(gorge);const f0=v%5===0?rnd(190,260):rnd(100,165);
+      o.frequency.setValueAtTime(f0,T);o.frequency.setValueAtTime(f0,T+TK+.15);o.frequency.linearRampToValueAtTime(f0*rnd(1.12,1.3),T+TI-.05);
+      o.frequency.linearRampToValueAtTime(f0*rnd(1.6,2),T+TI+rnd(.12,.3));o.frequency.linearRampToValueAtTime(f0*rnd(1.45,1.75),T+3.6);o.frequency.linearRampToValueAtTime(f0*rnd(1.2,1.4),T+DUREE);
+      vib.frequency.value=rnd(4.5,7);vg.gain.value=f0*rnd(.012,.03);vib.connect(vg);vg.connect(o.frequency);
+      const p=gv.gain;p.setValueAtTime(0,T);let t=rnd(0,.4);
+      while(t<TK+.2){const d=rnd(.1,.28),a=rnd(.05,.1);p.setValueAtTime(0,T+t);p.linearRampToValueAtTime(a,T+t+.03);p.linearRampToValueAtTime(a*.6,T+t+d);p.linearRampToValueAtTime(0,T+t+d+.04);t+=d+.04+rnd(.08,.6)}
+      const dep=TK+.2+rnd(0,.35);p.setValueAtTime(0,T+Math.max(t,dep));p.linearRampToValueAtTime(rnd(.1,.16),T+TI-.03);
+      const cri=TI+rnd(.03,.22),fort=rnd(.18,.3);p.linearRampToValueAtTime(fort,T+cri+.08);
+      for(let u=cri+.3;u<DUREE-.2;u+=rnd(.25,.6)){const dec=u<3.4?1:Math.max(.25,1-(u-3.4)/2.2);p.linearRampToValueAtTime(fort*dec*rnd(.55,1),T+u);
+        if(u>2.6&&Math.random()<.18){p.linearRampToValueAtTime(0,T+u+.05);u+=rnd(.1,.3);p.linearRampToValueAtTime(0,T+u)}}
+      p.linearRampToValueAtTime(fort*.2,T+DUREE+.3);
+      o.connect(gv);gv.connect(bus[v%bus.length]);o.start(T);vib.start(T);o.stop(FIN);vib.stop(FIN)}
+    // souffle des voix (rend les cris moins « électroniques »)
+    bus.forEach((e,i)=>{const s=ac.createBufferSource(),g2=ac.createGain();s.buffer=B;s.loop=true;g2.gain.setValueAtTime(.004,T);g2.gain.linearRampToValueAtTime(.006,T+TI);g2.gain.linearRampToValueAtTime(.035,T+TI+.25);g2.gain.linearRampToValueAtTime(.02,T+DUREE);
+      s.connect(g2);g2.connect(e);s.start(T,rnd(0,1.9));s.stop(FIN)});
+    // rumeur lointaine (très basse : c'était elle qui faisait « vent »)
+    {const s=ac.createBufferSource(),lp=ac.createBiquadFilter(),g2=ac.createGain();s.buffer=B;s.loop=true;lp.type='lowpass';lp.frequency.value=700;
+      g2.gain.setValueAtTime(0,T);g2.gain.linearRampToValueAtTime(.05,T+.5);g2.gain.linearRampToValueAtTime(.07,T+TI);g2.gain.linearRampToValueAtTime(.12,T+TI+.3);g2.gain.linearRampToValueAtTime(.07,T+DUREE);
+      s.connect(lp);lp.connect(g2);vers(g2,0,.2,1);s.start(T);s.stop(FIN)}
+    // applaudissements après le but
+    {const s=ac.createBufferSource(),bp=ac.createBiquadFilter(),g2=ac.createGain();s.buffer=claps(ac,DUREE-TI,260);bp.type='bandpass';bp.frequency.value=1600;bp.Q.value=.7;
+      g2.gain.setValueAtTime(0,T+TI);g2.gain.linearRampToValueAtTime(.3,T+TI+.6);g2.gain.linearRampToValueAtTime(.4,T+3.4);g2.gain.linearRampToValueAtTime(.18,T+DUREE);
+      s.connect(bp);bp.connect(g2);g2.connect(sec);g2.connect(hum);s.start(T+TI);s.stop(FIN)}
+    // sifflets de supporters (doigts dans la bouche) : quelques-uns, à droite et à gauche
+    for(let k=0;k<7;k++){const t=TI+rnd(.4,2.8),d=rnd(.35,.8),o=ac.createOscillator(),g2=ac.createGain(),f=rnd(1900,3200);
+      o.frequency.setValueAtTime(f*.85,T+t);o.frequency.linearRampToValueAtTime(f,T+t+.08);o.frequency.linearRampToValueAtTime(f*rnd(.9,1.08),T+t+d);
+      g2.gain.setValueAtTime(0,T+t);g2.gain.linearRampToValueAtTime(rnd(.012,.025),T+t+.05);g2.gain.linearRampToValueAtTime(0,T+t+d);o.connect(g2);vers(g2,rnd(-.9,.9),.3,1);o.start(T+t);o.stop(T+t+d+.05)}
+    // frappe du ballon, puis ballon dans le filet
     const choc=(t,f1,f2,dur,vol,brut)=>{const o=ac.createOscillator(),gn=ac.createGain();o.frequency.setValueAtTime(f1,T+t);o.frequency.exponentialRampToValueAtTime(f2,T+t+dur);
-      gn.gain.setValueAtTime(0,T+t);gn.gain.linearRampToValueAtTime(vol,T+t+.005);gn.gain.exponentialRampToValueAtTime(.001,T+t+dur);o.connect(gn);gn.connect(maitre);o.start(T+t);o.stop(T+t+dur+.05);
+      gn.gain.setValueAtTime(0,T+t);gn.gain.linearRampToValueAtTime(vol,T+t+.005);gn.gain.exponentialRampToValueAtTime(.001,T+t+dur);o.connect(gn);gn.connect(sec);o.start(T+t);o.stop(T+t+dur+.05);
       if(brut){const s=ac.createBufferSource(),hp=ac.createBiquadFilter(),gb=ac.createGain();s.buffer=B;hp.type='highpass';hp.frequency.value=brut[0];
-        gb.gain.setValueAtTime(0,T+t);gb.gain.linearRampToValueAtTime(brut[1],T+t+.01);gb.gain.exponentialRampToValueAtTime(.001,T+t+brut[2]);s.connect(hp);hp.connect(gb);gb.connect(maitre);s.start(T+t,rnd(0,1));s.stop(T+t+brut[2]+.05)}};
-    choc(TK-.03,110,50,.16,.18,[1200,.05,.04]);
-    choc(TI,150,65,.14,.45,[1800,.45,.45]); // ballon dans le filet + froissement du filet
-    // coup de sifflet de l'arbitre
-    const sif=(t,dur)=>{const gn=ac.createGain(),lp=ac.createBiquadFilter(),v=ac.createOscillator(),vg=ac.createGain();lp.type='lowpass';lp.frequency.value=4500;
-      gn.gain.setValueAtTime(0,T+t);gn.gain.linearRampToValueAtTime(.09,T+t+.02);gn.gain.setValueAtTime(.09,T+t+dur-.06);gn.gain.linearRampToValueAtTime(0,T+t+dur);
-      v.frequency.value=32;vg.gain.value=70;v.connect(vg);v.start(T+t);v.stop(T+t+dur+.05);
-      [2850,2910].forEach(fq=>{const o=ac.createOscillator();o.type='triangle';o.frequency.value=fq;vg.connect(o.frequency);o.connect(lp);o.start(T+t);o.stop(T+t+dur+.05)});lp.connect(gn);gn.connect(maitre)};
-    sif(3.15,.55)};
-  const demarrerSon=()=>{if(sonActif||!ac)return;sonActif=true;if(btnSon)btnSon.remove();el.dataset.son='on';t0=performance.now();balRaz();flashs=[];planifier(ac,maitre)};
+        gb.gain.setValueAtTime(0,T+t);gb.gain.linearRampToValueAtTime(brut[1],T+t+.01);gb.gain.exponentialRampToValueAtTime(.001,T+t+brut[2]);s.connect(hp);hp.connect(gb);gb.connect(sec);s.start(T+t,rnd(0,1));s.stop(T+t+brut[2]+.05)}};
+    choc(TK-.03,110,50,.16,.35,[1200,.08,.04]);
+    choc(TI,150,65,.14,.6,[1800,.5,.4]);
+    // coup de sifflet de l'arbitre (sifflet à bille : note aiguë qui « roule » ~ 30 fois par seconde), bien au-dessus du public
+    const sif=(t,dur,vol)=>{const gn=ac.createGain(),v=ac.createOscillator(),vg=ac.createGain(),am=ac.createGain(),ag=ac.createGain();
+      gn.gain.setValueAtTime(0,T+t);gn.gain.linearRampToValueAtTime(vol,T+t+.015);gn.gain.setValueAtTime(vol,T+t+dur-.05);gn.gain.linearRampToValueAtTime(0,T+t+dur);
+      v.frequency.value=rnd(28,34);vg.gain.value=110;ag.gain.value=.3;am.gain.value=.7;v.connect(vg);v.connect(ag);ag.connect(am.gain);v.start(T+t);v.stop(T+t+dur+.05);
+      [[3050,1],[6100,.12]].forEach(([fq,a])=>{const o=ac.createOscillator(),oa=ac.createGain();o.frequency.setValueAtTime(fq*.94,T+t);o.frequency.linearRampToValueAtTime(fq,T+t+.05);vg.connect(o.frequency);oa.gain.value=a;o.connect(oa);oa.connect(am);o.start(T+t);o.stop(T+t+dur+.05)});
+      const s=ac.createBufferSource(),bp=ac.createBiquadFilter(),sg=ac.createGain();s.buffer=B;bp.type='bandpass';bp.frequency.value=3000;bp.Q.value=3;sg.gain.value=.15;s.connect(bp);bp.connect(sg);sg.connect(am);s.start(T+t,rnd(0,1));s.stop(T+t+dur+.05);
+      am.connect(gn);vers(gn,.15,1,.35)};
+    sif(TI+.75,.6,.2)};
+  const demarrerSon=()=>{if(sonActif||!ac)return;sonActif=true;el.dataset.son='on';const p=el.querySelector('.in-bas p');if(p)p.textContent='Touche l’écran pour passer';t0=performance.now();balRaz();flashs=[];planifier(ac,maitre)};
   window.__sonStade=planifier; // pour les tests : rendu hors ligne du son
+  // Son mis d'office (demande de l'utilisateur, 16/12/2026) : il part tout seul quand le navigateur l'accepte (Chrome : appli
+  // installée ou site souvent ouvert). Sinon (iPhone : toujours), la PREMIÈRE touche sur l'écran lance le son et reprend
+  // l'animation au début ; la touche suivante la passe. Aucun bouton.
   if(sonOk){try{ac=new AC();maitre=ac.createGain();const comp=ac.createDynamicsCompressor();maitre.gain.value=.85;maitre.connect(comp);comp.connect(ac.destination);
     if(ac.state==='running')setTimeout(demarrerSon,0);else{const p=ac.resume();if(p&&p.then)p.then(()=>{if(ac&&ac.state==='running'&&performance.now()-t0<400)demarrerSon()}).catch(()=>{})}}catch(e){ac=null}}
-  if(btnSon&&ac)btnSon.addEventListener('click',e=>{e.stopPropagation();const p=ac.resume();(p&&p.then?p:Promise.resolve()).then(demarrerSon).catch(()=>{})});
-  else if(btnSon)btnSon.remove();
+  if(ac)setTimeout(()=>{if(!sonActif&&ac&&el.isConnected){const p=el.querySelector('.in-bas p');if(p)p.textContent='Touche l’écran pour le son'}},450);
 
   // ---- Image par image ----
   balRaz();
@@ -1164,7 +1209,7 @@ function intro(){
   const fin=()=>{if(el.classList.contains('out'))return;el.classList.add('out');cancelAnimationFrame(raf);
     if(ac){try{maitre.gain.cancelScheduledValues(ac.currentTime);maitre.gain.setValueAtTime(maitre.gain.value,ac.currentTime);maitre.gain.linearRampToValueAtTime(0,ac.currentTime+.5)}catch(e){}setTimeout(()=>{try{ac.close()}catch(e){}ac=null},700)}
     setTimeout(()=>{el.remove();const b=document.querySelector('.brand .ballon');if(b){b.style.animation='none';void b.offsetWidth;b.style.animation=''}},600)}; // le ballon de l'en-tête rebondit ensuite
-  el.addEventListener('click',fin);
+  el.addEventListener('click',()=>{if(ac&&!sonActif){const p=ac.resume();(p&&p.then?p:Promise.resolve()).then(demarrerSon).catch(fin);return}fin()});
   setTimeout(()=>{if(performance.now()-t0>(DUREE+3)*1000)fin()},(DUREE+8)*1000); // filet de sécurité si l'image s'arrête (appli en arrière-plan)
   window.__introTemps=()=>(performance.now()-t0)/1000; // pour les captures des tests
   raf=requestAnimationFrame(image);
