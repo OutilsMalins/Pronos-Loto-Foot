@@ -114,13 +114,16 @@ const flap = $("flap");
    Roue : COUPS tours ; chaque cadeau peut être gardé ou refusé tant qu'il reste des tours ; la case « libre » en ajoute 2, une fois.
    Boîtes : une seule boîte, résultat définitif.
    tirage = {jeu, r: cadeau, m: métier, fini, coups, libre, refus[]} ou {jeu, r, m, fini, boites[], b} */
-const ESSAI = /[?&]essai\b/.test(location.search), CLE = "cadeau-tirage-2", COUPS = D.coups;
+const ESSAI = /[?&]essai\b/.test(location.search), CLE = "cadeau-tirage-3", COUPS = D.coups;
 let tirage = null, choisie = -1;
 const caseDe = r => CASES.findIndex(x=>x.r===r);
 const relire = () => { if (!ESSAI && !tirage) try { const t=JSON.parse(localStorage.getItem(CLE)); if (t && caseDe(t.r)>=0) tirage=t } catch {} return tirage };
 const garde = () => { if (!ESSAI) try { localStorage.setItem(CLE, JSON.stringify(tirage)) } catch {} };
 const hasardVrai = n => { const b=new Uint32Array(1), max=2**32-2**32%n; do crypto.getRandomValues(b); while (b[0]>=max); return b[0]%n };
 const metier = i => CASES[i].metiers ? hasardVrai(CASES[i].metiers.length) : 0;
+/* le vrai nom d'un lot surprise (r2) n'apparaît que s'il est sorti */
+const nom = r => { const x=CASES[caseDe(r)]; return x.r2 && tirage && (tirage.r===r || tirage.refus?.includes(r)) ? x.r2 : r };
+const etiquettes = () => document.querySelectorAll("#wheel textPath").forEach((e,i)=>e.textContent=nom(CASES[i].r));
 const numero = () => caseDe(tirage.r);
 const libre = () => !!tirage && !!CASES[numero()].libre;
 const aJouer = () => !tirage || libre();
@@ -128,7 +131,7 @@ const pluriel = n => n+(n>1?" coups":" coup");
 const jeu = () => $("main").dataset.jeu;
 
 function affiche() {
-  const j=jeu(), t=tirage; let s;
+  const j=jeu(), t=tirage; let s; etiquettes();
   if (j==="menu") s = D.menu.note;
   else if (t?.fini) s = j==="boites" ? "Voilà ce que cachaient les boîtes." : "Le sort a parlé.\nRésultat définitif.";
   else if (j==="boites") s = choisie<0 ? "Une seule boîte, un seul coup.\nTouche celle qui t'attire." : "Celle-là ? Tu es sûre ?\nTu peux encore changer.";
@@ -158,7 +161,7 @@ function dessineBoites() {
   const t = tirage?.jeu==="boites" ? tirage : null, nb = D.boites.length;
   $("grille").className = t ? "fini" : choisie>=0 ? "vise" : "";
   $("grille").innerHTML = [0,1,2].map(l=>`<div class="rang">${[0,1,2].map(k=>{ const i=l*3+k; if (i>=nb) return ""; const r=t?.boites[i];
-    return `<button class="boite${(t?t.b:choisie)===i?" moi":""}" data-i="${i}" aria-label="Boîte ${i+1}${r?" : "+esc(r):""}" style="--d:${(i*.37%1).toFixed(2)}s"${t?" tabindex=-1":""}>${boite(i, r?CASES[caseDe(r)].i:"")}<span>${r?esc(r):""}</span></button>` }).join("")}</div>`).join("");
+    return `<button class="boite${(t?t.b:choisie)===i?" moi":""}" data-i="${i}" aria-label="Boîte ${i+1}${r?" : "+esc(nom(r)):""}" style="--d:${(i*.37%1).toFixed(2)}s"${t?" tabindex=-1":""}>${boite(i, r?CASES[caseDe(r)].i:"")}<span>${r?esc(nom(r)):""}</span></button>` }).join("")}</div>`).join("");
 }
 $("grille").onclick = e => { const b=e.target.closest(".boite"); if (!b || busy || relire()) return; wake(); choisie=+b.dataset.i; dessineBoites(); affiche(); beep(520+choisie*40,.12,"triangle",.16) };
 function ouvreBoite() {
