@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>La roue de Noël d'Iris</title>
+<meta name="robots" content="noindex,nofollow">
+<!-- Roue de Noël offerte à Iris (23/12/2026). Page indépendante de l'appli Loto Foot : supprimer le dossier noel/ suffit pour la retirer. Polices libres (OFL) : Shrikhand, Rubik. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Shrikhand;src:url(shrikhand.woff2);font-display:swap}
+@font-face{font-family:Rubik;font-weight:500;src:url(rubik-500.woff2);font-display:swap}
+@font-face{font-family:Rubik;font-weight:700;src:url(rubik-700.woff2);font-display:swap}
+:root{color-scheme:light;--red:#d3202a;--snow:#f4fafc;--ink:#0f4433;--sun:#ffc61a;--sky:#b5e2ee;--white:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--red);color:var(--white);font:500 17px/1.4 Rubik,system-ui,sans-serif;overflow:hidden}
+h1,.answer{font-family:Shrikhand,Georgia,serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+button{font:700 18px/1 Rubik,system-ui,sans-serif;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:focus-visible{outline:4px solid var(--white);outline-offset:4px}
+</style>
+</head>
+<body>
+<style>
+main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;padding:22px 16px 26px;position:relative;text-align:center;overflow:hidden}
+h1{font-size:clamp(32px,9vw,50px)}
+header p{margin:8px 0 0}
+main>*{position:relative}
+#sol{position:absolute;left:0;bottom:0;width:100%;height:27%}
+#neige{position:absolute;inset:0}
+#neige i{position:absolute;top:-12px;border-radius:50%;background:#fff;animation:fall linear infinite}
+@keyframes fall{to{transform:translate(30px,105vh)}}
+#stage{position:relative;width:min(94vw,58vh,560px);flex:none}
+#stage svg{display:block;width:100%;height:auto;overflow:visible}
+#wheel{position:relative;touch-action:none;cursor:grab;will-change:transform;border-radius:50%}
+#stand,#rim{position:absolute;inset:0;pointer-events:none}
+#flap{transform-origin:0 -226px}
+.b:nth-child(odd){animation:blink 1s steps(1) infinite}
+.b:nth-child(even){animation:blink 1s steps(1) -.5s infinite}
+@keyframes blink{50%{fill:#ff8f1a}}
+#go{background:var(--sun);color:var(--ink);font:400 27px/1 Shrikhand,Georgia,serif;padding:17px 38px 19px;border-radius:99px;box-shadow:0 7px 0 var(--ink);transition:transform .1s,box-shadow .1s}
+#go:active{transform:translateY(6px);box-shadow:0 1px 0 var(--ink)}
+#go:disabled{opacity:1;filter:none;transform:translateY(6px);box-shadow:0 1px 0 var(--ink)}
+#son{position:absolute;right:12px;bottom:26px;width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff;padding:12px}
+#son svg{display:block;width:24px;height:24px}
+#son[aria-pressed=false] .on{display:none}#son[aria-pressed=true] .off{display:none}
+@media(max-height:560px){header p{display:none}#stage{width:min(94vw,52vh)}}
+</style>
+<main id="main">
+  <svg id="sol" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26Q90-14 210 18T400 8V200H0Z" fill="#dcebf0"/><path d="M0 44Q130 10 250 40T400 30V200H0Z" fill="#f4fafc"/></svg>
+  <div id="neige" aria-hidden="true"></div>
+  <header>
+    <h1>Joyeux Noël Iris !</h1>
+    <p>Lance la roue, une surprise t'attend.</p>
+  </header>
+  <div id="stage">
+    <svg id="stand" viewBox="-240 -240 480 480" aria-hidden="true">
+      <path d="M-26 0H26L120 292H-120Z" fill="#0f4433"/><path d="M26 0L120 292H40Z" fill="#0a3024"/>
+      <ellipse cx="0" cy="296" rx="215" ry="13" fill="#c3dae2"/>
+      <path d="M-120 292-98 226H98L120 292Z" fill="#0f4433"/><path d="M40 292 26 226H98L120 292Z" fill="#0a3024"/>
+      <g transform="translate(-214 212)"><path d="M0 20H78V84H0Z" fill="#ffc61a"/><path d="M54 20H78V84H54Z" fill="#eda90d"/><path d="M-5 8H83V24H-5Z" fill="#ffd451"/><path d="M31 8H47V84H31Z" fill="#d3202a"/><path d="M39 8C22-22-6-10 8 2 16 8 30 8 39 8 48 8 62 8 70 2 84-10 56-22 39 8Z" fill="#d3202a"/></g>
+      <g transform="translate(140 228)"><path d="M0 16H64V68H0Z" fill="#0f4433"/><path d="M44 16H64V68H44Z" fill="#0a3024"/><path d="M-4 6H68V20H-4Z" fill="#17543f"/><path d="M25 6H38V68H25Z" fill="#fff"/><path d="M31 6C18-18-6-8 6 1 13 6 24 6 31 6 38 6 50 6 57 1 69-8 44-18 31 6Z" fill="#fff"/></g>
+    </svg>
+    <svg id="wheel" viewBox="-240 -240 480 480" aria-hidden="true"></svg>
+    <svg id="rim" viewBox="-240 -240 480 480" aria-hidden="true">
+      <circle r="38" fill="#0f4433"/><circle r="29" fill="#ffc61a"/><path d="M0-19 5.6-6.2 19-5 9 4.400 12 18 0 11-12 18-9 4.400-19-5-5.600-6.200Z" fill="#d3202a"/>
+      <g id="flap"><path d="M-22-246Q0-262 22-246L4-192Q0-185-4-192Z" fill="#0f4433"/><path d="M-12-241Q0-250 12-241L0-201Z" fill="#fff"/></g>
+    </svg>
+  </div>
+  <button id="go">Tourner !</button>
+  <button id="son" aria-label="Son" aria-pressed="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9Z" fill="currentColor"/><path class="on" d="M16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="off" d="m17 9.500 5 5m0-5-5 5"/></svg>
+  </button>
+</main>
+
+<style>
+#res{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:24px;text-align:center;overflow:hidden;visibility:hidden;clip-path:circle(0 at 50% 24%);transition:clip-path .7s cubic-bezier(.7,0,.2,1),visibility 0s .7s;background:var(--c);color:var(--t)}
+#res.open{visibility:visible;clip-path:circle(150% at 50% 24%);transition:clip-path .7s cubic-bezier(.7,0,.2,1),visibility 0s}
+#rays{position:absolute;width:220vmax;height:220vmax;left:50%;top:50%;margin:-110vmax;background:repeating-conic-gradient(var(--r) 0 12deg,transparent 12deg 24deg);animation:turn 40s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+#res>*{position:relative}#res>#rays{position:absolute}
+.answer{font-size:clamp(44px,13.500vw,104px);max-width:11ch;overflow-wrap:break-word;outline:0}
+.open .answer{animation:pop .7s .25s cubic-bezier(.2,1.700,.4,1) both}
+@keyframes pop{from{transform:scale(.2) rotate(-14deg);opacity:0}}
+#more{font-size:20px;margin:0;max-width:26ch}
+#again{background:var(--t);color:var(--c);padding:18px 30px;border-radius:99px}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<section id="res" role="dialog" aria-modal="true" aria-labelledby="ans">
+  <div id="rays"></div>
+  <h2 class="answer" id="ans" tabindex="-1"></h2>
+  <p id="more"></p>
+  <button id="again">Relancer la roue</button>
+</section>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script>
+{
+/* ====== À PERSONNALISER : [texte sur la roue, grande surprise, petite phrase] ====== */
+const CASES = [
+  ["Câlin",     "Bon pour un câlin géant",     "À réclamer tout de suite."],
+  ["Film",      "Tu choisis le film",          "Et personne n'a le droit de râler."],
+  ["Vaisselle", "Zéro vaisselle",              "Aujourd'hui, les autres s'en chargent."],
+  ["Dessert",   "Ton dessert préféré",         "Dis lequel, on s'en occupe."],
+  ["Vœu",       "Fais un vœu",                 "Ferme les yeux et garde-le secret."],
+  ["Défi",      "Chante un chant de Noël",     "À fond, sans te cacher."],
+  ["Petit déj", "Petit déj au lit",            "Servi sur un plateau, un matin de ton choix."],
+  ["Jackpot",   "Jackpot, Iris !",             "Relance la roue : tu gagnes deux fois."]
+];
+/* ================================================================================ */
+const COL = [["#ffc61a","#0f4433","#ffd451"],["#ffffff","#0f4433","#eef6f3"],["#0f4433","#ffffff","#17543f"],["#b5e2ee","#0f4433","#c9ebf4"]];
+const $ = i => document.getElementById(i), N = CASES.length, STEP = 360/N, TAU = Math.PI*2;
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const pt = (r,d) => { const a=(d-90)*Math.PI/180; return (r*Math.cos(a)).toFixed(1)+" "+(r*Math.sin(a)).toFixed(1) };
+const esc = s => s.replace(/[&<>"']/g, c => "&#"+c.charCodeAt(0)+";");
+const colour = i => COL[(N%4===1 && i===N-1) ? 1 : i%4];
+
+$("wheel").innerHTML = '<circle r="226" fill="#0f4433"/>' +
+  CASES.map((c,i) => { const a=i*STEP-STEP/2, k=colour(i);
+    return `<path d="M0 0L${pt(200,a)}A200 200 0 0 1 ${pt(200,a+STEP)}Z" fill="${k[0]}"/>
+    <text transform="rotate(${i*STEP-90})" x="174" y="9" text-anchor="end" font-family="Shrikhand,Georgia,serif" font-size="25" fill="${k[1]}">${esc(c[0])}</text>` }).join("") +
+  '<circle r="200" fill="none" stroke="#0f4433" stroke-width="5"/><g>' +
+  Array.from({length:N*3},(_,i)=>`<circle class="b" r="6" transform="translate(${pt(213,(i+.5)*360/(N*3))})" fill="#fff"/>`).join("") + '</g>';
+
+$("neige").innerHTML = Array.from({length:26},()=>{const z=4+Math.random()*7;return `<i style="left:${Math.random()*100}%;width:${z}px;height:${z}px;opacity:${.5+Math.random()*.5};animation-duration:${7+Math.random()*9}s;animation-delay:-${Math.random()*16}s"></i>`}).join("");
+
+/* ---- son ---- */
+let ac, sound = true;
+try { sound = localStorage.getItem("roue-son") !== "non" } catch {}
+const showSound = () => $("son").setAttribute("aria-pressed", sound);
+showSound();
+$("son").onclick = () => { sound = !sound; showSound(); try { localStorage.setItem("roue-son", sound?"oui":"non") } catch {} };
+const wake = () => { try { ac ??= new (window.AudioContext||window.webkitAudioContext)(); ac.resume()?.catch?.(()=>{}) } catch {} };
+function beep(f, d, type="triangle", v=.12, t=0) {
+  if (!sound || !ac) return;
+  const o=ac.createOscillator(), g=ac.createGain(), s=ac.currentTime+t;
+  o.type=type; o.frequency.value=f; g.gain.setValueAtTime(v,s); g.gain.exponentialRampToValueAtTime(.001,s+d);
+  o.connect(g).connect(ac.destination); o.start(s); o.stop(s+d);
+}
+
+/* ---- roue ---- */
+let rot = 0, busy = false, kick = 0, lastPeg = 0;
+const flap = document.querySelector("#flap");
+function setRot(r) {
+  rot = r; $("wheel").style.transform = `rotate(${r}deg)`;
+  const peg = Math.floor((r+STEP/2)/STEP);
+  if (peg !== lastPeg) { lastPeg = peg; kick = -24; beep(820,.05,"square",.05) }
+}
+function spin(dir=1, force=1) {
+  if (busy) return;
+  busy = true; $("go").disabled = true; wake();
+  const win = crypto.getRandomValues(new Uint32Array(1))[0] % N;
+  const from = rot, mod = x => ((x%360)+360)%360;
+  const aim = -win*STEP + (Math.random()-.5)*STEP*.76;
+  const turns = Math.round(5+2*force);
+  const to = dir>0 ? from+mod(aim-from)+360*turns : from-mod(from-aim)-360*turns;
+  if (calm) { setRot(to); return setTimeout(()=>reveal(win),300) }
+  const T = 5200+900*force; let t0;
+  requestAnimationFrame(function f(t) {
+    t0 ??= t; const p = Math.min(1,(t-t0)/T);
+    setRot(from+(to-from)*(1-(1-p)**4));
+    kick *= .8; flap.style.transform = `rotate(${kick*dir}deg)`;
+    if (p<1) requestAnimationFrame(f);
+    else { flap.style.transform=""; setTimeout(()=>reveal(win),450) }
+  });
+}
+$("go").onclick = () => spin();
+
+let drag = null;
+const angle = e => { const b=$("stage").getBoundingClientRect(); return Math.atan2(e.clientY-b.top-b.height/2, e.clientX-b.left-b.width/2)*180/Math.PI };
+$("wheel").onpointerdown = e => { if (busy) return; wake(); $("wheel").setPointerCapture(e.pointerId); drag={a:angle(e),t:e.timeStamp,v:0,sum:0} };
+$("wheel").onpointermove = e => {
+  if (!drag) return;
+  const a=angle(e); let d=a-drag.a; if (d>180) d-=360; if (d<-180) d+=360;
+  const dt=Math.max(1,e.timeStamp-drag.t);
+  drag.v=drag.v*.5+(d/dt)*.5; drag.sum+=Math.abs(d); drag.a=a; drag.t=e.timeStamp; setRot(rot+d);
+};
+$("wheel").onpointerup = e => {
+  if (!drag) return; const {v,sum,t}=drag; drag=null;
+  if (sum<4) spin();
+  else if (Math.abs(v)>.08 && e.timeStamp-t<120) spin(Math.sign(v), Math.min(2,Math.abs(v)));
+};
+$("wheel").onpointercancel = () => drag=null;
+
+/* ---- réponse ---- */
+function reveal(i) {
+  const [c,t,r]=colour(i), s=$("res").style;
+  s.setProperty("--c",c); s.setProperty("--t",t); s.setProperty("--r",r);
+  $("ans").textContent=CASES[i][1]; $("more").textContent=CASES[i][2];
+  $("res").classList.add("open"); $("main").inert=true; $("ans").focus({preventScroll:true});
+  [523,659,784,1047].forEach((f,k)=>beep(f,.35,"triangle",.16,k*.1));
+  try { navigator.vibrate?.([60,40,120]) } catch {}
+  if (!calm) { burst(.5,.24,110); setTimeout(()=>{burst(0,.75,60,1);burst(1,.75,60,-1)},450) }
+}
+$("again").onclick = () => { $("res").classList.remove("open"); $("main").inert=false; busy=false; $("go").disabled=false; $("go").focus({preventScroll:true}) };
+
+/* ---- confettis et ouverture : les carrés du QR code qui explosent ---- */
+const cv=$("fx"), g=cv.getContext("2d"); let W,H,bits=[],run=false,intro=null;
+const size=()=>{const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)};
+size(); addEventListener("resize",size);
+const TINT=["#ffc61a","#d3202a","#b5e2ee","#ffffff","#0f4433"];
+function burst(x,y,n,side=0) {
+  for (let i=0;i<n;i++) { const a=side? -Math.PI/2+side*(.25+Math.random()*.6) : Math.random()*TAU, v=(side?13:4)+Math.random()*13;
+    bits.push({x:x*W,y:y*H,vx:Math.cos(a)*v,vy:Math.sin(a)*v-(side?5:4),s:7+Math.random()*9,r:Math.random()*6,w:(Math.random()-.5)*.3,f:Math.random()*6,c:TINT[i%5]}) }
+  start();
+}
+function start(){ if(!run){run=true;prev=0;requestAnimationFrame(tick)} }
+let prev=0;
+function tick(now) {
+  const k=prev?Math.min(3,(now-prev)/16.7):1; prev=now;
+  g.clearRect(0,0,W,H);
+  if (intro) {
+    intro.t0??=now; const t=now-intro.t0;
+    g.fillStyle="#fff"; g.fillRect(0,0,W,H);
+    if (t<1150) for (const m of intro.m) { const p=Math.max(0,Math.min(1,(t-m.d)/200)), z=intro.u*p*(t>950?1-(t-950)/900:1);
+      g.fillStyle="#0f4433"; g.fillRect(m.x+(intro.u-z)/2,m.y+(intro.u-z)/2,z+.5,z+.5) }
+    else {
+      if (!intro.boom) { intro.boom=true;
+        for (const m of intro.m) { const dx=m.x-W/2, dy=m.y-H/2, l=Math.hypot(dx,dy)||1, v=5+Math.random()*15;
+          bits.push({x:m.x,y:m.y,vx:dx/l*v,vy:dy/l*v-3,s:intro.u*(.9+Math.random()*.7),r:0,w:(Math.random()-.5)*.4,f:0,c:TINT[Math.random()*5|0]}) } }
+      const p=Math.min(1,(t-1150)/650);
+      g.globalCompositeOperation="destination-out"; g.beginPath(); g.arc(W/2,H/2,Math.hypot(W,H)*.52*p*p,0,TAU); g.fill();
+      g.globalCompositeOperation="source-over";
+      if (p===1) intro=null;
+    }
+  }
+  bits=bits.filter(b=>b.y<H+40);
+  for (const b of bits) {
+    b.vx*=.985**k; b.vy=b.vy*.985**k+.32*k; b.x+=b.vx*k; b.y+=b.vy*k; b.r+=b.w*k; b.f+=.12*k;
+    g.save(); g.translate(b.x,b.y); g.rotate(b.r); g.scale(1,Math.cos(b.f)); g.fillStyle=b.c; g.fillRect(-b.s/2,-b.s/2,b.s,b.s); g.restore();
+  }
+  if (bits.length||intro) requestAnimationFrame(tick); else { run=false; g.clearRect(0,0,W,H) }
+}
+if (!calm) {
+  const n=25,u=Math.min(W,H)*.7/n,m=[];
+  const eye=(x,y)=>{ for(const [a,b] of [[0,0],[n-7,0],[0,n-7]]){const i=x-a,j=y-b; if(i>=-1&&i<=7&&j>=-1&&j<=7) return i>=0&&i<7&&j>=0&&j<7&&(i%6===0||j%6===0||(i>1&&i<5&&j>1&&j<5))} return null };
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++) if(eye(x,y)??Math.random()<.48) m.push({x:W/2+(x-n/2)*u,y:H/2+(y-n/2)*u,d:Math.random()*450});
+  intro={m,u}; start();
+}
+}
+</script>
+</body>
+</html>
