@@ -40,6 +40,35 @@ function note(f, d, type="triangle", v=.12, s=ac?.currentTime, out=sortie, f2) {
   o.connect(g).connect(out); o.start(s); o.stop(s+d+.02);
 }
 const beep = (f,d,type,v,t=0) => ac && note(f,d,type,v,ac.currentTime+t);
+/* clac de la languette sur un clou : choc de bois, plus sourd et plus fort quand la roue ralentit */
+let dernierClac = 0;
+function clac(vite) {
+  if (!ac || ac.currentTime-dernierClac < .034) return;
+  const s = dernierClac = ac.currentTime, h = .94+Math.random()*.12, v = mix(.34,.13,vite);
+  bruit(s,.028,v*1.5,"bandpass",2600*h); note(1150*h,.045,"triangle",v*.8,s,sortie,620*h); note(330*h,.07,"sine",v*.9,s,sortie,190);
+}
+/* souffle de la roue, qui suit sa vitesse */
+let vent;
+function souffler(q) {
+  if (!ac) return;
+  if (!vent) { bruit(ac.currentTime,.01,.001,"lowpass",300); const n=ac.createBufferSource(), f=ac.createBiquadFilter(), k=ac.createGain(); n.buffer=souffle; n.loop=true; f.type="bandpass"; f.Q.value=.7; k.gain.value=0; n.connect(f).connect(k).connect(sortie); n.start(); vent={n,f,k} }
+  vent.k.gain.setTargetAtTime(q*.13,ac.currentTime,.06); vent.f.frequency.setTargetAtTime(250+q*900,ac.currentTime,.06);
+  if (q===0) { const v=vent; vent=null; v.n.stop(ac.currentTime+.4) }
+}
+/* roulement de tambour qui monte, puis fanfare de cuivres, cymbale et carillon */
+function roulement(d) { if (ac) for (let t=0,k=0;t<d;t+=.052,k++) { const v=mix(.02,.11,(t/d)**2)*(k%2?.8:1), s=ac.currentTime+t; bruit(s,.075,v,"bandpass",1900); note(185,.06,"triangle",v*.7,s,sortie,150) } }
+function cuivre(f,s,d,v) {
+  const l=ac.createBiquadFilter(), k=ac.createGain(); l.type="lowpass"; l.Q.value=1; l.frequency.setValueAtTime(f*1.5,s); l.frequency.linearRampToValueAtTime(f*5,s+.07); l.frequency.exponentialRampToValueAtTime(f*2.2,s+d);
+  k.gain.setValueAtTime(.0001,s); k.gain.linearRampToValueAtTime(v,s+.035); k.gain.setValueAtTime(v*.85,s+d*.65); k.gain.exponentialRampToValueAtTime(.0006,s+d+.12); l.connect(k).connect(sortie);
+  for (const z of [-6,5]) { const o=ac.createOscillator(); o.type="sawtooth"; o.frequency.value=f; o.detune.value=z; o.connect(l); o.start(s); o.stop(s+d+.15) }
+}
+function fanfare() {
+  if (!ac) return; const s=ac.currentTime+.02;
+  bruit(s,1.6,.2,"highpass",5200); note(65,.5,"sine",.4,s,sortie,45);
+  for (const [t,d,...m] of [[0,.13,67,72,76],[.17,.13,67,72,76],[.34,.13,67,72,76],[.51,.34,69,72,77],[.89,.2,71,74,79],[1.13,1.3,72,76,79,84]]) m.forEach(x=>cuivre(hz(x-12),s+t,d,.075));
+  bruit(s+1.13,2,.22,"highpass",4800); note(65,.7,"sine",.4,s+1.13,sortie,45);
+  [84,88,91,96,91,96,100].forEach((m,i)=>note(hz(m),.9,"sine",.09,s+1.25+i*.09));
+}
 let souffle;
 function bruit(s, d, v, type, fr, out=sortie) {
   if (!ac) return;
@@ -68,44 +97,58 @@ function jouer() {
 function taire() { if (musique) { clearInterval(musique.boucle); musique.gain.setTargetAtTime(0,ac.currentTime,.35); const m=musique; setTimeout(()=>m.disconnect(),2500); musique=null } }
 
 /* ---------- roue ---------- */
-const COL = [["#ffc61a","#0f4433","#ffd451"],["#ffffff","#0f4433","#eef6f3"],["#0f4433","#ffffff","#17543f"],["#b5e2ee","#0f4433","#c9ebf4"]];
+const COL = [["#c9151f","#ffffff","#d9303a","#e8404a","#a30d17"],["#fff6e0","#8d1019","#ffecc4","#ffffff","#f6dfae"],["#0f5a41","#ffffff","#17694e","#1f7d5c","#0a412e"],["#ffc531","#5a1a08","#ffd45e","#ffe08a","#f0a615"]];
 const pt = (r,d) => { const a=(d-90)*Math.PI/180; return (r*Math.cos(a)).toFixed(1)+" "+(r*Math.sin(a)).toFixed(1) };
-const esc = s => s.replace(/[&<>"']/g, c => "&#"+c.charCodeAt(0)+";"), colour = i => COL[i%4];
-$("wheel").innerHTML = '<circle r="226" fill="#0f4433"/>' +
-  CASES.map((c,i) => { const a=i*STEP-STEP/2, k=colour(i);
-    return `<path d="M0 0L${pt(200,a)}A200 200 0 0 1 ${pt(200,a+STEP)}Z" fill="${k[0]}"/>
-    <text transform="rotate(${i*STEP-90})" x="174" y="9" text-anchor="end" font-family="Shrikhand,Georgia,serif" font-size="25" fill="${k[1]}">${esc(c.r)}</text>` }).join("") +
-  '<circle r="200" fill="none" stroke="#0f4433" stroke-width="5"/><g>' +
-  Array.from({length:N*3},(_,i)=>`<circle class="b" r="6" transform="translate(${pt(213,(i+.5)*360/(N*3))})" fill="#fff"/>`).join("") + '</g>';
+const esc = s => s.replace(/[&<>"']/g, c => "&#"+c.charCodeAt(0)+";"), colour = i => COL[i%COL.length];
+$("wheel").innerHTML = "<defs>" + COL.map((k,i)=>`<radialGradient id="k${i}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="203"><stop offset=".15" stop-color="${k[3]}"/><stop offset=".7" stop-color="${k[0]}"/><stop offset="1" stop-color="${k[4]}"/></radialGradient>`).join("") + `<path id="arc" d="M${pt(166,-STEP/2)}A166 166 0 0 1 ${pt(166,STEP/2)}"/></defs>` +
+  CASES.map((x,i) => `<g transform="rotate(${i*STEP})"><path d="M0 0L${pt(204,-STEP/2)}A204 204 0 0 1 ${pt(204,STEP/2)}Z" fill="url(#k${i%COL.length})"/>
+    <text fill="${colour(i)[1]}"><textPath href="#arc" startOffset="50%">${esc(x.r)}</textPath></text><g transform="translate(0 -117) scale(.86)">${x.i}</g></g>`).join("") +
+  CASES.map((x,i) => `<path d="M0 0L${pt(204,(i+.5)*STEP)}" stroke="#7a4a0c" stroke-width="5"/><path d="M0 0L${pt(204,(i+.5)*STEP)}" stroke="#ffd96b" stroke-width="2.600"/>`).join("") +
+  Array.from({length:24},(_,i)=>`<g transform="translate(${pt(196,(i+.5)*15)})"><circle r="4.600" fill="#5c3507"/><circle r="3.300" cx="-.5" cy="-.5" fill="#ffe184"/></g>`).join("");
+$("lampes").innerHTML = Array.from({length:32},(_,i)=>`<circle class="b" r="5" stroke-width="5" transform="translate(${pt(219,(i+.5)*11.25)})"/>`).join("");
 $("neige").innerHTML = Array.from({length:26},()=>{const z=4+Math.random()*7;return `<i style="left:${Math.random()*100}%;width:${z}px;height:${z}px;opacity:${.5+Math.random()*.5};animation-duration:${7+Math.random()*9}s;animation-delay:-${Math.random()*16}s"></i>`}).join("");
 
-let rot = 0, busy = false, kick = 0, lastPeg = 0, tour = 0;
-const flap = $("flap"), TOURS = D.ordre.length;
-const phrase = () => { const n=TOURS-tour; return n>1 ? `Encore ${n} tours avant ton vrai cadeau.` : n===1 ? "Dernier tour : c'est ton vrai cadeau !" : "Ton cadeau est trouvé. Tu peux rejouer pour rire." };
-$("reste").textContent = `Tu as ${TOURS} tours. Le dernier, c'est ton vrai cadeau.`;
+let vitesse = 0, rot = 0, busy = false, kick = 0, lastPeg = 0;
+const flap = $("flap");
+/* Un seul tirage : le résultat est gardé dans le téléphone. « ?essai » dans l'adresse = essai, rien n'est gardé. */
+const ESSAI = /[?&]essai\b/.test(location.search), CLE = "cadeau-tirage";
+let tirage = null;
+const relire = () => { if (!ESSAI && !tirage) try { const t=JSON.parse(localStorage.getItem(CLE)); if (t && CASES.some(x=>x.r===t.r)) tirage=t } catch {} return tirage };
+const hasardVrai = n => { const b=new Uint32Array(1), max=2**32-2**32%n; do crypto.getRandomValues(b); while (b[0]>=max); return b[0]%n };
+const numero = () => CASES.findIndex(x=>x.r===tirage.r);
+function affiche() {
+  $("reste").textContent = tirage ? "Le sort a parlé.\nTirage unique, résultat définitif." : ESSAI ? "ESSAI : ce tirage ne compte pas." : "Un seul tour, un seul tirage.\nCe que tu gagnes, tu l'as vraiment.";
+  $("go").textContent = tirage ? "Mon cadeau" : "Tourner !";
+}
 function setRot(r) {
   rot = r; $("wheel").style.transform = `rotate(${r}deg)`;
-  const peg = Math.floor((r+STEP/2)/STEP);
-  if (peg !== lastPeg) { lastPeg = peg; kick = -24; beep(820,.05,"square",.05) }
+  const peg = Math.floor(r/15);
+  if (peg !== lastPeg) { lastPeg = peg; kick = -26; clac(vitesse) }
 }
 function spin(dir=1, force=1) {
   if (busy) return;
+  if (relire()) { busy = true; wake(); setRot(-numero()*STEP); return reveal(numero()) }
   busy = true; $("go").disabled = true; wake();
-  const win = tour<TOURS ? D.ordre[tour] : crypto.getRandomValues(new Uint32Array(1))[0] % N; tour++;
+ const win = hasardVrai(N), M = CASES[win].metiers;
+  tirage = {r:CASES[win].r, m:M ? hasardVrai(M.length) : 0};
+  if (!ESSAI) try { localStorage.setItem(CLE, JSON.stringify(tirage)) } catch {}
   const from = rot, mod = x => ((x%360)+360)%360, aim = -win*STEP + (Math.random()-.5)*STEP*.7;
-  const turns = Math.round(5+2*force)*360, to = dir>0 ? from+mod(aim-from)+turns : from-mod(from-aim)-turns;
+  const turns = Math.round(6+2*force)*360, to = dir>0 ? from+mod(aim-from)+turns : from-mod(from-aim)-turns;
   if (calm) { setRot(to); return setTimeout(()=>reveal(win),300) }
-  const T = 4800+900*force; let t0;
+  const T = 8200+900*force; let t0, tambour = false; $("stage").classList.add("tourne");
   requestAnimationFrame(function f(t) {
-    t0 ??= t; const p = Math.min(1,(t-t0)/T);
+    t0 ??= t; const p = Math.min(1,(t-t0)/T); vitesse = (1-p)**3; souffler(p<1?vitesse:0);
+    if (p>.68 && !tambour) { tambour = true; roulement(T*.32/1000) }
     setRot(from+(to-from)*(1-(1-p)**4)); kick *= .8; flap.style.transform = `rotate(${kick*dir}deg)`;
-    if (p<1) requestAnimationFrame(f); else { flap.style.transform=""; setTimeout(()=>reveal(win),450) }
+    if (p<1) requestAnimationFrame(f); else { flap.style.transform=""; $("stage").classList.remove("tourne"); setTimeout(()=>reveal(win),650) }
   });
 }
+if (relire()) setRot(-numero()*STEP);
+affiche();
 $("go").onclick = () => spin();
 let drag = null;
 const angle = e => { const b=$("stage").getBoundingClientRect(); return Math.atan2(e.clientY-b.top-b.height/2, e.clientX-b.left-b.width/2)*180/Math.PI };
-$("wheel").onpointerdown = e => { if (busy) return; wake(); $("wheel").setPointerCapture(e.pointerId); drag={a:angle(e),t:e.timeStamp,v:0,sum:0} };
+$("wheel").onpointerdown = e => { if (busy || tirage) return; wake(); $("wheel").setPointerCapture(e.pointerId); drag={a:angle(e),t:e.timeStamp,v:0,sum:0} };
 $("wheel").onpointermove = e => {
   if (!drag) return;
   const a=angle(e); let d=a-drag.a; if (d>180) d-=360; if (d<-180) d+=360;
@@ -126,21 +169,20 @@ function reveal(i) {
   const mot = Math.max(...c.t.split(" ").map(m=>m.length)), max = c.final ? Math.min(innerWidth*.13,innerHeight*.085) : innerWidth*.135;
   $("ans").style.fontSize = Math.min(104, max, (innerWidth-40)/(mot*.74))+"px";
   $("ans").textContent = c.t; $("more").textContent = c.p; clearTimeout(boule);
-  $("again").textContent = tour<TOURS ? `Relancer (encore ${TOURS-tour} ${TOURS-tour>1?"tours":"tour"})` : "Rejouer la roue";
+  $("again").textContent = "Revoir la roue";
   R.classList.add("open"); $("main").inert = true; $("ans").focus({preventScroll:true});
-  const fete = () => { [523,659,784,1047].forEach((f,x)=>beep(f,.35,"triangle",.16,x*.1)); try { navigator.vibrate?.([60,40,120]) } catch {}
+  const fete = () => { fanfare(); try { navigator.vibrate?.([60,40,120]) } catch {}
     if (!calm) { burst(.5,.24,110); setTimeout(()=>{burst(0,.75,60,1);burst(1,.75,60,-1)},450) } };
   if (c.metiers) {
     const b=document.createElement("b"), M=c.metiers; $("more").append(b); $("more").className="vite"; $("again").disabled=true;
-    let n=0, x=Math.random()*M.length|0; const fin = calm?1:22;
-    (function f() { x=(x+1)%M.length; b.textContent=M[x]+(++n>=fin?" !":""); beep(500+n*22,.05,"square",.05);
+    let n=0; const fin = calm?1:22; let x=((tirage.m-fin)%M.length+M.length)%M.length;
+    (function f() { x=(x+1)%M.length; b.textContent=M[x]+(++n>=fin?" !":""); clac(.3);
       if (n<fin) boule=setTimeout(f, 60+(n/fin)**3*330); else { $("more").className=""; $("again").disabled=false; fete() } })();
   } else fete();
-  if (c.final) { document.querySelectorAll("#wheel text")[i].textContent = c.r2;
-    [523,523,523,698,880,784,698,880,1047].forEach((f,x)=>beep(f,.5,"triangle",.17,.5+x*.17));
+  if (c.final) { 
     if (!calm) for (const [t,a,b] of [[1300,.2,.3],[2000,.8,.25],[2800,.5,.4],[3700,.3,.2],[4400,.7,.35]]) setTimeout(()=>burst(a,b,70),t) }
 }
-$("again").onclick = () => { $("res").classList.remove("open"); $("reste").textContent=phrase(); $("main").inert=false; busy=false; $("go").disabled=false; $("go").focus({preventScroll:true}) };
+$("again").onclick = () => { $("res").classList.remove("open"); affiche(); $("main").inert=false; busy=false; $("go").disabled=false; $("go").focus({preventScroll:true}) };
 
 /* ---------- confettis, et ouverture : les carrés du QR code qui explosent en neige ---------- */
 const cv=$("fx"), g=cv.getContext("2d"), TINT=["#ffc61a","#d3202a","#b5e2ee","#ffffff","#0f4433"];
