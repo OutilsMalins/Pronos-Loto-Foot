@@ -2,9 +2,11 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>La roue de Noël d'Iris</title>
+<title>Un cadeau t'attend</title>
 <meta name="robots" content="noindex,nofollow">
-<!-- Roue de Noël offerte à Iris (23/12/2026). Page indépendante de l'appli Loto Foot : supprimer le dossier noel/ suffit pour la retirer. Polices libres (OFL) : Shrikhand, Rubik. -->
+<!-- Page cadeau de Noël, indépendante de l'appli Loto Foot : supprimer le dossier noel/ suffit pour la retirer.
+     Les textes sont chiffrés (AES-GCM) ; la clé est dans le QR code (après le # de l'adresse), jamais dans ce dépôt.
+     Polices libres (OFL) : Shrikhand, Rubik. -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:Shrikhand;src:url(shrikhand.woff2);font-display:swap}
@@ -23,6 +25,7 @@ button:focus-visible{outline:4px solid var(--white);outline-offset:4px}
 <style>
 main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;padding:22px 16px 26px;position:relative;text-align:center;overflow:hidden}
 h1{font-size:clamp(32px,9vw,50px)}
+header p,#more{text-wrap:balance}
 header p{margin:8px 0 0}
 main>*{position:relative}
 #sol{position:absolute;left:0;bottom:0;width:100%;height:27%}
@@ -40,7 +43,7 @@ main>*{position:relative}
 #go{background:var(--sun);color:var(--ink);font:400 27px/1 Shrikhand,Georgia,serif;padding:17px 38px 19px;border-radius:99px;box-shadow:0 7px 0 var(--ink);transition:transform .1s,box-shadow .1s}
 #go:active{transform:translateY(6px);box-shadow:0 1px 0 var(--ink)}
 #go:disabled{opacity:1;filter:none;transform:translateY(6px);box-shadow:0 1px 0 var(--ink)}
-#son{position:absolute;right:12px;bottom:26px;width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff;padding:12px}
+#son{position:fixed;z-index:9;right:12px;bottom:26px;width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff;padding:12px}
 #son svg{display:block;width:24px;height:24px}
 #son[aria-pressed=false] .on{display:none}#son[aria-pressed=true] .off{display:none}
 @media(max-height:560px){header p{display:none}#stage{width:min(94vw,52vh)}}
@@ -49,8 +52,8 @@ main>*{position:relative}
   <svg id="sol" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26Q90-14 210 18T400 8V200H0Z" fill="#dcebf0"/><path d="M0 44Q130 10 250 40T400 30V200H0Z" fill="#f4fafc"/></svg>
   <div id="neige" aria-hidden="true"></div>
   <header>
-    <h1>Joyeux Noël Iris !</h1>
-    <p>Lance la roue, une surprise t'attend.</p>
+    <h1 id="h1"></h1>
+    <p id="reste"></p>
   </header>
   <div id="stage">
     <svg id="stand" viewBox="-240 -240 480 480" aria-hidden="true">
@@ -67,9 +70,6 @@ main>*{position:relative}
     </svg>
   </div>
   <button id="go">Tourner !</button>
-  <button id="son" aria-label="Son" aria-pressed="true">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9Z" fill="currentColor"/><path class="on" d="M16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="off" d="m17 9.500 5 5m0-5-5 5"/></svg>
-  </button>
 </main>
 
 <style>
@@ -78,166 +78,63 @@ main>*{position:relative}
 #rays{position:absolute;width:220vmax;height:220vmax;left:50%;top:50%;margin:-110vmax;background:repeating-conic-gradient(var(--r) 0 12deg,transparent 12deg 24deg);animation:turn 40s linear infinite}
 @keyframes turn{to{transform:rotate(1turn)}}
 #res>*{position:relative}#res>#rays{position:absolute}
-.answer{font-size:clamp(44px,13.500vw,104px);max-width:11ch;overflow-wrap:break-word;outline:0}
+.answer{font-size:clamp(44px,13.500vw,104px);max-width:min(100%,900px);overflow-wrap:break-word;outline:0}
 .open .answer{animation:pop .7s .25s cubic-bezier(.2,1.700,.4,1) both}
 @keyframes pop{from{transform:scale(.2) rotate(-14deg);opacity:0}}
 #more{font-size:20px;margin:0;max-width:26ch}
 #again{background:var(--t);color:var(--c);padding:18px 30px;border-radius:99px}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#more b{display:block;font:400 clamp(30px,8.500vw,56px)/1.1 Shrikhand,Georgia,serif;min-height:2.200em}
+#more.vite b{opacity:.6}
+#decor{position:absolute!important;left:0;right:0;bottom:0;height:46%;display:none}
+@media(min-aspect-ratio:1/1){#decor svg{margin:auto;max-width:84vh}}
+#decor svg{display:block;width:100%;height:100%;overflow:visible}
+.final #decor{display:block}.final{justify-content:flex-start!important;gap:18px!important;padding-top:9vh!important}
+.final #again{padding:15px 24px;font-size:16px}
+.avion{animation:vol 9s linear infinite}
+@keyframes vol{from{transform:translate(-60px,70px)}to{transform:translate(780px,10px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <section id="res" role="dialog" aria-modal="true" aria-labelledby="ans">
   <div id="rays"></div>
+  <div id="decor"></div>
   <h2 class="answer" id="ans" tabindex="-1"></h2>
   <p id="more"></p>
   <button id="again">Relancer la roue</button>
 </section>
+<style>
+#film{position:fixed;inset:0;width:100%;height:100%;background:#0c1a3a;touch-action:manipulation}
+#cap,#porte,#tape{position:fixed;left:0;right:0;padding:0 20px;text-align:center;font-family:Shrikhand,Georgia,serif;line-height:1.15;text-wrap:balance;pointer-events:none;margin:0}
+#cap{top:max(8%,56px);font-size:clamp(25px,7vw,40px);opacity:0;transition:opacity .5s}
+#porte{top:39%;font-size:clamp(50px,15vw,92px);transition:opacity .5s}
+#porte small,#tape{font:700 19px/1.35 Rubik,system-ui,sans-serif}#porte small{display:block;margin-top:16px}
+#tape{bottom:12%;font-size:22px;opacity:0;transition:opacity .4s}
+#tape.on,#porte.on{animation:bat 1.1s ease-in-out infinite alternate}#tape.on{opacity:1}#porte.on{animation:none}
+#porte.on small{animation:bat 1.1s ease-in-out infinite alternate}
+@keyframes bat{to{transform:scale(1.07)}}
+#passer{position:fixed;right:12px;top:12px;background:#0c1a3acc;color:#fff;font-size:16px;padding:0 18px;border-radius:99px;visibility:hidden}
+#lettre{position:fixed;left:50%;top:9%;width:min(86vw,430px);max-height:66%;background:#fff8e6;color:#3a1c14;border-radius:6px;padding:clamp(18px,3.400vh,34px) 26px;font-size:clamp(15px,min(2.500vh,4.600vw),21px);line-height:1.4;text-align:left;transform:translate(-50%,75vh) scale(.1);opacity:0;transition:transform .9s cubic-bezier(.2,1.200,.4,1),opacity .3s;box-shadow:0 14px 0 -6px #0c1a3a88;pointer-events:none}
+#lettre.on{transform:translate(-50%,0) rotate(-1.500deg);opacity:1}
+#lettre p{margin:0 0 .55em;opacity:0;transition:opacity .6s}#lettre p.vu{opacity:1}
+#lettre p:first-child{font:400 1.700em/1.1 Shrikhand,Georgia,serif;color:#d3202a}
+#lettre p:last-of-type{font:400 1.200em/1.1 Shrikhand,Georgia,serif;text-align:right;margin:.6em 0 0}
+#tampon{position:absolute;right:14px;top:47%;font:400 clamp(34px,10vw,48px)/1 Shrikhand,Georgia,serif;color:#d3202a;border:5px solid;border-radius:10px;padding:8px 16px 10px;transform:rotate(-14deg) scale(4);opacity:0;transition:transform .22s ease-in,opacity .1s;background:#fff8e6dd}
+#tampon.on{transform:rotate(-14deg);opacity:.95}
+main.monte #stage{animation:monte 1s cubic-bezier(.2,1.300,.4,1) both}
+@keyframes monte{from{transform:translateY(70vh) rotate(8deg)}}
+</style>
+<canvas id="film" aria-hidden="true"></canvas>
+<p id="cap" aria-live="polite"></p>
+<div id="porte"></div>
+<div id="lettre"></div>
+<p id="tape">Touche le cadeau !</p>
+<button id="passer">Passer</button>
+  <button id="son" aria-label="Son" aria-pressed="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9Z" fill="currentColor"/><path class="on" d="M16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="off" d="m17 9.500 5 5m0-5-5 5"/></svg>
+  </button>
 <canvas id="fx" aria-hidden="true"></canvas>
 
-<script>
-{
-/* ====== À PERSONNALISER : [texte sur la roue, grande surprise, petite phrase] ====== */
-const CASES = [
-  ["Câlin",     "Bon pour un câlin géant",     "À réclamer tout de suite."],
-  ["Film",      "Tu choisis le film",          "Et personne n'a le droit de râler."],
-  ["Vaisselle", "Zéro vaisselle",              "Aujourd'hui, les autres s'en chargent."],
-  ["Dessert",   "Ton dessert préféré",         "Dis lequel, on s'en occupe."],
-  ["Vœu",       "Fais un vœu",                 "Ferme les yeux et garde-le secret."],
-  ["Défi",      "Chante un chant de Noël",     "À fond, sans te cacher."],
-  ["Petit déj", "Petit déj au lit",            "Servi sur un plateau, un matin de ton choix."],
-  ["Jackpot",   "Jackpot, Iris !",             "Relance la roue : tu gagnes deux fois."]
-];
-/* ================================================================================ */
-const COL = [["#ffc61a","#0f4433","#ffd451"],["#ffffff","#0f4433","#eef6f3"],["#0f4433","#ffffff","#17543f"],["#b5e2ee","#0f4433","#c9ebf4"]];
-const $ = i => document.getElementById(i), N = CASES.length, STEP = 360/N, TAU = Math.PI*2;
-const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
-const pt = (r,d) => { const a=(d-90)*Math.PI/180; return (r*Math.cos(a)).toFixed(1)+" "+(r*Math.sin(a)).toFixed(1) };
-const esc = s => s.replace(/[&<>"']/g, c => "&#"+c.charCodeAt(0)+";");
-const colour = i => COL[(N%4===1 && i===N-1) ? 1 : i%4];
-
-$("wheel").innerHTML = '<circle r="226" fill="#0f4433"/>' +
-  CASES.map((c,i) => { const a=i*STEP-STEP/2, k=colour(i);
-    return `<path d="M0 0L${pt(200,a)}A200 200 0 0 1 ${pt(200,a+STEP)}Z" fill="${k[0]}"/>
-    <text transform="rotate(${i*STEP-90})" x="174" y="9" text-anchor="end" font-family="Shrikhand,Georgia,serif" font-size="25" fill="${k[1]}">${esc(c[0])}</text>` }).join("") +
-  '<circle r="200" fill="none" stroke="#0f4433" stroke-width="5"/><g>' +
-  Array.from({length:N*3},(_,i)=>`<circle class="b" r="6" transform="translate(${pt(213,(i+.5)*360/(N*3))})" fill="#fff"/>`).join("") + '</g>';
-
-$("neige").innerHTML = Array.from({length:26},()=>{const z=4+Math.random()*7;return `<i style="left:${Math.random()*100}%;width:${z}px;height:${z}px;opacity:${.5+Math.random()*.5};animation-duration:${7+Math.random()*9}s;animation-delay:-${Math.random()*16}s"></i>`}).join("");
-
-/* ---- son ---- */
-let ac, sound = true;
-try { sound = localStorage.getItem("roue-son") !== "non" } catch {}
-const showSound = () => $("son").setAttribute("aria-pressed", sound);
-showSound();
-$("son").onclick = () => { sound = !sound; showSound(); try { localStorage.setItem("roue-son", sound?"oui":"non") } catch {} };
-const wake = () => { try { ac ??= new (window.AudioContext||window.webkitAudioContext)(); ac.resume()?.catch?.(()=>{}) } catch {} };
-function beep(f, d, type="triangle", v=.12, t=0) {
-  if (!sound || !ac) return;
-  const o=ac.createOscillator(), g=ac.createGain(), s=ac.currentTime+t;
-  o.type=type; o.frequency.value=f; g.gain.setValueAtTime(v,s); g.gain.exponentialRampToValueAtTime(.001,s+d);
-  o.connect(g).connect(ac.destination); o.start(s); o.stop(s+d);
-}
-
-/* ---- roue ---- */
-let rot = 0, busy = false, kick = 0, lastPeg = 0;
-const flap = document.querySelector("#flap");
-function setRot(r) {
-  rot = r; $("wheel").style.transform = `rotate(${r}deg)`;
-  const peg = Math.floor((r+STEP/2)/STEP);
-  if (peg !== lastPeg) { lastPeg = peg; kick = -24; beep(820,.05,"square",.05) }
-}
-function spin(dir=1, force=1) {
-  if (busy) return;
-  busy = true; $("go").disabled = true; wake();
-  const win = crypto.getRandomValues(new Uint32Array(1))[0] % N;
-  const from = rot, mod = x => ((x%360)+360)%360;
-  const aim = -win*STEP + (Math.random()-.5)*STEP*.76;
-  const turns = Math.round(5+2*force);
-  const to = dir>0 ? from+mod(aim-from)+360*turns : from-mod(from-aim)-360*turns;
-  if (calm) { setRot(to); return setTimeout(()=>reveal(win),300) }
-  const T = 5200+900*force; let t0;
-  requestAnimationFrame(function f(t) {
-    t0 ??= t; const p = Math.min(1,(t-t0)/T);
-    setRot(from+(to-from)*(1-(1-p)**4));
-    kick *= .8; flap.style.transform = `rotate(${kick*dir}deg)`;
-    if (p<1) requestAnimationFrame(f);
-    else { flap.style.transform=""; setTimeout(()=>reveal(win),450) }
-  });
-}
-$("go").onclick = () => spin();
-
-let drag = null;
-const angle = e => { const b=$("stage").getBoundingClientRect(); return Math.atan2(e.clientY-b.top-b.height/2, e.clientX-b.left-b.width/2)*180/Math.PI };
-$("wheel").onpointerdown = e => { if (busy) return; wake(); $("wheel").setPointerCapture(e.pointerId); drag={a:angle(e),t:e.timeStamp,v:0,sum:0} };
-$("wheel").onpointermove = e => {
-  if (!drag) return;
-  const a=angle(e); let d=a-drag.a; if (d>180) d-=360; if (d<-180) d+=360;
-  const dt=Math.max(1,e.timeStamp-drag.t);
-  drag.v=drag.v*.5+(d/dt)*.5; drag.sum+=Math.abs(d); drag.a=a; drag.t=e.timeStamp; setRot(rot+d);
-};
-$("wheel").onpointerup = e => {
-  if (!drag) return; const {v,sum,t}=drag; drag=null;
-  if (sum<4) spin();
-  else if (Math.abs(v)>.08 && e.timeStamp-t<120) spin(Math.sign(v), Math.min(2,Math.abs(v)));
-};
-$("wheel").onpointercancel = () => drag=null;
-
-/* ---- réponse ---- */
-function reveal(i) {
-  const [c,t,r]=colour(i), s=$("res").style;
-  s.setProperty("--c",c); s.setProperty("--t",t); s.setProperty("--r",r);
-  $("ans").textContent=CASES[i][1]; $("more").textContent=CASES[i][2];
-  $("res").classList.add("open"); $("main").inert=true; $("ans").focus({preventScroll:true});
-  [523,659,784,1047].forEach((f,k)=>beep(f,.35,"triangle",.16,k*.1));
-  try { navigator.vibrate?.([60,40,120]) } catch {}
-  if (!calm) { burst(.5,.24,110); setTimeout(()=>{burst(0,.75,60,1);burst(1,.75,60,-1)},450) }
-}
-$("again").onclick = () => { $("res").classList.remove("open"); $("main").inert=false; busy=false; $("go").disabled=false; $("go").focus({preventScroll:true}) };
-
-/* ---- confettis et ouverture : les carrés du QR code qui explosent ---- */
-const cv=$("fx"), g=cv.getContext("2d"); let W,H,bits=[],run=false,intro=null;
-const size=()=>{const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)};
-size(); addEventListener("resize",size);
-const TINT=["#ffc61a","#d3202a","#b5e2ee","#ffffff","#0f4433"];
-function burst(x,y,n,side=0) {
-  for (let i=0;i<n;i++) { const a=side? -Math.PI/2+side*(.25+Math.random()*.6) : Math.random()*TAU, v=(side?13:4)+Math.random()*13;
-    bits.push({x:x*W,y:y*H,vx:Math.cos(a)*v,vy:Math.sin(a)*v-(side?5:4),s:7+Math.random()*9,r:Math.random()*6,w:(Math.random()-.5)*.3,f:Math.random()*6,c:TINT[i%5]}) }
-  start();
-}
-function start(){ if(!run){run=true;prev=0;requestAnimationFrame(tick)} }
-let prev=0;
-function tick(now) {
-  const k=prev?Math.min(3,(now-prev)/16.7):1; prev=now;
-  g.clearRect(0,0,W,H);
-  if (intro) {
-    intro.t0??=now; const t=now-intro.t0;
-    g.fillStyle="#fff"; g.fillRect(0,0,W,H);
-    if (t<1150) for (const m of intro.m) { const p=Math.max(0,Math.min(1,(t-m.d)/200)), z=intro.u*p*(t>950?1-(t-950)/900:1);
-      g.fillStyle="#0f4433"; g.fillRect(m.x+(intro.u-z)/2,m.y+(intro.u-z)/2,z+.5,z+.5) }
-    else {
-      if (!intro.boom) { intro.boom=true;
-        for (const m of intro.m) { const dx=m.x-W/2, dy=m.y-H/2, l=Math.hypot(dx,dy)||1, v=5+Math.random()*15;
-          bits.push({x:m.x,y:m.y,vx:dx/l*v,vy:dy/l*v-3,s:intro.u*(.9+Math.random()*.7),r:0,w:(Math.random()-.5)*.4,f:0,c:TINT[Math.random()*5|0]}) } }
-      const p=Math.min(1,(t-1150)/650);
-      g.globalCompositeOperation="destination-out"; g.beginPath(); g.arc(W/2,H/2,Math.hypot(W,H)*.52*p*p,0,TAU); g.fill();
-      g.globalCompositeOperation="source-over";
-      if (p===1) intro=null;
-    }
-  }
-  bits=bits.filter(b=>b.y<H+40);
-  for (const b of bits) {
-    b.vx*=.985**k; b.vy=b.vy*.985**k+.32*k; b.x+=b.vx*k; b.y+=b.vy*k; b.r+=b.w*k; b.f+=.12*k;
-    g.save(); g.translate(b.x,b.y); g.rotate(b.r); g.scale(1,Math.cos(b.f)); g.fillStyle=b.c; g.fillRect(-b.s/2,-b.s/2,b.s,b.s); g.restore();
-  }
-  if (bits.length||intro) requestAnimationFrame(tick); else { run=false; g.clearRect(0,0,W,H) }
-}
-if (!calm) {
-  const n=25,u=Math.min(W,H)*.7/n,m=[];
-  const eye=(x,y)=>{ for(const [a,b] of [[0,0],[n-7,0],[0,n-7]]){const i=x-a,j=y-b; if(i>=-1&&i<=7&&j>=-1&&j<=7) return i>=0&&i<7&&j>=0&&j<7&&(i%6===0||j%6===0||(i>1&&i<5&&j>1&&j<5))} return null };
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++) if(eye(x,y)??Math.random()<.48) m.push({x:W/2+(x-n/2)*u,y:H/2+(y-n/2)*u,d:Math.random()*450});
-  intro={m,u}; start();
-}
-}
-</script>
+<script id="coffre" type="text/plain">4OwB8q8TrICEyEmA.jpkp6prMnP-5WokzwYZCvdWVmV8pN9t0QDZ3Mb2OK5MxcBbphYZceRxKeb3Lu7PgwUKR5xRbIcA1gKyOymwCpOYJ01okeeIL8XsKm83GS_T4Uw_v0ZITz8QcA3Y5IRxWix_aqubFg8Jy70o9i6I7CgsCGkJl4PkUWnh_yiJtEEV-Vpn5PAh_Ju4mQtnx1JJq5_MmYZy_ba6PQDG96wPKSQpe2olI3EsOBKLYRZ2SbMwpT4EtBAKpB3iu2LSlxLMC-1AiHwF2tHLZbaRIAOJPvCjQARxm3lur2tzEaajayRpcKcx4RbIQ3mIZxypsjgbHhl3jh9bu5BX2jZUv3-yt74oQL4SBKVmVIawDpB-kjXJhKbuwLAOtIoOD9pmAxRzvfqcK4HhnAeRonq6WXDHEENKt2VgA3YJLSgKXaSZvAN3W_emo8NccIcNUE_45uETxwsiGYzS5Ab1GkB_b0ldLUF9nXlnQb9FIzNnAv2FliGu6wOW6C1w3x30doYoaYMp3mCgvBJHA7LFpjM1-LBjHKlsf5nogc2bcexe7z9GfBOYhuc8dBKkvpljyX73WUZkQzCDbc264aJc5FJ9y_XGleuPCeYr8BRynLvV8IQXQSm4O-qg_DMhemUizGruq5XcDcpytysNMAyTXQNoI-aHCkaLaDBBc7KvuLM4wBOS2gdu4cnpGAc1ry8SAhZi4Y03JC1Ngu60xyuMfd2HXhFL28aNHvyQGORIoYGV23U_TzCDtJgMxqljEU2_Vasl34mCWzpzDqpoEVpyKaa0scSeCTgfPb_TyErfKAWS7yvlgfjH7YPG1e9sxU9IBXFy33XbYxNIkzKocEVQ7YRM5Aap2PtJ84FkNgBm8ygChR6bTVeqgsog_dLMcon3LxRb06IBXnywHXYcRmNUMRYtu97PEUUZPIvoWl5C3zkwLuVTuh90iHn0mV1_6XznvgTiY0-FYjn7Gw9InYzg-CSvrfcCU80Vi-A161c2sBkcuiwDXIulV9O3ZmmzC-XCqEmu3uIa_a2VC9KnVsNKNCqmx0hliZ1bpBqvNuUoytnVpEovTjRi-7ZjweWZc9PT_XTy42F55pOCTmdwl04_egaBweffexGgIyRITLTjZeK2hNsPLwIjNWO4s171506JwzLkM8V_jIXfUalv-0P6Rft-lmCMuJxsFCobgj66Au-3Z0rslpyOvKcMnzTF0pGjjpOl_EU005-HLoVrr5AXqpwNnVpMhCN9yW2GGlSrrva2kw8j8kQQZxoUPKj6kGm02QsP34rGBhUInEMfwpEiuiBSvEIXukXWm32pU2DphvSf9p5NruMRuwT5J6li97NuAXMcPyzLFPQ8q93QhOAjJeM_AG_DiiVpI7yLiYxMh7EtYY7j72IT3Qs6OSB1zFFIlFBqIG8An3ExfCQky4Xv_0nGQqn2n-tSDhWeq35z8ZThcu0NXQhImDsL5MPUfDAQiur1L0suOQUuX1Jlubn02y_4Id1lM5fFyXNG9AzmFKorNlxKuHa_fWvgbgwd_mAJX8RCwiznybiMwHiNLx5oKxPj2WYftu_N5gzQ_oUV1K9bDVkOhNq-T31n6X4XynQaZidmffYvOWd59qVTW_lw_YRWrtMEdHt41GXl4LIibzM7aman3zlK1TezwQyOtyfkmuVfzvB2Rf7RdLgITjiQgPt6_dbbBy_0z2QuIeEgXW31HYdo3cPjjYweDs4K0d0VvKyRhPSGhszhx6mq-eExulnseQe8lE1bjuGxHfYYdUmMgRR3ceHtiwGOgbfeNEgnuhfDuh43LO-E-gV72HsihYV8VtMd86zRkUQvZJaIseWBE2x4Xj1LLNdUd5Ba5EdEWFuA6UNS9QPerJE4zj8LYlKeh19B5ph38Vd3C7-pYAepUU7uq2iFgi86VGMStuBupIWB7YI75Nx0QcxjKU4rJlHKp1uEtuFlCQLS2OjTaLtKbAm8f2GcDxPc8njYt3zWORXFr5V9Ludg14sW2uXsBjbQfcwYpl1Bv4it0z3p2UV3_IKVOWTQ_E3SXgZYZ9L0VpYgNe9CP2vPx1ht_gMt8KFVF9ekDoFi5sZDdH9MYeTMLoaiAYzPwIww8F5TSIneRB0kZqlvW9JVBm9lGgIERJh2f83p46tLmTozSdSr9taCtd_5F9IHPFdpx5w2Rvdo7DdcEGTE2be3ZgCl3h9ccAWz5oKUiBZQso09CrF0FBq3ImPfxcoPgpNu69sJuUM-r0NtzSZaePOgh5R_VA7-2Ymzxpn07fiM8s095bB3UFmVre8pqqEJ5WQin6l7TWxLryIHUiK5iJiQpsdW0G2fRaNQjj3ZnF27mU1RaQFDNoDlCRhlw6sf_ZsGJa19-X-U2W_PZ1ONzR6-btaThyQk2jbujvqD0XNvfoSKecBYeDTkNNrAIJ9EmvbtwPDjV2U_mU1TcvEBIN_ahe4RWdhFbigew-3P1BD6C6uJz6jEZ1-wW1MhJdqMeVkW81uAhIQj2hvuKiD-yBMloKAFKI8wwXNVzz3CxeSMSgWKbW3nOTGHV15clrfepvQYshXXcfUk4sjC2Xu8e9V6E4Lbe4zmQx2RKnUluSQpd5UM7nkg5Z8fywfCDVhUpOG5ENKekI0ohNf2NcaAq4HbSsxMwlwD37OURqVooIThrYjYnGDFBSQ55cLHQ4dO_E5Ksp9f2haCydT3-u6Y5BamzEcGP7cAboZp-_gtmK2EltMLLc-sXzrgOMIKWprFL2XDCXRajAB4RQtK9qHfXTBRtpVrqNjX08y9K1up-LGd02HVW-9nwjwMwc7mmk3WQmR5PlUKWoVpi26AmHjvBOxLBOUeY-GqdH-i8t0gHdfR1iTol9MjKVrcIDkAuKeNHvh-gMCIPGfbowxEGakpJQ4u9HFI6FatcVHgpLR6cs0dstBlSlQJ3OldKgmFxuf7hoWWdSjionbfR1tDsCCpJBKlu6aNWnPvOW7gvrQYaIqc7RTd2xrbZV0Gxcush7ye5U8blEEW8ujBGACVXoRKxGviXqym9JjnzzxU0JwkMZMHTNwcbOreVHuCpgnoIrA78MMOoPrMtUoqWrUChZsEqS0cLw_4EjqSSBuARKPQAQZJGbI9Y6-dUMY0P7LIw4Hg58qATpzBQkY-yal4Qu5VJRaLtWrAQJTV3-1QVOovypAzVLtE0aGJZ2pbkwQZQ08xnYwhKZ5WdoV2B-HNYL5IHJfhO2-FJOv93iPp5ZhnY2bPQ-x7F_HfsVUNKWybqbMtUXhoERJGRgXhHwNqIbGYoFnf7blqSLtTNXEzo-HEeW4w4xAcT9EOYwwtfXy10mfS6t4yUL6L8Sz1ZCIVeb-Nfzh45cA2zZL0Yi1ILP8KfRtcUe5EjV7Wng9gMF0UoDqZPCMz953JYAlOM2k-SYHQrHBlkxKVGjx4Ejpza20YLTNVFF-8eVNJfkp8JCJ1IL_i975OePf2L43gTflJmKUOyEKgpxNVykSs-QJC4YDJjs6mf7QEQ_uR3VJzBtV-0WdB6Ue0vXZ_Wkzz44bGXbMwVjJz8jKbKKov_r82RKQp024UwPFMfCVrMzkVe8VbT67epkMuKCA4izeTIGmuIfOdQwinGiQUt9A6osiOgvBCSRpwrmJRHnKhVfleHgKaeXeOUhP3eHg9nw0AqzBqjMYwk3jnsmdTXaHpLxzAlhyBlf-KLdPID78-XGcNomhhy7bGNEQ1QMGHir9qojDWvRniJEDVRbWvAr33Jt23jlXb4EZpNoNuiEeCFfWnIAAZnJDBC8Ulu6sQ2YMXVboz3dIEZSeZJn6h-Xqj39TdR65WdyIk9MRuV-ilP6Bhr5kPi3gRLLF_euS0MDucUCCVjCnQRHttakS1da5L4wkdFD4U1oV6482FksRQI17tpluewOEnJQTJ1opJjETYTQwCjsJlkyvkqF8QCHWhCGHQe8Hw780l7iym4MKWQ-LxdAI9-cXTkvHY7V86amBGFyYRyox8FUAyw1YRptkXsB3Fs3bSIsXpGYhYUxiSuc9eQLCzySw7e_11KtqY8PA9L9mqXqYVoW0sRohj21yKcAjm4p_1I1cuPZN0fDCOaavDSla_P988xELvdgNlwlpmCFETlK8bkaRHvkmeLQGVGfbx3OKeA7p9w1FOwiE54VZt-FZV097XPZKJNuj8cqNVlcTpv0wWhTuUKZoBV5FPkcxtfn933aey7CTikyP0Cx5Ny7Q_B394-hP9T-m12mLUPfdIuIO0dQ6PcQ5q2gZHfBeu4jX_6rWhkiqnHinndMFOXBERXSG47rv6R_u_GddSI6ATtZglsoogGUbIh3n00unYS2NLcH5FRgAeLx1ACqKYbIGf0ImwJECTfqXlKvWJLLKjefm45h0xwsPweFZjf6zG68iGKwMMN3d8iTZBi2n1o9mlCfWPCHOnIMXcBcAWRr77gAIxmlE4AxfebYd_juDClyp0gun0a77sk2HF3szrvjxvOGFv1d2zzY3ifEjfC9r0sfSuOLnap2zNj1gZzUJd96MX4vSm3hiF2RwN9S8qX611PdDFJDBighKMi9EMSiwM1cgrT2KAJRy19qY2X8JrifVdvohIponSvXt9Vj985asHLl4G1R5erPjkqDiCpoHYOpE0vKIeNZ4cQWQ0r2oFvbmz4gLf1kX8CbEGnQGgR4FoDTV9GH1ThvN0Q8MtsrFKPFxKb_1AzghWPIY0taQZdoGR7yCQO4RUtVr7Ahooz7eCypQr8Z6xYmLHCMhj1-oMnbSqsvwsGuBApBjksghSZbca7U06LSqyyBNwhDFhz0S6X_U8_dnbM_qHYmCSNszCXtxN4Q6F9nFV5Z2SsrpaIYe6PeBQvrKxcWOjH17r-igKEqXTH2EIWJDI2M1vRnkRAL6L_a9cEVX17zDw-rOBQ1TryIzZS6SyIKdb1L0VXR6dhSIAfxaVdDrhcl0YdyJ4EKnXz3CnYYkYfHKqGaHwoiWD61jhKosB1ExnmCSGF13Q_1d6RKygsZp42NkMke2csXDyl7IOQl39fF6SIZT3xEWZnlGBWL4RxFhggS01PkbUR6EQapqCxwYshic29xKMnuAhct8nlN-51J1IG9jRf6s9TKcTVA33C-TqHA8YvZXE9NYomJZXpndEvxtNpc0RO9eygkss3LoYwA8YiCF4c5lIPA_2d9sMCBwtortlsvs4y3RTvmaLpgnFeyb-K9Njz0JEA478YWsE5NGaTAXEVHvKCVqPh-MSBi6vccqCGtjHA6OkhXq59NP4kjL-nD0WsQ6M2P_T8m-3Jy9Hm4smoW3R_7jrXvmDr4Bu8_kj51b_GlpIgDUMc0-tLIvNcPEVABv3C7BGBbpanJAMOhM7UTeb5nPozsKezz8RZlhOA3cYgx5Aox_PUp00N83l7r32ipThvkpfxTCGOILaNBwL8R8fuYWn01DgQWYHaY5TXYO2rPC5I6JJNjjROeTk1v-6zUrb2ovMNn3E2NmOOafk4Wj6Jmi6mx_vwIC-mc_GuK4GbOjJPYIqSXfv5N_y_yDFx58tfNf1YesT_Er6sneUHcjFyaSK0hjj3a8Agdh2Yz3oKliebxrnbzhQcBROodzNmd2cvcl40F9DBvndiV-vwDuEtASmFaGckrDIKmFxgUefvh9jHjKHrjO15AtcZj_gCp3pwhlgY6bWyHB9iQsJh5gPTu1QzoT4Y-66wl4Adumg8W3NPXiEVcR8U9TteFwCtvlq6sxP9tHCyz3siPMYuoh9MYaPXemJEM8W4mMqVdOk0qiUmR1V1RxhkPHNZlymH6seOOTDlZkAYQy2aec-Epf8mEK6_V9QBxM9WtQFlyQB-gW2ICgmFVkip3L5li37g-mh1QpOcikd3STjdD6Jle4ZP4TB5lNGXQUBXwuXB82swtLwtF1qEVuGKEt0FzdMJRt5bhfpZ40viWXlKSfmVrtAR1RecI9sZ3F6JF6tSYFSvfiCRa7b1DfMv47ffGH-TATKyWySx5ixpb-Ptq8WHeilfWpMo7zLQPS74uiWW61-E7nHPLmRSOhD_NS65LBYulYP05ACREjuoBGzSuR8iaWAQj5NAEA1yQUTYgmJLcR0TDk6-kUUM3p107IDoobKimlIYWEMNJ1ZB9j-oph1cN2VRY3vAPGoCVIMQ1E1lcL9TYzn3AG44UUuTYI0xxLqwYWwHC6UoOQ4-1jZ8Y781eHWHz3ePhaHWMilxu2-pZezf_kii_E5PpGYX8Fe5tWXvsIoWdVQ-_nBkDlxSwi5R8cfsPvdZ6V2yWhGiuvkQSVW-5AlCuNKj3XlEHhw0Ja82x0MErrGpsqWnrX0boxRJIse-zWvsNIvIlH8jxbLVaQ-798zlkdykA0Kquodyyf_3yDoiTS5h4Wk-Ofjl_OUCm3THAVoNPI0LNFkFN8uL7y7mvdYqo71WKyqC6ewRjKhG8MckM2qBNxw4w5ARyR-byLEsQRs2ad5gqxDLgzuQ-Or8765tnfdx4RczyoWP8XXvtGY_7-nZD146gJd05H5NEum9GUlDutzzskaQ44I-i1o-z0CQalEneteamVyDXUiMe8DFCXisxEbXdkfTU-tgpQa1q9_V6hTH3yk7XcQ8ryW9J_D0bRPC_jmqzE-s_wew7ZpQc-iLQdnC9FiZJKIWBUv9n26LP4c-3MR9Ke5OlVq7Eiigc9vouFKEIQh6eLrDEScuizXfJCRAK4NIL0fOQtKJVOpwFECrR7AY9HnTTABh_QjUMOCtZy06knSxZ9VTEeWKR1QzKXQCyhjxY2lfqAEhsNhrUUjhlf4N3NGIS3MfoloGzk-kjmob59HDI_8jR89u7UW_LBFP-Pk_XnZwUHh6ZP2f9HdTsp_ojjTfXgpdmYBjN-NvM4DRFQjRq2y7OStkaeuJ5b3b033ZLPDkmpSC9YtDQ093ZwHSg5WTtwppkME_h-0wNCP7R3HOMKovYhfRwSTVqQ</script>
+<script src="page.js"></script>
 </body>
 </html>
