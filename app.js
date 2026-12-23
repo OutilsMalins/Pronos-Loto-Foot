@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-16.2';
+const VERSION='2026-12-23.1';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -994,8 +994,8 @@ appliquerApparence();
    avec le son. Sur iPhone, le bouton silencieux coupe aussi ce son. Une touche ailleurs passe l'animation.
    Pas d'animation si « Animation au lancement : Non », « Animations : Non » ou « réduire les animations » du téléphone ;
    pas de son si « Son de l'animation : Non ». */
-function intro(){
-  const r=document.documentElement;
+function intro(o){
+  o=o||{};const r=document.documentElement;
   if(window.__PRONO_NOINTRO||ld('intro')==='non'||r.dataset.anim==='non'||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))return;
   const AC=window.AudioContext||window.webkitAudioContext,sonOk=!!AC&&ld('son')!=='non';
   const el=document.createElement('div');el.id='intro';el.setAttribute('aria-hidden','true');
@@ -1173,7 +1173,7 @@ function intro(){
   // Son mis d'office (demande de l'utilisateur, 16/12/2026) : il part tout seul quand le navigateur l'accepte (Chrome : appli
   // installée ou site souvent ouvert). Sinon (iPhone : toujours), la PREMIÈRE touche sur l'écran lance le son et reprend
   // l'animation au début ; la touche suivante la passe. Aucun bouton.
-  if(sonOk){try{ac=new AC();maitre=ac.createGain();const comp=ac.createDynamicsCompressor();maitre.gain.value=.85;maitre.connect(comp);comp.connect(ac.destination);
+  if(sonOk){try{ac=o.ac||new AC();maitre=ac.createGain();const comp=ac.createDynamicsCompressor();maitre.gain.value=.85;maitre.connect(comp);comp.connect(ac.destination);
     if(ac.state==='running')setTimeout(demarrerSon,0);else{const p=ac.resume();if(p&&p.then)p.then(()=>{if(ac&&ac.state==='running'&&performance.now()-t0<400)demarrerSon()}).catch(()=>{})}}catch(e){ac=null}}
   if(ac)setTimeout(()=>{if(!sonActif&&ac&&el.isConnected){const p=el.querySelector('.in-bas p');if(p)p.textContent='Touche l’écran pour le son'}},450);
 
@@ -1214,8 +1214,188 @@ function intro(){
   window.__introTemps=()=>(performance.now()-t0)/1000; // pour les captures des tests
   raf=requestAnimationFrame(image);
 }
-intro();
-if(/[?&]qr\b/.test(location.search)){try{const u=new URL(location.href);u.searchParams.delete('qr');history.replaceState(null,'',u.toString())}catch(e){}}
+/* Carte de Noël pour Julien (23/12/2026), demande : « un QR code comme une carte de visite, sans mettre ce que c'est ;
+   il le scanne et il y a une belle animation de Noël, puis l'animation de l'appli ». Le QR code imprimé ouvre l'adresse
+   avec « ?noel ». Nuit d'hiver dessinée dans un <canvas> : neige, étoiles, sapin illuminé, un cadeau qui sautille,
+   « Joyeux Noël Julien ». Une touche ouvre le cadeau (couvercle qui s'envole, lumière, étincelles, un ballon sort), avec
+   une boîte à musique (« Vive le vent », air traditionnel du domaine public) et des grelots fabriqués par le téléphone ;
+   puis l'animation du stade. La touche sert aussi à autoriser le son (iPhone : jamais de son sans une touche) : le même
+   « AudioContext » est passé au stade, qui a donc le son tout de suite. Sans touche, le cadeau s'ouvre seul après 15 s.
+   Toujours jouée (même si l'animation de lancement est coupée dans les Paramètres : c'est un cadeau, une fois). */
+function noel(){
+  if(window.__PRONO_NOINTRO){intro();return}
+  const AC=window.AudioContext||window.webkitAudioContext,sonOk=!!AC&&ld('son')!=='non';
+  const el=document.createElement('div');el.id='noel';el.setAttribute('aria-hidden','true');
+  const lettres=s=>[...s].map((c,i)=>`<span style="--i:${i}">${c===' '?'&nbsp;':c}</span>`).join('');
+  el.innerHTML=`<canvas class="no-cv"></canvas><div class="no-haut"><b class="no-titre">${lettres('Joyeux Noël')}</b><span class="no-nom">Julien</span></div>
+  <div class="no-bas"><p class="no-aide">Touche le cadeau</p><p class="no-de">De la part de Tani</p></div><div class="no-blanc"></div>`;
+  document.body.appendChild(el);
+  const cv=el.querySelector('canvas'),g=cv.getContext('2d');
+  const W=Math.max(1,innerWidth),H=Math.max(1,innerHeight),dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  const rnd=(a,b)=>a+Math.random()*(b-a),cl=(v,a,b)=>Math.max(a,Math.min(b,v)),U=Math.min(W,H*.6);
+  const toile=(w,h)=>{const c=document.createElement('canvas');c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);return[c,x]};
+  const yNeige=H*.7,cx=W/2;
+
+  // ---- Décor fixe : ciel de nuit, lune, collines enneigées, petits sapins au loin ----
+  const [fond,f]=toile(W,H);
+  let gr=f.createLinearGradient(0,0,0,yNeige);gr.addColorStop(0,'#050b1f');gr.addColorStop(.6,'#0d1f45');gr.addColorStop(1,'#24406f');f.fillStyle=gr;f.fillRect(0,0,W,H);
+  const lx=W*.84,ly=H*.25,lr=U*.05;gr=f.createRadialGradient(lx,ly,lr*.5,lx,ly,lr*5);gr.addColorStop(0,'rgba(220,230,255,.35)');gr.addColorStop(1,'rgba(220,230,255,0)');f.fillStyle=gr;f.fillRect(0,0,W,H*.5);
+  f.fillStyle='#f3f1e4';f.beginPath();f.arc(lx,ly,lr,0,7);f.fill();f.fillStyle='rgba(180,175,160,.35)';[[-.3,-.2,.22],[.25,.2,.16],[-.1,.35,.12]].forEach(([a,b,c])=>{f.beginPath();f.arc(lx+a*lr,ly+b*lr,c*lr,0,7);f.fill()});
+  const colline=(y0,amp,ph,c1,c2)=>{f.beginPath();f.moveTo(0,H);for(let x=0;x<=W;x+=4)f.lineTo(x,y0-amp*Math.sin(x/W*Math.PI*1.3+ph)-amp*.4*Math.sin(x/W*Math.PI*3.1+ph*2));f.lineTo(W,H);f.closePath();
+    const q=f.createLinearGradient(0,y0-amp,0,H);q.addColorStop(0,c1);q.addColorStop(1,c2);f.fillStyle=q;f.fill()};
+  colline(H*.6,H*.04,.6,'#4b6593','#2a3f66');
+  // petits sapins sombres au loin
+  for(let i=0;i<26;i++){const x=rnd(0,W),y=H*.6-H*.04*Math.sin(x/W*Math.PI*1.3+.6)+rnd(-2,8),h=rnd(.03,.07)*H;f.fillStyle='#16284a';f.beginPath();f.moveTo(x,y-h);f.lineTo(x-h*.32,y);f.lineTo(x+h*.32,y);f.closePath();f.fill();
+    f.fillStyle='rgba(230,240,255,.55)';f.beginPath();f.moveTo(x,y-h);f.lineTo(x-h*.1,y-h*.7);f.lineTo(x+h*.1,y-h*.7);f.closePath();f.fill()}
+  colline(yNeige,H*.025,2.1,'#dfe9f7','#9fb4d4');
+  // fenêtre éclairée d'une petite maison au loin
+  {const mx=W*.14,my=H*.6-H*.012,s=U*.07;f.fillStyle='#1b2d52';f.fillRect(mx-s*.5,my-s*.6,s,s*.6);f.beginPath();f.moveTo(mx-s*.62,my-s*.58);f.lineTo(mx,my-s);f.lineTo(mx+s*.62,my-s*.58);f.closePath();f.fillStyle='#e8eef8';f.fill();
+    f.fillStyle='#ffc861';f.fillRect(mx-s*.3,my-s*.42,s*.2,s*.18);f.fillRect(mx+s*.1,my-s*.42,s*.2,s*.18);
+    gr=f.createRadialGradient(mx,my-s*.33,1,mx,my-s*.33,s*1.4);gr.addColorStop(0,'rgba(255,200,97,.35)');gr.addColorStop(1,'rgba(255,200,97,0)');f.fillStyle=gr;f.fillRect(mx-s*1.5,my-s*1.8,s*3,s*3)}
+  // étoiles (scintillent : dessinées à chaque image)
+  const etoiles=[];for(let i=0;i<Math.round(W*H/5000);i++)etoiles.push({x:rnd(0,W),y:rnd(0,H*.55),r:rnd(.4,1.3),p:rnd(0,6),v:rnd(1,3)});
+
+  // ---- Sapin (dessiné une fois), guirlandes et boules (scintillent) ----
+  const tTop=H*.27,tBas=H*.69,th=tBas-tTop,tW=U*.78;
+  const [sapin,s]=toile(W,H);
+  s.fillStyle='#4a2c17';s.fillRect(cx-U*.04,tBas-th*.04,U*.08,th*.09);
+  const etages=[[0,.34,.42],[.16,.56,.62],[.34,.79,.82],[.52,1,1]];
+  for(let k=3;k>=0;k--){const [a,b,w]=etages[k],ya=tTop+th*a,yb=tTop+th*b,hw=tW/2*w,q=s.createLinearGradient(cx-hw,0,cx+hw,0);
+    q.addColorStop(0,'#0d3b22');q.addColorStop(.45,'#1d6b3a');q.addColorStop(1,'#0a2e1a');s.fillStyle=q;
+    s.beginPath();s.moveTo(cx,ya);s.quadraticCurveTo(cx-hw*.4,ya+(yb-ya)*.55,cx-hw,yb);
+    const n=7;for(let i=0;i<n;i++){const x1=cx-hw+2*hw*(i+1)/n,xm=x1-hw/n;s.quadraticCurveTo(xm,yb+th*.035,x1,yb)}
+    s.quadraticCurveTo(cx+hw*.4,ya+(yb-ya)*.55,cx,ya);s.fill();
+    // neige sur le bord de l'étage
+    s.fillStyle='rgba(245,250,255,.92)';s.beginPath();s.moveTo(cx-hw,yb);for(let i=0;i<7;i++){const x1=cx-hw+2*hw*(i+1)/7,xm=x1-hw/7;s.quadraticCurveTo(xm,yb+th*.035,x1,yb)}
+    for(let i=7;i>0;i--){const x1=cx-hw+2*hw*(i-1)/7,xm=x1+hw/7;s.quadraticCurveTo(xm,yb+th*.012,x1,yb-th*.018)}s.closePath();s.fill()}
+  const lumieres=[],COUL=['#ff4d4d','#ffd34d','#5db8ff','#7dff8a','#ff8af0'],boules=[];
+  for(let j=0;j<5;j++){const y=tTop+th*(.2+.16*j),hw=tW/2*(.2+.16*j)*1.02,n=6+j*3;
+    for(let i=0;i<=n;i++){const u=i/n,x=cx-hw+2*hw*u,yy=y+th*.05*(1-(2*u-1)**2)*(j%2?1:-.4)+th*.03*u;lumieres.push({x,y:yy,c:COUL[(i+j)%5],p:rnd(0,6),v:rnd(2,5)})}}
+  [[.3,.0],[.48,-.18],[.5,.2],[.66,-.3],[.7,.08],[.68,.32],[.86,-.4],[.88,-.12],[.9,.18],[.85,.42]].forEach(([a,b],i)=>{const y=tTop+th*a,hw=tW/2*a;boules.push({x:cx+b*hw*1.5,y,c:['#c8102e','#f5c542','#2f6fd6','#c8102e','#e6e6e6'][i%5],r:U*.022})});
+  const lueurs={};COUL.concat(['rgba(255,225,140']).forEach(c=>{const [l,x]=toile(40,40),q=x.createRadialGradient(20,20,0,20,20,20);q.addColorStop(0,c.startsWith('#')?c:'#ffe18c');q.addColorStop(.25,(c.startsWith('#')?c:'#ffe18c')+'88');q.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=q;x.fillRect(0,0,40,40);lueurs[c]=l});
+  const etoileSapin=(x,y,r,rot)=>{g.beginPath();for(let k=0;k<10;k++){const a=rot-Math.PI/2+k*Math.PI/5,rr=k%2?r*.42:r;g.lineTo(x+rr*Math.cos(a),y+rr*Math.sin(a))}g.closePath()};
+
+  // ---- Neige qui tombe ----
+  const flocons=[];for(let i=0;i<Math.round(W*H/2600);i++){const z=Math.random();flocons.push({x:rnd(0,W),y:rnd(-H,H),z,r:.6+z*2.6,v:H*(.03+z*.09),p:rnd(0,6)})}
+
+  // ---- Ballon (même dessin que le stade) ----
+  const PHI=(1+Math.sqrt(5))/2,ICO=[[0,1,PHI],[0,-1,PHI],[0,1,-PHI],[0,-1,-PHI],[1,PHI,0],[-1,PHI,0],[1,-PHI,0],[-1,-PHI,0],[PHI,0,1],[-PHI,0,1],[PHI,0,-1],[-PHI,0,-1]].map(v=>{const n=Math.hypot(...v);return v.map(a=>a/n)});
+  const ballon=(x,y,rad,rot)=>{g.save();g.beginPath();g.arc(x,y,rad,0,7);g.fillStyle='#f4f5f6';g.fill();g.clip();
+    const ca=Math.cos(rot),sa=Math.sin(rot),cb=Math.cos(rot*.37),sb=Math.sin(rot*.37);g.fillStyle='#14171b';
+    ICO.forEach(([a,b,c])=>{let X=a*ca+c*sa,Z=-a*sa+c*ca,Y=b*cb-Z*sb;Z=b*sb+Z*cb;if(Z<.05)return;const ux=X,uy=-Y,n=Math.hypot(ux,uy)||1,sz=rad*.36;
+      g.beginPath();for(let k=0;k<5;k++){const t=k/5*2*Math.PI+rot*.2,la=Math.cos(t)*sz*Z,lb=Math.sin(t)*sz;const px=x+X*rad+(ux/n)*la-(uy/n)*lb,py=y-Y*rad+(uy/n)*la+(ux/n)*lb;k?g.lineTo(px,py):g.moveTo(px,py)}g.closePath();g.fill()});
+    const q=g.createRadialGradient(x-rad*.35,y-rad*.4,rad*.1,x,y,rad*1.05);q.addColorStop(0,'rgba(255,255,255,.55)');q.addColorStop(.5,'rgba(0,0,0,0)');q.addColorStop(1,'rgba(0,0,0,.5)');g.fillStyle=q;g.fillRect(x-rad,y-rad,rad*2,rad*2);g.restore()};
+
+  // ---- Cadeau ----
+  const bw=U*.4,bh=U*.27,bx=cx,bBas=H*.86,lidH=bh*.24,lidW=bw*1.08;
+  const ruban=(x,y,w,h)=>{const q=g.createLinearGradient(x,0,x+w,0);q.addColorStop(0,'#b8860b');q.addColorStop(.5,'#ffe08a');q.addColorStop(1,'#b8860b');g.fillStyle=q;g.fillRect(x,y,w,h)};
+  const boite=(dy,sq)=>{const w=bw*(1+sq),h=bh*(1-sq),x=bx-w/2,y=bBas-h+dy;
+    let q=g.createLinearGradient(x,0,x+w,0);q.addColorStop(0,'#8f0b1f');q.addColorStop(.4,'#d4142f');q.addColorStop(1,'#7a0919');g.fillStyle=q;g.fillRect(x,y,w,h);
+    g.fillStyle='rgba(255,255,255,.08)';for(let i=0;i<6;i++)for(let j=0;j<4;j++){g.beginPath();g.arc(x+w*(i+.5+(j%2)*.5)/6.5,y+h*(j+.5)/4,U*.006,0,7);g.fill()}
+    ruban(bx-w*.07,y,w*.14,h);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(x,y,w,h*.06);return y};
+  const couvercle=(x,y,rot)=>{g.save();g.translate(x,y);g.rotate(rot);
+    let q=g.createLinearGradient(-lidW/2,0,lidW/2,0);q.addColorStop(0,'#9c0c22');q.addColorStop(.4,'#e01834');q.addColorStop(1,'#850a1c');g.fillStyle=q;g.fillRect(-lidW/2,-lidH,lidW,lidH);
+    ruban(-lidW*.065,-lidH,lidW*.13,lidH);
+    // nœud : deux boucles, deux pans
+    const nb=U*.085;g.fillStyle='#f2c230';g.strokeStyle='#a87808';g.lineWidth=U*.006;
+    [[-1],[1]].forEach(([sg])=>{g.beginPath();g.ellipse(sg*nb*.62,-lidH-nb*.42,nb*.62,nb*.36,sg*-.45,0,7);g.fill();g.stroke();
+      g.beginPath();g.moveTo(0,-lidH);g.quadraticCurveTo(sg*nb*.4,-lidH+nb*.3,sg*nb*.55,-lidH+nb*.6);g.lineTo(sg*nb*.35,-lidH+nb*.62);g.closePath();g.fill()});
+    g.beginPath();g.arc(0,-lidH-nb*.12,nb*.2,0,7);g.fillStyle='#ffd24a';g.fill();g.stroke();g.restore()};
+
+  // ---- Particules (étincelles à l'ouverture) ----
+  let parts=[];
+  const [eti]=toile(24,24);{const x=eti.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);const q=x.createRadialGradient(12,12,0,12,12,12);q.addColorStop(0,'#fff');q.addColorStop(.3,'rgba(255,220,120,.8)');q.addColorStop(1,'rgba(255,200,80,0)');x.fillStyle=q;x.fillRect(0,0,24,24)}
+
+  // ---- Son (Web Audio, rien à télécharger) : boîte à musique « Vive le vent », grelots, carillon à l'ouverture ----
+  let ac=null,sortie=null;
+  const sonNoel=(ac,dest)=>{const T=ac.currentTime+.03,hz=m=>440*Math.pow(2,(m-69)/12);
+    const B=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=B.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const notee=(t,m,dur,vol)=>{[[1,1],[2,.3],[4.2,.12],[6.1,.05]].forEach(([k,a])=>{const o=ac.createOscillator(),gn=ac.createGain();o.frequency.value=hz(m)*k;
+      gn.gain.setValueAtTime(0,T+t);gn.gain.linearRampToValueAtTime(vol*a,T+t+.004);gn.gain.exponentialRampToValueAtTime(.0005,T+t+dur*(k>1?.35:1));o.connect(gn);gn.connect(dest);o.start(T+t);o.stop(T+t+dur+.05)})};
+    const grelot=(t,vol)=>{[5200,7100,9300,11800].forEach(fq=>{const o=ac.createOscillator(),gn=ac.createGain();o.frequency.value=fq*rnd(.97,1.03);gn.gain.setValueAtTime(0,T+t);gn.gain.linearRampToValueAtTime(vol*.25,T+t+.002);gn.gain.exponentialRampToValueAtTime(.0005,T+t+.12);o.connect(gn);gn.connect(dest);o.start(T+t);o.stop(T+t+.15)});
+      const sb=ac.createBufferSource(),hp=ac.createBiquadFilter(),gb=ac.createGain();sb.buffer=B;hp.type='highpass';hp.frequency.value=6000;gb.gain.setValueAtTime(vol*.5,T+t);gb.gain.exponentialRampToValueAtTime(.0005,T+t+.08);sb.connect(hp);hp.connect(gb);gb.connect(dest);sb.start(T+t,rnd(0,.8));sb.stop(T+t+.1)};
+    // secousse du cadeau : grelots ; ouverture : petit « pop » et carillon qui monte
+    for(let k=0;k<5;k++)grelot(k*.085,.18);
+    {const o=ac.createOscillator(),gn=ac.createGain();o.frequency.setValueAtTime(320,T+.45);o.frequency.exponentialRampToValueAtTime(90,T+.6);gn.gain.setValueAtTime(.35,T+.45);gn.gain.exponentialRampToValueAtTime(.001,T+.62);o.connect(gn);gn.connect(dest);o.start(T+.45);o.stop(T+.7)}
+    [84,88,91,96,100].forEach((m,i)=>notee(.47+i*.045,m,.9,.09));
+    // « Vive le vent » (refrain, première moitié), boîte à musique, avec basse et grelots en rythme
+    const b=.19,t0=.62,mel=[[64,1],[64,1],[64,2],[64,1],[64,1],[64,2],[64,1],[67,1],[60,1.5],[62,.5],[64,4]];
+    let t=t0;mel.forEach(([m,n])=>{notee(t,m+12,Math.max(.5,n*b*1.6),.2);notee(t,m,Math.max(.4,n*b*1.4),.07);t+=n*b});
+    for(let k=0;k<16;k+=2){notee(t0+k*b,k%4?43:36,.5,.12);notee(t0+k*b+b,k%4?55:52,.3,.05)}
+    for(let k=0;k<32;k++)grelot(t0+k*b/2,k%2?.07:.12);
+    // souffle qui monte vers le blanc (passage au stade)
+    {const sb=ac.createBufferSource(),bp=ac.createBiquadFilter(),gb=ac.createGain();sb.buffer=B;sb.loop=true;bp.type='bandpass';bp.Q.value=2;bp.frequency.setValueAtTime(400,T+2.7);bp.frequency.exponentialRampToValueAtTime(5000,T+3.55);
+      gb.gain.setValueAtTime(0,T+2.7);gb.gain.linearRampToValueAtTime(.18,T+3.5);gb.gain.linearRampToValueAtTime(0,T+3.75);sb.connect(bp);bp.connect(gb);gb.connect(dest);sb.start(T+2.7);sb.stop(T+3.8)}};
+  window.__sonNoel=sonNoel; // pour les tests : rendu hors ligne
+
+  // ---- Image par image ----
+  const t0=performance.now();let dern=t0,raf=0,ouvert=0,parti=false;
+  const OUV=3.6; // durée de l'ouverture (s), puis le stade
+  const image=now=>{const t=(now-t0)/1000,dt=Math.min(.05,(now-dern)/1000);dern=now;const s=ouvert?(now-ouvert)/1000:-1;
+    if(s>=OUV){versStade();return}
+    g.setTransform(dpr,0,0,dpr,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.drawImage(fond,0,0,W,H);
+    etoiles.forEach(e=>{g.globalAlpha=.35+.65*Math.abs(Math.sin(t*e.v+e.p));g.fillStyle='#fff';g.fillRect(e.x,e.y,e.r,e.r)});g.globalAlpha=1;
+    // étoile filante (une fois)
+    if(t>1.2&&t<2){const u=(t-1.2)/.8,x=W*(.15+.5*u),y=H*(.06+.1*u);const q=g.createLinearGradient(x-W*.12,y-H*.024,x,y);q.addColorStop(0,'rgba(255,255,255,0)');q.addColorStop(1,`rgba(255,255,255,${1-u})`);g.strokeStyle=q;g.lineWidth=1.6;g.beginPath();g.moveTo(x-W*.12,y-H*.024);g.lineTo(x,y);g.stroke()}
+    // sapin + guirlande + boules + étoile
+    const app=cl(t/.8,0,1);g.globalAlpha=app;g.drawImage(sapin,0,0,W,H);
+    g.strokeStyle='rgba(30,20,10,.5)';g.lineWidth=1;
+    boules.forEach(b=>{g.globalAlpha=app;g.fillStyle=b.c;g.beginPath();g.arc(b.x,b.y,b.r,0,7);g.fill();g.fillStyle='rgba(255,255,255,.6)';g.beginPath();g.arc(b.x-b.r*.35,b.y-b.r*.35,b.r*.28,0,7);g.fill()});
+    g.globalCompositeOperation='lighter';
+    lumieres.forEach((l,i)=>{const on=t>.4+i*.012;if(!on)return;const a=.45+.55*Math.abs(Math.sin(t*l.v+l.p))+(s>0&&s<1.5?.5:0);g.globalAlpha=cl(a,0,1);g.drawImage(lueurs[l.c],l.x-U*.03,l.y-U*.03,U*.06,U*.06)});
+    const er=U*.055*(1+.06*Math.sin(t*3)),ey=tTop-er*.35;g.globalAlpha=.55+.25*Math.sin(t*2.2);g.drawImage(lueurs['rgba(255,225,140'],cx-er*3.2,ey-er*3.2,er*6.4,er*6.4);
+    g.globalCompositeOperation='source-over';g.globalAlpha=app;etoileSapin(cx,ey,er,Math.sin(t*.8)*.12);const q=g.createRadialGradient(cx-er*.3,ey-er*.3,0,cx,ey,er);q.addColorStop(0,'#fff6c9');q.addColorStop(1,'#f0b70f');g.fillStyle=q;g.fill();g.globalAlpha=1;
+    // halo sous le cadeau (appelle la touche)
+    if(!ouvert){const p=.5+.5*Math.sin(t*3);const hq=g.createRadialGradient(bx,bBas,0,bx,bBas,bw*.95);hq.addColorStop(0,`rgba(255,215,120,${.25+.2*p})`);hq.addColorStop(1,'rgba(255,215,120,0)');g.fillStyle=hq;g.fillRect(bx-bw,bBas-bw,bw*2,bw*2)}
+    // cadeau : sautille avant ; secousse, puis couvercle qui s'envole
+    let dy=0,sq=0,rot=0;
+    if(!ouvert){const c=t%2.2;if(t>1.2&&c<.42){const u=c/.42;dy=-U*.05*Math.sin(Math.PI*u);sq=u<.15?.06*Math.sin(Math.PI*u/.15):0}}
+    else if(s<.45)rot=.07*Math.sin(s*42)*(1-s/.45*.3);
+    // lumière qui sort de la boîte
+    const yb=bBas-bh;
+    if(ouvert&&s>.45){const a=cl((s-.45)/.35,0,1)*(s>OUV-.6?1:1);g.save();g.globalCompositeOperation='lighter';g.translate(bx,yb);
+      for(let k=0;k<14;k++){const an=-Math.PI/2+(k-6.5)*.13+.05*Math.sin(s*2+k),L=H*(.55+.15*Math.sin(k*3.7+s*3));g.rotate(0);const qq=g.createLinearGradient(0,0,L*Math.cos(an),L*Math.sin(an));
+        qq.addColorStop(0,`rgba(255,240,190,${.22*a})`);qq.addColorStop(1,'rgba(255,240,190,0)');g.fillStyle=qq;g.beginPath();g.moveTo(-bw*.3,0);g.lineTo(L*Math.cos(an-.05),L*Math.sin(an-.05));g.lineTo(L*Math.cos(an+.05),L*Math.sin(an+.05));g.lineTo(bw*.3,0);g.closePath();g.fill()}
+      g.restore()}
+    g.save();g.translate(bx,bBas);g.rotate(rot);g.translate(-bx,-bBas);
+    const yTop=boite(dy,sq);
+    if(!ouvert||s<.45)couvercle(bx,yTop+lidH*.15,0);
+    g.restore();
+    if(ouvert&&s>=.45){const u=s-.45;couvercle(bx+W*.45*u,yTop+lidH*.15-H*1.5*u+H*1.4*u*u,u*4.2)}
+    // étincelles
+    if(ouvert&&s>.45&&s<2.2){const n=s<.6?16:3;for(let i=0;i<n;i++){const an=-Math.PI/2+rnd(-1.1,1.1),v=rnd(.25,.9)*H;parts.push({x:bx+rnd(-bw*.3,bw*.3),y:yb,vx:Math.cos(an)*v*.6,vy:Math.sin(an)*v,n:s,v:rnd(.8,1.6),r:rnd(3,9)})}}
+    g.globalCompositeOperation='lighter';parts=parts.filter(p=>s-p.n<p.v);parts.forEach(p=>{p.vy+=H*.9*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;g.globalAlpha=cl(1-(s-p.n)/p.v,0,1);g.drawImage(eti,p.x-p.r,p.y-p.r,p.r*2,p.r*2)});
+    g.globalCompositeOperation='source-over';g.globalAlpha=1;
+    // le ballon sort du cadeau, flotte, puis grossit jusqu'à remplir l'écran
+    if(ouvert&&s>.7){const u=cl((s-.7)/1.1,0,1),e=1-Math.pow(1-u,3),yf=H*.42+Math.sin(s*2.4)*U*.012;let rad=U*(.05+.11*e),y=yb+(yf-yb)*e;
+      if(s>2.9){const v=cl((s-2.9)/(OUV-.15-2.9),0,1);rad*=1+v*v*14;y+=(H*.5-y)*v}
+      const hq=g.createRadialGradient(cx,y,rad*.8,cx,y,rad*2.4);hq.addColorStop(0,'rgba(255,230,150,.45)');hq.addColorStop(1,'rgba(255,230,150,0)');g.fillStyle=hq;g.fillRect(cx-rad*2.4,y-rad*2.4,rad*4.8,rad*4.8);
+      ballon(cx,y,rad,s*5)}
+    // neige (devant tout)
+    g.fillStyle='#fff';flocons.forEach(fl=>{fl.y+=fl.v*dt;fl.x+=Math.sin(t*1.2+fl.p)*(.2+fl.z)*.6;if(fl.y>H+5){fl.y=-5;fl.x=rnd(0,W)}g.globalAlpha=.35+.6*fl.z;g.beginPath();g.arc(fl.x,fl.y,fl.r,0,7);g.fill()});g.globalAlpha=1;
+    // fondu d'ouverture
+    if(t<.6){g.fillStyle=`rgba(5,11,31,${1-t/.6})`;g.fillRect(0,0,W,H)}
+    raf=requestAnimationFrame(image)};
+
+  const ouvrir=()=>{if(ouvert)return;ouvert=performance.now();el.classList.add('ouvert');
+    if(sonOk&&!ac){try{ac=new AC();const p=ac.resume&&ac.resume();if(p&&p.catch)p.catch(()=>{});
+      const muet=ac.createBufferSource();muet.buffer=ac.createBuffer(1,1,22050);muet.connect(ac.destination);muet.start(0); // débloque le son (anciens iPhone)
+      sortie=ac.createGain();sortie.gain.value=.8;const comp=ac.createDynamicsCompressor();sortie.connect(comp);comp.connect(ac.destination);sonNoel(ac,sortie)}catch(e){ac=null}}};
+  const versStade=()=>{if(parti)return;parti=true;cancelAnimationFrame(raf);el.classList.add('blanc');
+    intro({ac:ac&&ac.state!=='closed'?ac:null,deNoel:true});
+    if(document.getElementById('intro'))setTimeout(()=>el.remove(),150);
+    else{el.classList.add('out');setTimeout(()=>el.remove(),600);if(ac)setTimeout(()=>{try{ac.close()}catch(e){}},800)}}; // stade coupé dans les Paramètres
+  el.addEventListener('click',()=>{if(!ouvert)ouvrir();else if((performance.now()-ouvert)/1000>1.2)versStade()});
+  const auto=setTimeout(()=>{if(!ouvert&&el.isConnected)ouvrir()},15000); // personne ne touche : le cadeau s'ouvre seul
+  setTimeout(()=>{if(ouvert&&!parti&&(performance.now()-ouvert)/1000>OUV+2)versStade()},30000); // filet de sécurité (appli en arrière-plan)
+  window.__noelTemps=()=>({t:(performance.now()-t0)/1000,ouvert:ouvert?(performance.now()-ouvert)/1000:-1});
+  raf=requestAnimationFrame(image);
+  void auto;
+}
+// « ?noel » : carte de Noël (QR code offert à Julien), puis le stade ; « ?qr » : le stade seulement. Retirés de l'adresse aussitôt.
+if(/[?&]noel\b/.test(location.search))noel();else intro();
+if(/[?&](qr|noel)\b/.test(location.search)){try{const u=new URL(location.href);u.searchParams.delete('qr');u.searchParams.delete('noel');history.replaceState(null,'',u.toString())}catch(e){}}
 // Mise à jour : vérifiée à l'ouverture, au retour dans l'appli et toutes les 10 minutes (jamais installée sans le bouton)
 if(location.protocol!=='file:'&&!window.__PRONO_NOMAJ){setTimeout(()=>chercherMaj(false),2500);setInterval(()=>chercherMaj(false),600000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chercherMaj(false)})}

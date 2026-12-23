@@ -433,6 +433,19 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(await pq.locator('#intro').count() === 1 && await pq.locator('#intro').getAttribute('data-son') === 'on', '1re touche (son bloqué) : le son part, l’animation reste');
   await pq.mouse.click(200, 400); await pq.waitForTimeout(800);
   check(await pq.locator('#intro').count() === 0, '2e touche sur l’écran : l’animation est passée');
+  // Carte de Noël (QR code « ?noel ») : cadeau à toucher, puis le stade, avec le son déjà débloqué
+  await pq.goto(URL + '&noel'); await pq.waitForTimeout(2600);
+  check(await pq.locator('#noel').count() === 1 && await pq.locator('#intro').count() === 0 && !/noel/.test(new globalThis.URL(pq.url()).search) && /Joyeux/.test(await pq.locator('#noel').innerText()), '« ?noel » : carte de Noël d’abord (pas encore le stade), « noel » retiré de l’adresse');
+  await pq.screenshot({ path: path.join(OUT, 'tel-14-noel-a.png') });
+  await pq.mouse.click(195, 700); await pq.waitForTimeout(1500);
+  check(await pq.locator('#noel.ouvert').count() === 1, 'touche : le cadeau s’ouvre');
+  await pq.screenshot({ path: path.join(OUT, 'tel-14-noel-b.png') });
+  await pq.waitForTimeout(2600);
+  check(await pq.locator('#noel').count() === 0 && await pq.locator('#intro').count() === 1 && await pq.locator('#intro').getAttribute('data-son') === 'on', 'puis l’animation du stade, avec le son tout de suite (débloqué par la touche sur le cadeau)');
+  await pq.mouse.click(200, 400); await pq.waitForTimeout(800);
+  check(await pq.locator('#intro').count() === 0, 'une touche passe le stade');
+  const sonN = await pq.evaluate(async () => { const SR = 22050, c = new OfflineAudioContext(1, SR * 4, SR), m = c.createGain(); m.gain.value = .8; const comp = c.createDynamicsCompressor(); m.connect(comp); comp.connect(c.destination); window.__sonNoel(c, m); const d = (await c.startRendering()).getChannelData(0); let pk = 0, s = 0; for (const v of d) { pk = Math.max(pk, Math.abs(v)); s += v * v; } return { pk, rms: Math.sqrt(s / d.length) }; });
+  check(sonN.rms > .01 && sonN.pk <= 1, 'son de Noël (rendu hors ligne) : boîte à musique audible, sans saturer (' + sonN.rms.toFixed(3) + ')');
   await pq.evaluate(() => { location.hash = '#parametres'; }); await pq.waitForTimeout(300);
   await pq.click('[data-app=intro][data-v=non]'); await pq.reload(); await pq.waitForTimeout(400);
   check(await pq.locator('#intro').count() === 0, 'Paramètres → « Animation au lancement : Non » : plus d’animation');
