@@ -110,28 +110,34 @@ $("neige").innerHTML = Array.from({length:26},()=>{const z=4+Math.random()*7;ret
 
 let vitesse = 0, rot = 0, busy = false, kick = 0, lastPeg = 0;
 const flap = $("flap");
-/* Un seul tirage : le résultat est gardé dans le téléphone. « ?essai » dans l'adresse = essai, rien n'est gardé. */
+/* Un seul tirage : le résultat est gardé dans le téléphone. Case « libre » : 2 tours, le premier cadeau peut être gardé ou rejoué.
+   tirage.reste : 2 = deux tours à jouer, 1 = garder ou rejouer, 0 = définitif. « ?essai » dans l'adresse = essai, rien n'est gardé. */
 const ESSAI = /[?&]essai\b/.test(location.search), CLE = "cadeau-tirage";
 let tirage = null;
 const relire = () => { if (!ESSAI && !tirage) try { const t=JSON.parse(localStorage.getItem(CLE)); if (t && CASES.some(x=>x.r===t.r)) tirage=t } catch {} return tirage };
 const hasardVrai = n => { const b=new Uint32Array(1), max=2**32-2**32%n; do crypto.getRandomValues(b); while (b[0]>=max); return b[0]%n };
 const numero = () => CASES.findIndex(x=>x.r===tirage.r);
+const garde = () => { if (!ESSAI) try { localStorage.setItem(CLE, JSON.stringify(tirage)) } catch {} };
+const aJouer = () => !tirage || tirage.reste===2;
 function affiche() {
-  $("reste").textContent = tirage ? "Le sort a parlé.\nTirage unique, résultat définitif." : ESSAI ? "ESSAI : ce tirage ne compte pas." : "Un seul tour, un seul tirage.\nCe que tu gagnes, tu l'as vraiment.";
-  $("go").textContent = tirage ? "Mon cadeau" : "Tourner !";
+  const n=tirage?.reste;
+  $("reste").textContent = (ESSAI ? "ESSAI, ça ne compte pas. " : "") + (n===2 ? "Tour gratuit : tu peux jouer 2 fois !" : n===1 ? "Tu gardes ton cadeau,\nou tu rejoues une dernière fois ?" : tirage ? "Le sort a parlé.\nTirage unique, résultat définitif." : "Un seul tour, un seul tirage.\nCe que tu gagnes, tu l'as vraiment.");
+  $("go").textContent = aJouer() ? "Tourner !" : "Mon cadeau";
 }
 function setRot(r) {
   rot = r; $("wheel").style.transform = `rotate(${r}deg)`;
   const peg = Math.floor(r/15);
   if (peg !== lastPeg) { lastPeg = peg; kick = -26; clac(vitesse) }
 }
-function spin(dir=1, force=1) {
+function spin(dir=1, force=1, encore=false) {
   if (busy) return;
-  if (relire()) { busy = true; wake(); setRot(-numero()*STEP); return reveal(numero()) }
+  if (relire() && tirage.reste!==2 && !(encore && tirage.reste===1)) { busy = true; wake(); setRot(-numero()*STEP); return reveal(numero()) }
   busy = true; $("go").disabled = true; wake();
- const win = hasardVrai(N), M = CASES[win].metiers;
-  tirage = {r:CASES[win].r, m:M ? hasardVrai(M.length) : 0};
-  if (!ESSAI) try { localStorage.setItem(CLE, JSON.stringify(tirage)) } catch {}
+  /* au tour gratuit, la case « 2 tours » ne compte plus, ni le cadeau que l'on vient de refuser */
+  const choix = CASES.map((x,i)=>i).filter(i => !tirage || (!CASES[i].libre && CASES[i].r!==tirage.r));
+  const win = choix[hasardVrai(choix.length)], M = CASES[win].metiers;
+  tirage = {r:CASES[win].r, m:M ? hasardVrai(M.length) : 0, reste:CASES[win].libre ? 2 : tirage?.reste===2 ? 1 : 0};
+  garde();
   const from = rot, mod = x => ((x%360)+360)%360, aim = -win*STEP + (Math.random()-.5)*STEP*.7;
   const turns = Math.round(6+2*force)*360, to = dir>0 ? from+mod(aim-from)+turns : from-mod(from-aim)-turns;
   if (calm) { setRot(to); return setTimeout(()=>reveal(win),300) }
@@ -148,7 +154,7 @@ affiche();
 $("go").onclick = () => spin();
 let drag = null;
 const angle = e => { const b=$("stage").getBoundingClientRect(); return Math.atan2(e.clientY-b.top-b.height/2, e.clientX-b.left-b.width/2)*180/Math.PI };
-$("wheel").onpointerdown = e => { if (busy || tirage) return; wake(); $("wheel").setPointerCapture(e.pointerId); drag={a:angle(e),t:e.timeStamp,v:0,sum:0} };
+$("wheel").onpointerdown = e => { if (busy || (relire(), !aJouer())) return; wake(); $("wheel").setPointerCapture(e.pointerId); drag={a:angle(e),t:e.timeStamp,v:0,sum:0} };
 $("wheel").onpointermove = e => {
   if (!drag) return;
   const a=angle(e); let d=a-drag.a; if (d>180) d-=360; if (d<-180) d+=360;
@@ -169,20 +175,27 @@ function reveal(i) {
   const mot = Math.max(...c.t.split(" ").map(m=>m.length)), max = c.final ? Math.min(innerWidth*.13,innerHeight*.085) : innerWidth*.135;
   $("ans").style.fontSize = Math.min(104, max, (innerWidth-40)/(mot*.74))+"px";
   $("ans").textContent = c.t; $("more").textContent = c.p; clearTimeout(boule);
-  $("again").textContent = "Revoir la roue";
+  boutons();
   R.classList.add("open"); $("main").inert = true; $("ans").focus({preventScroll:true});
   const fete = () => { fanfare(); try { navigator.vibrate?.([60,40,120]) } catch {}
     if (!calm) { burst(.5,.24,110); setTimeout(()=>{burst(0,.75,60,1);burst(1,.75,60,-1)},450) } };
   if (c.metiers) {
-    const b=document.createElement("b"), M=c.metiers; $("more").append(b); $("more").className="vite"; $("again").disabled=true;
+    const b=document.createElement("b"), M=c.metiers; $("more").append(b); $("more").className="vite"; $("again").disabled=$("garder").disabled=true;
     let n=0; const fin = calm?1:22; let x=((tirage.m-fin)%M.length+M.length)%M.length;
     (function f() { x=(x+1)%M.length; b.textContent=M[x]+(++n>=fin?" !":""); clac(.3);
-      if (n<fin) boule=setTimeout(f, 60+(n/fin)**3*330); else { $("more").className=""; $("again").disabled=false; fete() } })();
+      if (n<fin) boule=setTimeout(f, 60+(n/fin)**3*330); else { $("more").className=""; $("again").disabled=$("garder").disabled=false; fete() } })();
   } else fete();
   if (c.final) { 
     if (!calm) for (const [t,a,b] of [[1300,.2,.3],[2000,.8,.25],[2800,.5,.4],[3700,.3,.2],[4400,.7,.35]]) setTimeout(()=>burst(a,b,70),t) }
 }
-$("again").onclick = () => { $("res").classList.remove("open"); affiche(); $("main").inert=false; busy=false; $("go").disabled=false; $("go").focus({preventScroll:true}) };
+function boutons() {
+  const n=tirage.reste, deux=n===1;
+  $("garder").hidden = $("alerte").hidden = !deux;
+  $("again").textContent = n===2 ? "Je joue mes 2 tours" : deux ? "Je rejoue" : "Revoir la roue";
+}
+const ferme = () => { $("res").classList.remove("open"); affiche(); $("main").inert=false; busy=false; $("go").disabled=false; $("go").focus({preventScroll:true}) };
+$("again").onclick = () => { const encore=tirage.reste===1; ferme(); if (encore) setTimeout(()=>spin(1,1,true),700) };
+$("garder").onclick = () => { tirage.reste=0; garde(); boutons(); $("again").focus({preventScroll:true}); fanfare(); if (!calm) { burst(0,.75,60,1); burst(1,.75,60,-1) } };
 
 /* ---------- confettis, et ouverture : les carrés du QR code qui explosent en neige ---------- */
 const cv=$("fx"), g=cv.getContext("2d"), TINT=["#ffc61a","#d3202a","#b5e2ee","#ffffff","#0f4433"];
