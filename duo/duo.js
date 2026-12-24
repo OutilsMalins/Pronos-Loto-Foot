@@ -54,15 +54,18 @@ function cambriolage() { taire(); if (!ac) return; const q=.36, ms=3*q*1000, B=[
    Un relais public gratuit (ntfy.sh) fait passer « je suis prêt » et l'heure de départ : aucun nom, aucun texte du jeu, rien n'est conservé.
    Le 2e joueur mesure l'écart entre les deux horloges (5 allers-retours, on garde le plus rapide). Sans réseau : on démarre avec l'heure du téléphone. */
 function rendezvous(salon, etat) {
-  const R=window.__relais||"https://ntfy.sh", url=`${R}/${salon}${ESSAI?"-essai":""}`; let es, parti=false, cale=false, attente={}, prochain=0;
-  const dire = m => fetch(url+"?cache=no",{method:"POST",body:JSON.stringify({r:ROLE,...m})}).catch(()=>{});
+  const R=window.__relais||"https://ntfy.sh", url=`${R}/${salon}${ESSAI?"-essai":""}`; let es, parti=false, cale=false, attente={}, prochain=0, vu={}, redits=0;
+  const note_ = k => { if (!ESSAI) return; vu[k]=(vu[k]||0)+1; let d=document.getElementById("diag"); if (!d) { d=document.createElement("div"); d.id="diag"; d.style.cssText="position:fixed;left:6px;right:6px;bottom:4px;z-index:99;font:11px/1.3 monospace;color:#fff;background:#0009;padding:3px 6px;pointer-events:none"; document.body.append(d) } d.textContent="test : "+Object.entries(vu).map(([a,b])=>a+" ×"+b).join(" · ") };
+  const dire = m => fetch(url+"?cache=no",{method:"POST",body:JSON.stringify({r:ROLE,...m})}).then(x=>note_("envoi "+x.status),e=>note_("envoi refusé "+e.name));
   const pars = (E,dec) => { decalage=dec; DEPART=E; parti=true; etat("go",E) };
   async function mesurer() { if (cale) return; cale=true; etat("cale"); let best=null;
     for (let k=0;k<5;k++) { const n=ROLE+Date.now()+k, a=Date.now(), rep=await Promise.race([new Promise(r=>{ attente[n]=r; dire({t:"ping",n}) }),attendre(2500)]); delete attente[n]; if (rep) { const d=Date.now(); if (!best||d-a<best[0]) best=[d-a,rep-(a+d)/2] } await attendre(80) }
     cale=false; if (best) { prochain=best[1]; dire({t:"cale"}) } }
   try { es=new EventSource(url+"/sse") } catch { return }
-  es.onopen = () => dire({t:"pret"});
-  es.onmessage = e => { let m; try { m=JSON.parse(JSON.parse(e.data).message) } catch { return } if (!m || m.r===ROLE) return;
+  es.onopen = () => { note_("écoute ok"); dire({t:"pret"}) };
+  es.onerror = () => note_("écoute coupée "+es.readyState);
+  const redire = setInterval(() => { if (parti || ++redits>12) return clearInterval(redire); if (!cale && es.readyState===1) dire({t:"pret"}) },7000);
+  es.onmessage = e => { let m; try { m=JSON.parse(JSON.parse(e.data).message) } catch { return } if (!m || m.r===ROLE) return; note_("reçu "+m.t);
     if (m.t==="pret") { dire({t:"la"}); if (ROLE==="j") mesurer() }
     if (m.t==="la" && ROLE==="j") mesurer();
     if (m.t==="ping") dire({t:"pong",n:m.n,b:Date.now()});
