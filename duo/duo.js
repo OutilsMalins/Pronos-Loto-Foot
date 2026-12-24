@@ -51,16 +51,18 @@ function cambriolage() { taire(); if (!ac) return; const q=.36, ms=3*q*1000, B=[
   avance(); musique.b=setInterval(avance,120) }
 
 /* ---------- rendez-vous des deux téléphones ----------
-   Deux relais publics gratuits (MQTT, prévus pour les pages web) font passer « je suis prêt » et l'heure de départ : aucun nom, aucun texte du jeu, rien n'est conservé.
-   Un seul des deux relais suffit. Le 2e joueur mesure l'écart entre les deux horloges (5 allers-retours, on garde le plus rapide). Sans réseau : on démarre avec l'heure du téléphone. */
-const RELAIS = ["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt"];
+   Trois relais publics gratuits (MQTT, prévus pour les pages web) font passer « je suis prêt » et l'heure de départ : aucun nom, aucun texte du jeu, rien n'est conservé.
+   Un seul des trois suffit. Le 2e joueur mesure l'écart entre les deux horloges (5 allers-retours, on garde le plus rapide). Sans réseau : on démarre avec l'heure du téléphone. */
+/* le 1er : port web normal, accès invité public/public documenté par shiftr.io */
+const RELAIS = ["wss://public.cloud.shiftr.io/","wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt"];
 function mqtt(adr, sujet, pret, recu, temoin) {
   const te=new TextEncoder(), td=new TextDecoder(), mot=t=>{ const b=te.encode(t); return [b.length>>8,b.length&255,...b] };
   const paquet=(type,corps)=>{ const l=[]; let n=corps.length; do { let o=n%128; n=n>>7; if (n) o|=128; l.push(o) } while (n); return new Uint8Array([type,...l,...corps]) };
   let ws, ok=false, essais=0, vie, tampon=[];
+  const invite=adr.includes("shiftr"), qui=invite?[...mot("public"),...mot("public")]:[];
   const ouvrir=()=>{ try { ws=new WebSocket(adr,"mqtt") } catch { return temoin("impossible") }
     ws.binaryType="arraybuffer"; tampon=[];
-    ws.onopen=()=>ws.send(paquet(0x10,[...mot("MQTT"),4,2,0,60,...mot("casse"+[...crypto.getRandomValues(new Uint8Array(7))].map(x=>x.toString(16).padStart(2,"0")).join(""))]));
+    ws.onopen=()=>ws.send(paquet(0x10,[...mot("MQTT"),4,invite?0xc2:2,0,60,...mot("casse"+[...crypto.getRandomValues(new Uint8Array(7))].map(x=>x.toString(16).padStart(2,"0")).join("")),...qui]));
     ws.onmessage=e=>{ tampon.push(...new Uint8Array(e.data));
       for (;;) { let n=0,m=1,i=1,o; do { if (i>=tampon.length) return; o=tampon[i++]; n+=(o&127)*m; m*=128 } while (o&128); if (tampon.length<i+n) return;
         const type=tampon[0]>>4, q=(tampon[0]>>1)&3, corps=tampon.slice(i,i+n); tampon=tampon.slice(i+n);
