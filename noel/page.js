@@ -122,10 +122,54 @@ const hasardVrai = n => { const b=new Uint32Array(1), max=2**32-2**32%n; do cryp
 const metier = i => CASES[i].metiers ? hasardVrai(CASES[i].metiers.length) : 0;
 const numero = () => caseDe(tirage.r);
 const pluriel = n => n+(n>1?" tours":" tour");
+/* boîtes : on en ouvre OUVRIR, puis toutes les autres se dévoilent ; bo = {l: contenu des boîtes, o: boîtes ouvertes, dans l'ordre} */
+const LOTS = D.lots, OUVRIR = D.ouvrir, CLEB = "cadeau-boites-1"; let bo = null, choisie = -1;
+if (!ESSAI) try { const t=JSON.parse(localStorage.getItem(CLEB)); if (t?.l?.length===LOTS.length && t.l.every(k=>LOTS[k])) bo=t } catch {}
+const jeu = () => $("main").dataset.jeu, resteB = () => OUVRIR-(bo?.o.length||0);
 function affiche() {
-  const t=tirage;
-  $("reste").textContent = (ESSAI ? "ESSAI, ça ne compte pas.\n" : "")+(!t ? `Tu as ${pluriel(COUPS)}.\nTu t'arrêtes quand tu veux.` : t.fini ? "C'est fini,\nrésultat définitif." : "Tu gardes,\nou tu rejoues ?");
-  $("h1").textContent = D.h1; $("go").textContent = t ? "Mon cadeau" : "Tourner !";
+  const j=jeu(), t=tirage, n=resteB(); let s;
+  if (j==="menu") s = D.menu.note;
+  else if (j==="boites") s = !n ? "Voilà ce qu'elles cachaient.\nTouche une boîte pour la relire." : choisie>=0 ? "Celle-là ? Tu es sûre ?\nTu peux encore changer." : (bo?.o.length ? `Encore ${n} boîte${n>1?"s":""} à ouvrir.` : `Tu peux ouvrir ${n} boîtes.`)+"\nTouche celle qui t'attire.";
+  else s = !t ? `Tu as ${pluriel(COUPS)}.\nTu t'arrêtes quand tu veux.` : t.fini ? "C'est fini,\nrésultat définitif." : "Tu gardes,\nou tu rejoues ?";
+  $("reste").textContent = (ESSAI ? "ESSAI, ça ne compte pas.\n" : "")+s;
+  $("h1").textContent = j==="menu" ? D.menu.titre : D.h1; $("go").textContent = j==="boites" ? "Je l'ouvre !" : t ? "Mon cadeau" : "Tourner !";
+  $("go").style.visibility = j==="boites" && choisie<0 ? "hidden" : ""; $("retour").hidden = j==="menu";
+}
+function mode(j) { $("main").dataset.jeu=j; choisie=-1; dessineBoites(); affiche() }
+
+/* ---------- le choix du jeu ---------- */
+const PAPIER = [["#d3202a","#a81620","#e23a40","#ffc61a"],["#0f5a41","#0a412e","#17694e","#fff6e0"],["#ffc531","#eda90d","#ffd96b","#d3202a"],["#fff6e0","#ecd9ac","#ffffff","#0f5a41"],["#2f6fb0","#235588","#4688ca","#ffffff"],["#d3202a","#a81620","#e23a40","#ffffff"],["#ffc531","#eda90d","#ffd96b","#0f5a41"],["#0f5a41","#0a412e","#17694e","#ffc531"],["#fff6e0","#ecd9ac","#ffffff","#d3202a"]];
+const boite = (i, icone="") => { const [a,b,l,r]=PAPIER[i%9], motif=i%3; return `<svg viewBox="-50 -64 100 100" aria-hidden="true"><ellipse cy="33" rx="42" ry="4" fill="#3a0a0d" opacity=".22"/>
+  <g class="dedans"><path d="M-30-14-46-62H46L30-14Z" fill="#fff3c4" opacity=".35"/><g transform="translate(0 -30) scale(.82)">${icone}</g></g>
+  <path d="M-33-12H33V33H-33Z" fill="${a}"/>${motif===1 ? [-24,-14,14].map(x=>`<path d="M${x}-12v45" stroke="${l}" stroke-width="4"/>`).join("") : motif===2 ? [[-23,0],[-15,13],[-24,25],[15,1],[14,24]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.200" fill="${l}"/>`).join("") : ""}<path d="M20-12H33V33H20Z" fill="${b}"/><path d="M-7-12H7V33H-7Z" fill="${r}"/>
+  <g class="couvercle"><path d="M-38-27H38V-11H-38Z" fill="${l}"/><path d="M22-27H38V-11H22Z" fill="${a}"/><path d="M-7-27H7V-11H-7Z" fill="${r}"/><path d="M0-27C8-54 42-50 30-32 22-24 8-26 0-27-8-26-22-24-30-32-42-50-8-54 0-27Z" fill="${r}"/><path d="M-6-30C-14-40-28-42-26-34-20-29-12-29-6-30ZM6-30C14-40 28-42 26-34 20-29 12-29 6-30Z" fill="#000" opacity=".16"/><circle cy="-28" r="6" fill="${r}"/><circle cy="-28" r="6" fill="#000" opacity=".12"/></g></svg>` };
+const miniRoue = `<svg viewBox="-52 -56 104 108" aria-hidden="true"><circle r="50" fill="#5c3507"/><circle r="48" fill="url(#or)"/><circle r="42" fill="#7a1118"/>${CASES.map((x,i)=>`<path d="M0 0L${pt(39,(i-.5)*STEP)}A39 39 0 0 1 ${pt(39,(i+.5)*STEP)}Z" fill="${COL[i%4][0]}" stroke="#ffd96b"/>`).join("")}<circle r="10" fill="url(#or)"/><circle r="6" fill="#d3202a"/><path d="M-8-55H8L0-38Z" fill="url(#or)" stroke="#5c3507"/></svg>`;
+$("menu").innerHTML = [["roue",miniRoue],["boites",`<span class="trio">${boite(1)}${boite(2)}${boite(0)}</span>`]].map(([k,d])=>{ const x=D.menu[k]; return `<button id="jeu-${k}">${d}<span><b>${esc(x.t)}</b><em>${esc(x.a)}</em>${x.l.map(l=>`<small>${esc(l)}</small>`).join("")}</span></button>` }).join("");
+$("jeu-roue").onclick = () => { wake(); clac(.2); mode("roue") };
+$("jeu-boites").onclick = () => { wake(); clac(.2); mode("boites") };
+$("retour").onclick = () => { if (!busy) mode("menu") };
+
+/* ---------- les boîtes ---------- */
+function dessineBoites() {
+  const fini=!resteB(); $("grille").className = fini ? "fini" : choisie>=0 ? "vise" : "";
+  $("grille").innerHTML = [0,1,2].map(l=>`<div class="rang">${[0,1,2].map(k=>{ const i=l*3+k, moi=bo?.o.includes(i), x=moi||fini ? LOTS[bo.l[i]] : null;
+    return `<button class="boite${moi?" moi":""}${x?" vue":""}${choisie===i?" cible":""}" data-i="${i}" aria-label="Boîte ${i+1}${x?" : "+esc(x.r):""}" style="--d:${(i*.37%1).toFixed(2)}s">${boite(i, x?x.i:"")}<span>${x?esc(x.r):""}</span></button>` }).join("")}</div>`).join("");
+}
+$("grille").onclick = e => { const b=e.target.closest(".boite"); if (!b || busy) return; wake(); const i=+b.dataset.i;
+  if (!resteB() || bo?.o.includes(i)) { busy=true; return reveal(LOTS[bo.l[i]],bo.l[i],true) }
+  choisie=i; dessineBoites(); affiche(); beep(520+i*40,.12,"triangle",.16) };
+function ouvreBoite() {
+  if (busy || choisie<0 || !resteB()) return; busy=true; wake(); const i=choisie;
+  if (!bo) { const L=LOTS.map((_,k)=>k); for (let n=L.length-1;n>0;n--) { const k=hasardVrai(n+1); [L[n],L[k]]=[L[k],L[n]] } bo={l:L,o:[]} }
+  bo.o.push(i); if (!ESSAI) try { localStorage.setItem(CLEB,JSON.stringify(bo)) } catch {}
+  const lot=LOTS[bo.l[i]], fin=()=>{ choisie=-1; reveal(lot,bo.l[i],true); setTimeout(()=>{ dessineBoites(); affiche() },calm?0:900) };
+  $("go").style.visibility="hidden"; $("retour").hidden=true; $("reste").textContent="Attention, ça s'ouvre…";
+  if (calm) return setTimeout(fin,300);
+  const G=$("grille"), b=G.querySelector(".cible"), z=b.getBoundingClientRect(), k=Math.min(2.7,innerWidth*.8/z.width); b.querySelector(".dedans g").innerHTML=lot.i; G.classList.add("ouvre");
+  b.style.transform=`translate(${innerWidth/2-z.left-z.width/2}px,${innerHeight*.5-z.top-z.height/2}px) scale(${k})`;
+  roulement(2.5); for (let q=0;q<9;q++) setTimeout(()=>{ if (ac) bruit(ac.currentTime,.05,.1,"bandpass",700) },700+q*200);
+  setTimeout(()=>{ b.classList.add("ouverte"); burst(.5,.45,120); if (ac) { bruit(ac.currentTime,.5,.25,"highpass",3500); [784,988,1175,1568].forEach((f,x)=>beep(f,.6,"triangle",.13,x*.06)) } },2650);
+  setTimeout(fin,4100);
 }
 
 /* ---------- la roue tourne ---------- */
@@ -137,8 +181,8 @@ function setRot(r) {
 function spin(dir=1, force=1, encore=false) {
   if (busy) return;
   busy = true; wake(); relire();
-  if (tirage && (tirage.fini || !encore)) return reveal(numero());
-  $("go").disabled = true;
+  if (tirage && (tirage.fini || !encore)) return montre(numero());
+  $("go").disabled = true; $("retour").hidden = true;
   const t = tirage || {coups:COUPS,refus:[]}; if (tirage) t.refus.push(t.r);
   const choix = CASES.map((x,i)=>i).filter(i => !CASES[i].top && !t.refus.includes(CASES[i].r));
   const win = choix[hasardVrai(choix.length)];
@@ -147,16 +191,16 @@ function spin(dir=1, force=1, encore=false) {
   const pres = CASES[(win+N-1)%N].top ? 1 : CASES[(win+1)%N].top ? -1 : 0, ecart = pres && Math.random()<.75 ? pres*(.36+Math.random()*.07) : (Math.random()-.5)*.7;
   const from = rot, mod = x => ((x%360)+360)%360, aim = (ecart-win)*STEP;
   const turns = Math.round(6+2*force)*360, to = dir>0 ? from+mod(aim-from)+turns : from-mod(from-aim)-turns;
-  if (calm) { setRot(to); return setTimeout(()=>reveal(win),300) }
+  if (calm) { setRot(to); return setTimeout(()=>montre(win),300) }
   const T = 8200+900*force; let t0, tambour = false; $("stage").classList.add("tourne");
   requestAnimationFrame(function f(t) {
     t0 ??= t; const p = Math.min(1,(t-t0)/T); vitesse = (1-p)**3; souffler(p<1?vitesse:0);
     if (p>.68 && !tambour) { tambour = true; roulement(T*.32/1000) }
     setRot(from+(to-from)*(1-(1-p)**4)); kick *= .8; flap.style.transform = `rotate(${kick*dir}deg)`;
-    if (p<1) requestAnimationFrame(f); else { flap.style.transform=""; $("stage").classList.remove("tourne"); setTimeout(()=>reveal(win),650) }
+    if (p<1) requestAnimationFrame(f); else { flap.style.transform=""; $("stage").classList.remove("tourne"); setTimeout(()=>montre(win),650) }
   });
 }
-$("go").onclick = () => spin();
+$("go").onclick = () => jeu()==="boites" ? ouvreBoite() : spin();
 let drag = null;
 const angle = e => { const b=$("stage").getBoundingClientRect(); return Math.atan2(e.clientY-b.top-b.height/2, e.clientX-b.left-b.width/2)*180/Math.PI };
 $("wheel").onpointerdown = e => { if (busy || relire()) return; wake(); $("wheel").setPointerCapture(e.pointerId); drag={a:angle(e),t:e.timeStamp,v:0,sum:0} };
@@ -173,13 +217,14 @@ $("wheel").onpointercancel = () => drag=null;
 
 /* ---------- réponse ---------- */
 let boule;
-function reveal(i) {
-  const c=CASES[i], R=$("res"), k = colour(i);
+const montre = i => reveal(CASES[i],i,false);
+function reveal(c,i,bte) {
+  const R=$("res"), k = colour(i);
   ["--c","--t","--r"].forEach((n,x) => R.style.setProperty(n,k[x]));
   const mot = Math.max(...c.t.split(" ").map(m=>m.length)), max = innerWidth*.135;
   $("ans").style.fontSize = Math.min(104, max, (innerWidth-40)/(mot*.74))+"px";
   $("ans").textContent = c.t; $("more").textContent = c.p; clearTimeout(boule);
-  boutons();
+  boutons(bte);
   R.classList.add("open"); $("main").inert = true; $("ans").focus({preventScroll:true});
   const fete = () => { fanfare(); try { navigator.vibrate?.([60,40,120]) } catch {}
     if (!calm) { burst(.5,.24,110); setTimeout(()=>{burst(0,.75,60,1);burst(1,.75,60,-1)},450) } };
@@ -190,17 +235,18 @@ function reveal(i) {
       if (n<fin) boule=setTimeout(f, 60+(n/fin)**3*330); else { $("more").className=""; $("again").disabled=$("garder").disabled=false; fete() } })();
   } else fete();
 }
-function boutons() {
+function boutons(bte) {
+  if (bte) { const n=resteB(); $("garder").hidden=true; $("alerte").hidden=false; $("alerte").textContent = n ? `Encore ${n} boîte${n>1?"s":""} à ouvrir.` : D.finBoites; $("again").textContent = n ? "J'en ouvre une autre" : "Voir toutes les boîtes"; return }
   const t=tirage, choix=!t.fini, fin=t.fini && t.coups===0;
   $("garder").hidden = !choix; $("alerte").hidden = !choix && !fin;
   $("alerte").textContent = fin ? D.fin : t.coups===1 ? "Si tu rejoues, tu perds ça et le dernier tour est définitif." : `Si tu rejoues, tu perds ça. Il te reste ${pluriel(t.coups)}.`;
   $("again").textContent = choix ? "Je rejoue" : "Revoir la roue";
 }
 const ferme = () => { $("res").classList.remove("open"); affiche(); $("main").inert=false; busy=false; $("go").disabled=false; $("go").focus({preventScroll:true}) };
-$("again").onclick = () => { const encore=!tirage.fini; ferme(); if (encore) setTimeout(()=>spin(1,1,true),700) };
+$("again").onclick = () => { const encore=jeu()==="roue" && !tirage.fini; ferme(); if (encore) setTimeout(()=>spin(1,1,true),700) };
 $("garder").onclick = () => { tirage.fini=true; garde(); boutons(); $("again").focus({preventScroll:true}); fanfare(); if (!calm) { burst(0,.75,60,1); burst(1,.75,60,-1) } };
 
-if (relire()) setRot(-numero()*STEP); affiche();
+if (relire()) setRot(-numero()*STEP); mode("menu");
 
 /* ---------- confettis, et ouverture : les carrés du QR code qui explosent en neige ---------- */
 const cv=$("fx"), g=cv.getContext("2d"), TINT=["#ffc61a","#d3202a","#b5e2ee","#ffffff","#0f4433"];
