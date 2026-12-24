@@ -51,27 +51,43 @@ function cambriolage() { taire(); if (!ac) return; const q=.36, ms=3*q*1000, B=[
   avance(); musique.b=setInterval(avance,120) }
 
 /* ---------- rendez-vous des deux téléphones ----------
-   Un relais public gratuit (ntfy.sh) fait passer « je suis prêt » et l'heure de départ : aucun nom, aucun texte du jeu, rien n'est conservé.
-   Le 2e joueur mesure l'écart entre les deux horloges (5 allers-retours, on garde le plus rapide). Sans réseau : on démarre avec l'heure du téléphone. */
+   Deux relais publics gratuits (MQTT, prévus pour les pages web) font passer « je suis prêt » et l'heure de départ : aucun nom, aucun texte du jeu, rien n'est conservé.
+   Un seul des deux relais suffit. Le 2e joueur mesure l'écart entre les deux horloges (5 allers-retours, on garde le plus rapide). Sans réseau : on démarre avec l'heure du téléphone. */
+const RELAIS = ["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt"];
+function mqtt(adr, sujet, pret, recu, temoin) {
+  const te=new TextEncoder(), td=new TextDecoder(), mot=t=>{ const b=te.encode(t); return [b.length>>8,b.length&255,...b] };
+  const paquet=(type,corps)=>{ const l=[]; let n=corps.length; do { let o=n%128; n=n>>7; if (n) o|=128; l.push(o) } while (n); return new Uint8Array([type,...l,...corps]) };
+  let ws, ok=false, essais=0, vie, tampon=[];
+  const ouvrir=()=>{ try { ws=new WebSocket(adr,"mqtt") } catch { return temoin("impossible") }
+    ws.binaryType="arraybuffer"; tampon=[];
+    ws.onopen=()=>ws.send(paquet(0x10,[...mot("MQTT"),4,2,0,60,...mot("casse"+[...crypto.getRandomValues(new Uint8Array(7))].map(x=>x.toString(16).padStart(2,"0")).join(""))]));
+    ws.onmessage=e=>{ tampon.push(...new Uint8Array(e.data));
+      for (;;) { let n=0,m=1,i=1,o; do { if (i>=tampon.length) return; o=tampon[i++]; n+=(o&127)*m; m*=128 } while (o&128); if (tampon.length<i+n) return;
+        const type=tampon[0]>>4, q=(tampon[0]>>1)&3, corps=tampon.slice(i,i+n); tampon=tampon.slice(i+n);
+        if (type===2) { if (corps[1]) return ws.close(); ws.send(paquet(0x82,[0,1,...mot(sujet),0])) }
+        if (type===9) { if (corps[2]===128) return ws.close(); ok=true; clearInterval(vie); vie=setInterval(()=>ok&&ws.send(paquet(0xc0,[])),30000); temoin("ok"); pret() }
+        if (type===3) { const k=2+corps[0]*256+corps[1]+(q?2:0); let j=null; try { j=JSON.parse(td.decode(new Uint8Array(corps.slice(k)))) } catch {} if (j) recu(j) } } };
+    ws.onclose=()=>{ ok=false; clearInterval(vie); temoin("coupé"); if (++essais<40) setTimeout(ouvrir,2500) } };
+  ouvrir();
+  return t => { if (ok) ws.send(paquet(0x30,[...mot(sujet),...te.encode(t)])) };
+}
 function rendezvous(salon, etat) {
-  const R=window.__relais||"https://ntfy.sh", url=`${R}/${salon}${ESSAI?"-essai":""}`; let es, parti=false, cale=false, attente={}, prochain=0, vu={}, redits=0;
+  const sujet=salon+(ESSAI?"-essai":""), moi=ROLE+hasardVrai(1e9); let parti=false, cale=false, attente={}, prochain=0, vu={}, deja=new Set(), redits=0, no=0;
   const note_ = k => { if (!ESSAI) return; vu[k]=(vu[k]||0)+1; let d=document.getElementById("diag"); if (!d) { d=document.createElement("div"); d.id="diag"; d.style.cssText="position:fixed;left:6px;right:6px;bottom:4px;z-index:99;font:11px/1.3 monospace;color:#fff;background:#0009;padding:3px 6px;pointer-events:none"; document.body.append(d) } d.textContent="test : "+Object.entries(vu).map(([a,b])=>a+" ×"+b).join(" · ") };
-  const dire = m => fetch(url+"?cache=no",{method:"POST",body:JSON.stringify({r:ROLE,...m})}).then(x=>note_("envoi "+x.status),e=>note_("envoi refusé "+e.name));
+  const dire = m => { const t=JSON.stringify({r:ROLE,id:moi+"-"+no++,...m}); for (const f of voies) f(t) };
   const pars = (E,dec) => { decalage=dec; DEPART=E; parti=true; etat("go",E) };
-  async function mesurer() { if (cale) return; cale=true; etat("cale"); let best=null;
-    for (let k=0;k<5;k++) { const n=ROLE+Date.now()+k, a=Date.now(), rep=await Promise.race([new Promise(r=>{ attente[n]=r; dire({t:"ping",n}) }),attendre(2500)]); delete attente[n]; if (rep) { const d=Date.now(); if (!best||d-a<best[0]) best=[d-a,rep-(a+d)/2] } await attendre(80) }
-    cale=false; if (best) { prochain=best[1]; dire({t:"cale"}) } }
-  try { es=new EventSource(url+"/sse") } catch { return }
-  es.onopen = () => { note_("écoute ok"); dire({t:"pret"}) };
-  es.onerror = () => note_("écoute coupée "+es.readyState);
-  const redire = setInterval(() => { if (parti || ++redits>12) return clearInterval(redire); if (!cale && es.readyState===1) dire({t:"pret"}) },7000);
-  es.onmessage = e => { let m; try { m=JSON.parse(JSON.parse(e.data).message) } catch { return } if (!m || m.r===ROLE) return; note_("reçu "+m.t);
+  async function mesurer() { if (cale) return; cale=true; if (!parti) etat("cale"); let best=null;
+    for (let k=0;k<5;k++) { const n=moi+"p"+no, a=Date.now(), rep=await Promise.race([new Promise(r=>{ attente[n]=r; dire({t:"ping",n}) }),attendre(2500)]); delete attente[n]; if (rep) { const d=Date.now(); if (!best||d-a<best[0]) best=[d-a,rep-(a+d)/2] } await attendre(80) }
+    cale=false; if (best) { prochain=best[1]; note_("aller-retour "+best[0]+" ms, écart "+Math.round(prochain)+" ms"); dire({t:"cale",E:parti?DEPART-decalage+prochain:0}) } }
+  const recu = m => { if (!m || (m.r!=="i"&&m.r!=="j") || m.r===ROLE || deja.has(m.id)) return; deja.add(m.id); note_("reçu "+m.t);
     if (m.t==="pret") { dire({t:"la"}); if (ROLE==="j") mesurer() }
-    if (m.t==="la" && ROLE==="j") mesurer();
+    if (m.t==="la" && ROLE==="j" && !parti) mesurer();
     if (m.t==="ping") dire({t:"pong",n:m.n,b:Date.now()});
     if (m.t==="pong") attente[m.n]?.(m.b);
-    if (m.t==="cale" && ROLE==="i") { const E=parti?DEPART:Date.now()+4500; dire({t:"go",E}); if (!parti) pars(E,0) }
-    if (m.t==="go" && ROLE==="j") pars(m.E,prochain) };
+    if (m.t==="cale" && ROLE==="i") { const E=parti?DEPART:+m.E||Date.now()+4500; dire({t:"go",E}); if (!parti) pars(E,0) }
+    if (m.t==="go" && ROLE==="j" && Number.isFinite(m.E)) pars(m.E,prochain) };
+  const voies=[]; (window.__relais||RELAIS).forEach((r,k)=>voies.push(mqtt(r,sujet,()=>dire({t:"pret"}),recu,e=>note_("relais "+(k+1)+" "+e))));
+  const redire = setInterval(() => { if (parti || ++redits>100) return clearInterval(redire); if (!cale) dire({t:"pret"}) },5000);
   return { seul:()=>{ if (!parti) pars(Math.ceil(Date.now()/34560)*34560-34560,0) } };
 }
 const VOEUX = [[62,1],[67,1],[67,.5],[69,.5],[67,.5],[66,.5],[64,1],[64,1],[64,1],[69,1],[69,.5],[71,.5],[69,.5],[67,.5],[66,1],[62,1],[62,1],[71,1],[71,.5],[72,.5],[71,.5],[69,.5],[67,1],[64,1],[62,.5],[62,.5],[64,1],[69,1],[66,1],[67,2]];
