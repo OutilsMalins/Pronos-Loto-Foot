@@ -16,7 +16,7 @@ addEventListener("hashchange", () => location.reload());
 document.documentElement.dataset.r = ROLE;
 ouvrir().then(mission, () => $("scene").innerHTML = '<div class="plein"><h1>Accès refusé</h1><p class="carton">Scanne le QR code de ta carte pour ouvrir ta mission.</p></div>');
 
-const memo = { lire:k => { if (!ESSAI) try { return JSON.parse(localStorage.getItem("casse2-"+k)) } catch {} return null }, ecrire:(k,v) => { if (!ESSAI) try { localStorage.setItem("casse2-"+k,JSON.stringify(v)) } catch {} } };
+const memo = { lire:k => { if (!ESSAI) try { return JSON.parse(localStorage.getItem("casse3-"+k)) } catch {} return null }, ecrire:(k,v) => { if (!ESSAI) try { localStorage.setItem("casse3-"+k,JSON.stringify(v)) } catch {} } };
 const hasardVrai = n => { const b=new Uint32Array(1), max=2**32-2**32%n; do crypto.getRandomValues(b); while (b[0]>=max); return b[0]%n };
 
 /* ---------- son ---------- */
@@ -38,13 +38,39 @@ const hz = m => 440*2**((m-69)/12);
 const cloche = (m,d,v,t) => { note(hz(m),d,"sine",v,t,0,musique); note(hz(m+12),d*.6,"sine",v*.4,t,0,musique); note(hz(m+19),d*.3,"sine",v*.16,t,0,musique) };
 const grelot = (t,v) => { bruit(.06,v,"highpass",7500,t,musique); note(4200,.05,"sine",v*.25,t,0,musique) };
 function lance(tour,v) { taire(); if (!ac) return; musique=ac.createGain(); musique.gain.value=v; musique.connect(sortie); let fin=tour(ac.currentTime+.15); musique.b=setInterval(()=>{ if (ac.currentTime>fin-1.5) fin=tour(fin) },500) }
-function cambriolage() { const q=.36, B=[43,41,39,38];
-  lance(s0 => { for (let b=0;b<32;b++) { const x=s0+b*3*q, p=b>>3, b4=B[b%4];
-      for (const [k,m] of [[0,82],[1,81],[1.5,82],[2,79]]) { cloche(m-(p===0?12:0),.5,.12,x+k*q); if (p===2) cloche(m+(m===81?3:m===82?4:3),.45,.07,x+k*q) }
-      if (p>0) { note(hz(b4),1,"triangle",.24,x,0,musique); note(hz(b4+12),.5,"triangle",.09,x+q,0,musique); note(hz(b4+12),.5,"triangle",.09,x+2*q,0,musique) }
-      if (p===3) [0,.5,1,1.5,2,2.5].forEach((k,i)=>cloche([91,86,82,79,82,86][i],.35,.05,x+k*q));
-      if (p>0) for (const k of [0,1,2]) grelot(x+k*q,k?.03:.06) }
-    return s0+96*q },.85) }
+/* La musique du cambriolage suit une horloge commune aux deux téléphones : chaque mesure est placée à DEPART + n × mesure. */
+let DEPART=0, decalage=0; const commun = () => Date.now()+decalage;
+function cambriolage() { taire(); if (!ac) return; const q=.36, ms=3*q*1000, B=[43,41,39,38]; let n=Math.ceil((commun()-DEPART+60)/ms), dep=DEPART+decalage/1e6, out=musique=ac.createGain(); musique.gain.value=.85; musique.connect(sortie);
+  const mesure = (k,x) => { const b=k%32, p=b>>3, b4=B[b%4];
+    for (const [k,m] of [[0,82],[1,81],[1.5,82],[2,79]]) { cloche(m-(p===0?12:0),.5,.12,x+k*q); if (p===2) cloche(m+(m===82?4:3),.45,.07,x+k*q) }
+    if (p>0) { note(hz(b4),1,"triangle",.24,x,0,musique); note(hz(b4+12),.5,"triangle",.09,x+q,0,musique); note(hz(b4+12),.5,"triangle",.09,x+2*q,0,musique) }
+    if (p===3) [0,.5,1,1.5,2,2.5].forEach((k,i)=>cloche([91,86,82,79,82,86][i],.35,.05,x+k*q));
+    if (p>0) for (const k of [0,1,2]) grelot(x+k*q,k?.03:.06) };
+  const avance = () => { if (musique!==out || ac.state!=="running") return; const t=commun(), d2=DEPART+decalage/1e6; if (d2!==dep || DEPART+n*ms<t-20) { dep=d2; n=Math.max(0,Math.ceil((t-DEPART+60)/ms)) }
+    while (DEPART+n*ms<t+700) { mesure(n,ac.currentTime+Math.max(.005,(DEPART+n*ms-t)/1000-(ac.outputLatency||0))); if (window.__mesures) __mesures.push([n,performance.timeOrigin+performance.now()+(DEPART+n*ms-t)]); n++ } };
+  avance(); musique.b=setInterval(avance,120) }
+
+/* ---------- rendez-vous des deux téléphones ----------
+   Un relais public gratuit (ntfy.sh) fait passer « je suis prêt » et l'heure de départ : aucun nom, aucun texte du jeu, rien n'est conservé.
+   Le 2e joueur mesure l'écart entre les deux horloges (5 allers-retours, on garde le plus rapide). Sans réseau : on démarre avec l'heure du téléphone. */
+function rendezvous(salon, etat) {
+  const R=window.__relais||"https://ntfy.sh", url=`${R}/${salon}${ESSAI?"-essai":""}`; let es, parti=false, cale=false, attente={}, prochain=0;
+  const dire = m => fetch(url+"?cache=no",{method:"POST",body:JSON.stringify({r:ROLE,...m})}).catch(()=>{});
+  const pars = (E,dec) => { decalage=dec; DEPART=E; parti=true; etat("go",E) };
+  async function mesurer() { if (cale) return; cale=true; etat("cale"); let best=null;
+    for (let k=0;k<5;k++) { const n=ROLE+Date.now()+k, a=Date.now(), rep=await Promise.race([new Promise(r=>{ attente[n]=r; dire({t:"ping",n}) }),attendre(2500)]); delete attente[n]; if (rep) { const d=Date.now(); if (!best||d-a<best[0]) best=[d-a,rep-(a+d)/2] } await attendre(80) }
+    cale=false; if (best) { prochain=best[1]; dire({t:"cale"}) } }
+  try { es=new EventSource(url+"/sse") } catch { return }
+  es.onopen = () => dire({t:"pret"});
+  es.onmessage = e => { let m; try { m=JSON.parse(JSON.parse(e.data).message) } catch { return } if (!m || m.r===ROLE) return;
+    if (m.t==="pret") { dire({t:"la"}); if (ROLE==="j") mesurer() }
+    if (m.t==="la" && ROLE==="j") mesurer();
+    if (m.t==="ping") dire({t:"pong",n:m.n,b:Date.now()});
+    if (m.t==="pong") attente[m.n]?.(m.b);
+    if (m.t==="cale" && ROLE==="i") { const E=parti?DEPART:Date.now()+4500; dire({t:"go",E}); if (!parti) pars(E,0) }
+    if (m.t==="go" && ROLE==="j") pars(m.E,prochain) };
+  return { seul:()=>{ if (!parti) pars(Math.ceil(Date.now()/34560)*34560-34560,0) } };
+}
 const VOEUX = [[62,1],[67,1],[67,.5],[69,.5],[67,.5],[66,.5],[64,1],[64,1],[64,1],[69,1],[69,.5],[71,.5],[69,.5],[67,.5],[66,1],[62,1],[62,1],[71,1],[71,.5],[72,.5],[71,.5],[69,.5],[67,1],[64,1],[62,.5],[62,.5],[64,1],[69,1],[66,1],[67,2]];
 function fete(v=.5) { const q=.31, A=[[43,59,62],[48,60,64],[45,61,64],[50,62,66],[47,62,67],[48,60,64],[50,60,66],[43,59,62]];
   lance(s0 => { let t=s0; for (const [m,d] of VOEUX) { cloche(m+12,.5,.13,t); note(hz(m),.3,"triangle",.08,t,0,musique); t+=d*q }
@@ -112,7 +138,17 @@ async function mission(X) {
   document.title=C.titre;
   let etape=memo.lire("etape-"+ROLE)||0; const L=D.l;
   S.innerHTML=`<div class="plein">${agent(ROLE)}<h1>${esc(D.pour)}</h1><p><b>${esc(D.mission)}</b></p><p class="carton">${esc(D.regle)}</p><button class="btn">${esc(D.go)}</button></div>`;
-  await clicSur(".btn"); wake(); ding(); $("son").hidden=false; if (ROLE==="i") cambriolage();
+  await clicSur(".btn"); wake(); ding();
+  await new Promise(fini => { const A=D.attente; let dedans=false;
+    S.innerHTML=`<div class="plein" id="salon"><div class="duo2">${agent("i","")}${agent("j","")}</div><h1>${esc(A.t)}</h1><p class="carton">${esc(A.p)}</p><button class="btn" style="visibility:hidden">${esc(A.seul)}</button></div>`;
+    const autre=S.querySelectorAll(".duo2 svg")[ROLE==="i"?1:0]; autre.classList.add("absent");
+    const rdv=rendezvous(C.salon,async (e,E)=>{ if (dedans) return; /* arrivée plus tard : la musique se recale toute seule */
+      if (e==="cale") { autre.classList.remove("absent"); $("salon")?.querySelector("h1").replaceChildren(A.cale); return }
+      dedans=true; autre.classList.remove("absent"); const P=$("salon"), fin=()=>{ $("son").hidden=false; cambriolage(); fini() }; let der=99;
+      if (E-commun()<300) return fin();
+      P.innerHTML=`<div class="duo2">${agent("i","")}${agent("j","")}</div><div id="compte"></div>`;
+      (function f() { const r=Math.ceil((E-commun())/1000); if (r<=0) return fin(); if (r!==der) { der=r; if (r<=3) { $("compte").innerHTML=`<b>${r}</b>`; note(880,.16,"sine",.2); note(1760,.1,"sine",.06) } } setTimeout(f,15) })() });
+    setTimeout(()=>{ const b=S.querySelector("#salon .btn"); if (b) { b.style.visibility=""; b.onclick=()=>rdv?.seul()??(dedans||(dedans=true,$("son").hidden=false,cambriolage(),fini())) } }, 12000) });
   for (; etape<L.length; etape++) { await serrure(L[etape],etape); memo.ecrire("etape-"+ROLE,etape+1) }
 
   async function serrure(l,n) {
@@ -207,7 +243,7 @@ async function mission(X) {
   function retour() { S.querySelector(".plein").insertAdjacentHTML("beforeend",'<button id="retour" aria-label="Changer de jeu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5 7 12l7 7"/></svg></button>') }
 
   /* le sapin : une seule boule */
-  async function sapin() { const s=D.sapin, C6=[["#e02b38","#a01520"],["#ffcf33","#d99a12"],["#2f7fe0","#1d5cb0"],["#f4f0ff","#c5bde0","#e02b38"],["#8a4fd0","#6533a3"],["#ff8f3a","#d4641a"]], pos=[[50,25],[36,43],[65,46],[24,66],[50,65],[77,68]];
+  async function sapin() { const s=D.sapin, C6=[["#e02b38","#a01520"],["#ffcf33","#d99a12"],["#2f7fe0","#1d5cb0"],["#f4f0ff","#c5bde0","#e02b38"],["#8a4fd0","#6533a3"],["#ff8f3a","#d4641a"],["#17c3b4","#0e8a80"],["#ff9cc8","#e0669e"]], pos=[[50,24],[33,45],[50,41],[67,45],[21,68],[40,63],[60,64],[79,68]];
     S.innerHTML=`<div class="plein"><h1>${esc(s.t)}</h1><p class="carton" id="mot">${esc(s.p)}</p><div id="arbre"><svg viewBox="-150 -178 300 370" aria-hidden="true"><ellipse cy="180" rx="130" ry="14" fill="#fff"/><path d="M-17 128H17V182H-17Z" fill="#7a4526"/><path d="M0-150 66-52H38L104 42H68L142 138H-142L-68 42H-104L-38-52H-66Z" fill="#1c9166"/><path d="M0-150 66-52H38L104 42H68L142 138H34C66 40 40-80 0-150Z" fill="#127050"/><g fill="none" stroke="#ffe48a" stroke-width="4" stroke-linecap="round"><path d="M-46-54Q8-26 44-56M-76 40Q8 78 80 38M-112 130Q0 160 112 128"/></g><path d="M0-176 7-157 27-156 11-143 17-124 0-135-17-124-11-143-27-156-7-157Z" fill="#ffcf33"/></svg>${pos.map(([x,y],i)=>`<button data-i="${i}" aria-label="Boule ${i+1}" style="left:${x}%;top:${y}%"><svg viewBox="-36 -46 72 88" aria-hidden="true">${boule(...C6[i])}</svg></button>`).join("")}</div><button class="btn" style="visibility:hidden">${esc(s.b)}</button></div>`; retour();
     const A=$("arbre"), B=S.querySelector(".btn"); let i=-1; A.onclick=e=>{ const b=e.target.closest("button"); if (!b) return; i=+b.dataset.i; A.querySelectorAll("button").forEach(x=>x.classList.toggle("moi",x===b)); B.style.visibility=""; $("mot").textContent=s.sur; note(1300+i*90,.4,"sine",.13); note(2700+i*150,.25,"sine",.05) };
     const go=await new Promise(r=>{ B.onclick=()=>r(1); $("retour").onclick=()=>r(0) }); if (!go) return tenter();
