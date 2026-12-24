@@ -81,7 +81,7 @@ async function seance(D) {
     const e=el(q); e.classList.add("la"); e.classList.remove("parle"); void e.getBoundingClientRect(); e.classList.add("parle"); cause(q) }
   const boutons = (L,cl="") => new Promise(r => { Z.innerHTML=L.map((t,i)=>`<button class="btn ${L.length>1?"deux ":""}${i?"b2 ":""}${cl}" data-i="${i}">${esc(t)}</button>`).join(""); Z.querySelectorAll("button").forEach(b=>b.onclick=()=>{ Z.innerHTML=""; ding(); r(+b.dataset.i) }) });
   const avis = t => { S.querySelector(".avis")?.remove(); const a=document.createElement("div"); a.className="avis"; a.textContent=t; S.append(a) };
-  const titre = p => { $("titre").textContent=p.t; $("tampon").classList.remove("la"); S.innerHTML=""; Z.innerHTML=""; dit(...p.q) };
+  let rang=0; const titre = p => { rang++; $("titre").innerHTML=`<small>${esc(D.point.replace("$1",rang).replace("$2",10))}</small>${esc(p.t)}`; $("tampon").classList.remove("la"); S.innerHTML=""; Z.innerHTML=""; dit(...p.q) };
   async function reporte(p) { S.querySelector(".avis")?.remove(); dit(...p.fin); await attendre(1700); const t=$("tampon"); t.querySelector(".gros").textContent=D.reporte; t.querySelector("p").textContent=p.v; t.classList.add("la"); await attendre(260); boum(); try { navigator.vibrate?.(60) } catch {} pouet(); await attendre(500); await boutons([D.suivant]) }
 
   /* convocation */
@@ -116,6 +116,13 @@ async function seance(D) {
       const h=+c.value, t0=performance.now(); await new Promise(r=>requestAnimationFrame(function f(t){ const k=lim((t-t0)/500); c.value=h+(6-h)*(1-(1-k)**3); aig(); k<1?requestAnimationFrame(f):r() })); c.value=6; aig(); avis(p.non[i]); pouet(); await attendre(i<2?900:1700) }
     await reporte(p) }
 
+  /* la quenelle */
+  { const p=D.quenelle; titre(p);
+    S.innerHTML=`<svg viewBox="0 0 360 260"><ellipse cx="180" cy="214" rx="150" ry="30" fill="#c94f72"/><ellipse cx="180" cy="204" rx="150" ry="30" fill="#fff"/><ellipse cx="180" cy="202" rx="118" ry="21" fill="#ff9d5c"/><ellipse cx="160" cy="198" rx="60" ry="9" fill="#ffb780"/><g id="qn"><path d="M58 158C70 112 120 98 180 98S290 112 302 158C292 196 236 206 180 206S68 196 58 158Z" fill="#f7dfa6"/><path d="M262 112C286 122 298 138 302 158 292 196 236 206 180 206 150 206 118 203 94 195 200 200 270 176 262 112Z" fill="#e6bf74"/><path d="M104 130Q134 112 176 112" fill="none" stroke="#fff4dc" stroke-width="8" stroke-linecap="round"/>${oeil(154,150,13)}${oeil(206,150,13)}<path id="bq" d="M164 178Q180 186 196 178" fill="none" stroke="#7a1f2b" stroke-width="5" stroke-linecap="round"/>${bonnet(178,104,2.300,-3)}</g></svg>`;
+    const Q=$("qn"); Q.style.cssText="transform-box:fill-box;transform-origin:50% 60%;transition:transform .7s cubic-bezier(.3,1.500,.5,1)";
+    for (let i=0;i<3;i++) { await boutons(p.b); Q.style.transform=["rotate(-9deg) translateY(-10px)","rotate(360deg)","rotate(372deg) scale(.94)"][i]; $("bq").setAttribute("d",["M168 182Q180 172 192 182","M170 178Q180 192 190 178Q180 172 170 178","M164 184Q180 170 196 184"][i]); pouet(); dit("tableur",p.rep[i]); await attendre(i<2?1300:2300) }
+    await reporte(p) }
+
   /* 3. la salle */
   { const p=D.salle; titre(p); const BAR=[34,52,40,66,48,72,38,60];
     S.innerHTML=`<svg viewBox="0 0 360 260"><rect x="14" y="8" width="332" height="244" rx="12" fill="#1f8a4c"/><circle cx="32" cy="24" r="5" fill="#ffd23f"/><circle cx="48" cy="24" r="5" fill="#fff"/><path d="M22 40H338V244H22Z" fill="#fff"/><path d="${Array.from({length:7},(_,i)=>`M22 ${66+i*25.5}H338`).join("")}${Array.from({length:7},(_,i)=>`M${62+i*39.5} 40V244`).join("")}" stroke="#cfe6d8" stroke-width="1.500"/><g id="tab" font-family="Rubik,sans-serif" font-size="13" font-weight="700" fill="#35102b"><text x="28" y="58">7</text><text x="68" y="58">/ 550</text></g></svg>`;
@@ -127,18 +134,27 @@ async function seance(D) {
       for (let k=0;k<7;k++) note(700+k*90,.05,"square",.03,k*.06); dit("tableur",p.rep[i]); await attendre(i<2?1200:2400) }
     await reporte(p) }
 
+  /* la négociation contre lui-même */
+  { const p=D.patron; titre(p); const c=cerveau.replace(/<\/?svg[^>]*>/g,"");
+    S.innerHTML=`<svg viewBox="0 0 360 260" font-family="Bowlby,sans-serif" text-anchor="middle" font-size="16"><g id="p0"><g transform="translate(94 148) scale(.78)">${c}</g><g transform="translate(94 196) scale(1.3)">${cravate(0,0)}</g></g><g id="p1"><g transform="translate(266 148) scale(-.78 .78)">${c}</g><path d="M222 206H310L304 218H228Z" fill="#127a77"/></g><rect x="8" y="216" width="344" height="17" rx="6" fill="#8d4a2a"/><path d="M26 233h16v24H26zM318 233h16v24h-16z" fill="#6b341b"/><path d="M160 204h40l7 12h-54Z" fill="#fff4dc"/><path d="M168 209h22" stroke="#c9a878" stroke-width="2.500"/><g fill="#35102b"><text x="94" y="253">${esc(p.roles[0])}</text><text x="266" y="253">${esc(p.roles[1])}</text></g></svg><div class="jauges" style="grid-template-columns:auto;justify-content:center"><div style="padding-inline:18px">${esc(p.h)}<b id="heures" style="font-size:26px">50 h</b></div></div>`;
+    for (const k of ["p0","p1"]) $(k).style.cssText="transform-box:fill-box;transform-origin:50% 100%;transition:transform .35s cubic-bezier(.2,1.700,.5,1)";
+    for (let i=0;i<3;i++) { await boutons(p.tours[i]); $("p1").style.transform="scale(1.06)"; cause("muscle"); await attendre(650);
+      $("p1").style.transform=`scale(${.94-i*.09})`; $("p0").style.transform=`scale(${1.05+i*.05})`; pouet(); dit("banque",p.rep[i]); $("heures").textContent=(55+i*5)+" h"; await attendre(i<2?1200:2200) }
+    await reporte(p) }
+
   /* 4. la maison */
   { const p=D.chantier; titre(p); let prix=0;
     const F=[ '<g transform="translate(180 150) scale(1.25)">'+P.maison+'</g>',
       '<ellipse cx="92" cy="226" rx="58" ry="17" fill="#fff4dc"/><ellipse cx="92" cy="225" rx="50" ry="13" fill="#5cc5e8"/><path d="M62 223q8-5 16 0t16 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
       '<path d="M22 212V172H82V212H72V184H32V212Z" fill="#a8683a"/><path d="M14 174 52 150 90 174Z" fill="#127a77"/>',
       '<path d="M246 214H344V236H246Z" fill="#7a4526"/><g fill="#1f8a4c"><circle cx="260" cy="212" r="8"/><circle cx="280" cy="210" r="9"/><circle cx="300" cy="212" r="8"/><circle cx="322" cy="209" r="10"/></g><g fill="#ff7a1a"><path d="M268 226l4-9 4 9ZM310 226l4-9 4 9Z"/></g>',
+      '<g transform="translate(-4 4)"><ellipse cx="188" cy="238" rx="46" ry="8" fill="#5cc5e8"/>'+[[172,1],[206,-1]].map(([x,k])=>`<g transform="translate(${x} 234) scale(${k} 1)"><path d="M-14-4C-14 4 10 5 11-3L10-9H2C0-5-8-4-14-9Z" fill="#fff"/><circle cx="8" cy="-13" r="6.500" fill="#fff"/><path d="M13-14 21-11 13-9Z" fill="#ff7a1a"/><circle cx="10" cy="-14" r="1.500" fill="#2a0c22"/></g>`).join("")+'</g>',
       '<path d="M132 118V214M146 118V214M132 134h14M132 152h14M132 170h14M132 188h14" stroke="#ffd23f" stroke-width="5"/><path d="M139 112C176 120 90 160 128 222" fill="none" stroke="#d92d3c" stroke-width="15" stroke-linecap="round"/>',
       '<g><path d="M298 206V160" stroke="#7a4526" stroke-width="6"/><path d="M262 166Q298 122 334 166Z" fill="#e0b04a"/><path d="M298 144Q318 146 334 166H306Z" fill="#c4902f"/></g>',
       '<path d="M250 112v100M340 112v100" stroke="#35102b" stroke-width="6"/><path d="M225 66h140v50H225z" fill="#35102b"/><text x="295" y="87" text-anchor="middle" font-family="Rubik,sans-serif" font-weight="700" font-size="13" fill="#ffd23f">'+esc(p.enseigne)+'</text><g fill="#ffd23f">'+[266,285,304,323].map(x=>`<path d="M${x} 94l2.400 5 5.600.6-4.200 3.800 1.200 5.600-5-2.900-5 2.900 1.200-5.600-4.200-3.800 5.600-.6Z"/>`).join("")+'</g>' ];
     S.innerHTML=`<svg viewBox="0 0 360 260"><rect y="204" x="-14" width="388" height="52" rx="14" fill="#58a84f"/><path d="M-14 224H374V242Q374 256 360 256H0Q-14 256-14 242Z" fill="#468f3f"/><g id="site"></g></svg><div class="jauges" style="grid-template-columns:auto;justify-content:center"><div style="padding-inline:18px"><b id="prix" style="font-size:26px">0 €</b>${esc(p.note)}</div></div>`;
     for (let i=0;i<p.ajouts.length;i++) { const [n,e]=p.ajouts[i]; await boutons([`${p.b} ${n}`]);
-      const s=$("site"); s.insertAdjacentHTML(i===2||i===4||i===6?"afterbegin":"beforeend",`<g class="ajout">${F[i]}</g>`); boum();
+      const s=$("site"); s.insertAdjacentHTML(i===2||i===5||i===7?"afterbegin":"beforeend",`<g class="ajout">${F[i]}</g>`); boum();
       const h=prix; prix+=e; const t0=performance.now(); await new Promise(r=>requestAnimationFrame(function f(t){ const k=lim((t-t0)/550); $("prix").textContent=nb(h+(prix-h)*k)+" €"; k<1?requestAnimationFrame(f):r() })); note(1300,.09,"square",.05); note(1700,.2,"square",.05,.09) }
     bilan.prix=prix; await attendre(500); await reporte(p) }
 
@@ -165,6 +181,21 @@ async function seance(D) {
     const A=[...S.querySelectorAll(".armes button")], maj=()=>A.forEach((b,i)=>b.querySelectorAll("i").forEach((e,k)=>e.style.setProperty("--v",V[i][k]+"%")));
     for (let n=0;n<3;n++) { const i=await new Promise(r=>A.forEach((b,i)=>b.onclick=()=>r(i))); A.forEach(b=>b.onclick=null); A[i].classList.remove("nul"); ding(); await attendre(250);
       V[i]=[9,14,6].map(x=>Math.max(4,x-n*3)); V[1-i]=n<2?[92-n*8,90,95]:V[1-i]; maj(); if (n<2) A[1-i].classList.remove("nul"); void A[i].offsetWidth; A[i].classList.add("nul"); pouet(); dit("manette",p.nerf[n].replace("$",p.armes[i])); await attendre(n<2?700:2600) }
+    await reporte(p) }
+
+  /* le tennis */
+  { const p=D.tennis; titre(p); const c=cerveau.replace(/<\/?svg[^>]*>/g,"");
+    S.innerHTML=`<svg viewBox="0 0 360 260"><path d="M14 236 92 132H330L374 236Q374 250 360 250H0Q-6 250 14 236Z" fill="#d9713f"/><path d="M40 236 108 142H312L346 236Z" fill="none" stroke="#fff" stroke-width="3.500"/><path d="M76 188H330M206 142V188" stroke="#fff" stroke-width="3"/><g transform="translate(92 176) scale(.62)">${c}</g><g id="raq"><path d="M0 0 18-22" stroke="#35102b" stroke-width="7" stroke-linecap="round"/><ellipse cx="32" cy="-40" rx="18" ry="23" transform="rotate(38 32 -40)" fill="#fff8" stroke="#127a77" stroke-width="5"/></g><path d="M216 118V236" stroke="#35102b" stroke-width="5"/><path d="M216 126 300 104V196L216 226Z" fill="#fff" opacity=".45"/><path d="M216 126 300 104" stroke="#fff" stroke-width="6"/><path d="${[0,1,2,3].map(k=>`M216 ${146+k*20} 300 ${122+k*18.5}`).join("")}${[1,2,3,4].map(k=>`M${216+k*17} ${126-k*4.400}V${226-k*6}`).join("")}" stroke="#35102b" stroke-opacity=".45" stroke-width="1.500"/><circle id="bal" r="9" fill="#d8f03c" stroke="#8fa516" stroke-width="2"/></svg><div class="jauges" style="grid-template-columns:auto;justify-content:end"><div style="padding-inline:14px">${esc(p.score)}<b id="sc">0 – 0</b></div></div>`;
+    const R=$("raq"), B=$("bal"), raq=a=>R.setAttribute("transform",`translate(146 190) rotate(${a})`), bal=(x,y)=>B.setAttribute("transform",`translate(${x} ${y})`);
+    const anime=(ms,f)=>{ const t0=performance.now(); return new Promise(r=>requestAnimationFrame(function g(t){ const k=lim((t-t0)/ms); f(k); k<1?requestAnimationFrame(g):r() })) };
+    for (let i=0;i<3;i++) { raq(-34); bal(176,132);
+      Z.innerHTML=`<button class="btn force"><span class="jauge"><i></i></span>${esc(p.coups[i])}</button>`; const J=Z.querySelector("i"), t0=performance.now(); let v=0, stop=false;
+      requestAnimationFrame(function f(t){ if (stop) return; v=.5-.5*Math.cos((t-t0)/(620-i*90)); J.style.left=v*100+"%"; requestAnimationFrame(f) });
+      await new Promise(r=>Z.firstChild.onclick=r); stop=true; await attendre(180); Z.innerHTML=""; note(220,.12,"triangle",.3,0,90); bruit(.09,.4,"bandpass",1600);
+      const cas=v<.38?"bas":v>.66?"haut":"ok"; anime(200,k=>raq(-34+k*70));
+      await anime(cas==="haut"?800:620,k=>cas==="bas"?bal(176+k*72,132+k*k*70):cas==="haut"?bal(176+k*230,132-Math.sin(k*1.9)*170):bal(176+k*142,132-Math.sin(k*3.14)*46+k*42));
+      if (cas==="ok") { ding(); for (let k=0;k<4;k++) { note(1400,.06,"square",.05,.5+k*.13); note(1100,.06,"square",.05,.565+k*.13) } } else pouet();
+      avis(p[cas]); $("sc").textContent=`0 – ${p.pts[i+1]}`; await attendre(cas==="ok"?2100:1500); if (i<2) S.querySelector(".avis")?.remove() }
     await reporte(p) }
 
   /* 7. le vote */
