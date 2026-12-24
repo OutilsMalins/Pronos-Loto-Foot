@@ -75,9 +75,9 @@ function mqtt(adr, sujet, pret, recu, temoin) {
 }
 function rendezvous(salon, etat) {
   const sujet=salon+(ESSAI?"-essai":""), moi=ROLE+hasardVrai(1e9); let parti=false, cale=false, attente={}, prochain=0, vu={}, deja=new Set(), redits=0, no=0;
-  const note_ = k => { if (!ESSAI) return; vu[k]=(vu[k]||0)+1; let d=document.getElementById("diag"); if (!d) { d=document.createElement("div"); d.id="diag"; d.style.cssText="position:fixed;left:6px;right:6px;bottom:4px;z-index:99;font:11px/1.3 monospace;color:#fff;background:#0009;padding:3px 6px;pointer-events:none"; document.body.append(d) } d.textContent="test : "+Object.entries(vu).map(([a,b])=>a+" ×"+b).join(" · ") };
+  const note_ = k => { if (!ESSAI || (parti && !document.getElementById("diag"))) return; vu[k]=(vu[k]||0)+1; let d=document.getElementById("diag"); if (!d) { d=document.createElement("div"); d.id="diag"; d.style.cssText="position:fixed;left:6px;right:6px;bottom:4px;z-index:99;font:11px/1.3 monospace;color:#fff;background:#0009;padding:3px 6px;pointer-events:none"; document.body.append(d) } d.textContent="test : "+Object.entries(vu).map(([a,b])=>a+" ×"+b).join(" · ") };
   const dire = m => { const t=JSON.stringify({r:ROLE,id:moi+"-"+no++,...m}); for (const f of voies) f(t) };
-  const pars = (E,dec) => { decalage=dec; DEPART=E; parti=true; etat("go",E) };
+  const pars = (E,dec) => { decalage=dec; DEPART=E; parti=true; if (ESSAI) setTimeout(()=>document.getElementById("diag")?.remove(),2500); etat("go",E) };
   async function mesurer() { if (cale) return; cale=true; if (!parti) etat("cale"); let best=null;
     for (let k=0;k<5;k++) { const n=moi+"p"+no, a=Date.now(), rep=await Promise.race([new Promise(r=>{ attente[n]=r; dire({t:"ping",n}) }),attendre(2500)]); delete attente[n]; if (rep) { const d=Date.now(); if (!best||d-a<best[0]) best=[d-a,rep-(a+d)/2] } await attendre(80) }
     cale=false; if (best) { prochain=best[1]; note_("aller-retour "+best[0]+" ms, écart "+Math.round(prochain)+" ms"); dire({t:"cale",E:parti?DEPART-decalage+prochain:0}) } }
