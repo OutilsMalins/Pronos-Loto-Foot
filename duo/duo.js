@@ -16,7 +16,7 @@ addEventListener("hashchange", () => location.reload());
 document.documentElement.dataset.r = ROLE;
 ouvrir().then(mission, () => $("scene").innerHTML = '<div class="plein"><h1>Accès refusé</h1><p class="carton">Scanne le QR code de ta carte pour ouvrir ta mission.</p></div>');
 
-const memo = { lire:k => { if (!ESSAI) try { return JSON.parse(localStorage.getItem("casse-"+k)) } catch {} return null }, ecrire:(k,v) => { if (!ESSAI) try { localStorage.setItem("casse-"+k,JSON.stringify(v)) } catch {} } };
+const memo = { lire:k => { if (!ESSAI) try { return JSON.parse(localStorage.getItem("casse2-"+k)) } catch {} return null }, ecrire:(k,v) => { if (!ESSAI) try { localStorage.setItem("casse2-"+k,JSON.stringify(v)) } catch {} } };
 const hasardVrai = n => { const b=new Uint32Array(1), max=2**32-2**32%n; do crypto.getRandomValues(b); while (b[0]>=max); return b[0]%n };
 
 /* ---------- son ---------- */
@@ -33,16 +33,23 @@ function bruit(d,v,type,fr,t=0,out=sortie) {
   const s=t>ac.currentTime?t:ac.currentTime+t, n=ac.createBufferSource(), f=ac.createBiquadFilter(), g=ac.createGain(); n.buffer=souffle; f.type=type; f.frequency.value=fr; g.gain.setValueAtTime(v,s); g.gain.exponentialRampToValueAtTime(.0005,s+d); n.connect(f).connect(g).connect(out); n.start(s,Math.random()*.5,d+.05);
 }
 const hz = m => 440*2**((m-69)/12);
-/* « Vive le vent » (air de 1857, domaine public) en mineur, façon film d'espions : contrebasse, pizzicato, claquements de doigts */
-const DT = {C:0,D:2,E:3,F:5,G:7}, AIR = "E1E1E2E1E1E2E1G1C1.5D.5E4F1F1F1.5F.5F1E1E1E.5E.5E1D1D1E1D2G2E1E1E2E1E1E2E1G1C1.5D.5E4F1F1F1.5F.5F1E1E1E.5E.5G1G1F1D1C4";
-function espion() {
-  if (!ac || musique) return; musique=ac.createGain(); musique.gain.value=.75; musique.connect(sortie);
-  const q=.43, B=[0,0,0,3,5,0,7,7,0,0,0,3,5,0,7,0], tour = s0 => { let t=s0;
-    for (const [,n,d] of AIR.matchAll(/([A-G])(\d*\.?\d+)/g)) { note(hz(72+DT[n]),.28,"triangle",.13,t,0,musique); note(hz(84+DT[n]),.1,"sine",.04,t,0,musique); t+=d*q }
-    for (let b=0;b<16;b++) { const x=s0+b*4*q; [0,7,3,-1].forEach((m,k)=>note(hz(36+B[b]+(m<0?11:m)),.36,"triangle",.3,x+k*q,0,musique)); for (const k of [1,3]) { bruit(.05,.16,"bandpass",2300,x+k*q,musique); bruit(.03,.09,"highpass",5000,x+k*q,musique) } }
-    return s0+64*q };
-  let fin=tour(ac.currentTime+.15); musique.b=setInterval(()=>{ if (ac.currentTime>fin-1.5) fin=tour(fin) },500);
-}
+/* Deux airs du domaine public : « Carol of the Bells » (M. Leontovytch, 1916) pour le cambriolage,
+   « We Wish You a Merry Christmas » (traditionnel) pour le duel et la machine à sous. Cloches, célesta et grelots. */
+const cloche = (m,d,v,t) => { note(hz(m),d,"sine",v,t,0,musique); note(hz(m+12),d*.6,"sine",v*.4,t,0,musique); note(hz(m+19),d*.3,"sine",v*.16,t,0,musique) };
+const grelot = (t,v) => { bruit(.06,v,"highpass",7500,t,musique); note(4200,.05,"sine",v*.25,t,0,musique) };
+function lance(tour,v) { taire(); if (!ac) return; musique=ac.createGain(); musique.gain.value=v; musique.connect(sortie); let fin=tour(ac.currentTime+.15); musique.b=setInterval(()=>{ if (ac.currentTime>fin-1.5) fin=tour(fin) },500) }
+function cambriolage() { const q=.36, B=[43,41,39,38];
+  lance(s0 => { for (let b=0;b<32;b++) { const x=s0+b*3*q, p=b>>3, b4=B[b%4];
+      for (const [k,m] of [[0,82],[1,81],[1.5,82],[2,79]]) { cloche(m-(p===0?12:0),.5,.12,x+k*q); if (p===2) cloche(m+(m===81?3:m===82?4:3),.45,.07,x+k*q) }
+      if (p>0) { note(hz(b4),1,"triangle",.24,x,0,musique); note(hz(b4+12),.5,"triangle",.09,x+q,0,musique); note(hz(b4+12),.5,"triangle",.09,x+2*q,0,musique) }
+      if (p===3) [0,.5,1,1.5,2,2.5].forEach((k,i)=>cloche([91,86,82,79,82,86][i],.35,.05,x+k*q));
+      if (p>0) for (const k of [0,1,2]) grelot(x+k*q,k?.03:.06) }
+    return s0+96*q },.85) }
+const VOEUX = [[62,1],[67,1],[67,.5],[69,.5],[67,.5],[66,.5],[64,1],[64,1],[64,1],[69,1],[69,.5],[71,.5],[69,.5],[67,.5],[66,1],[62,1],[62,1],[71,1],[71,.5],[72,.5],[71,.5],[69,.5],[67,1],[64,1],[62,.5],[62,.5],[64,1],[69,1],[66,1],[67,2]];
+function fete(v=.5) { const q=.31, A=[[43,59,62],[48,60,64],[45,61,64],[50,62,66],[47,62,67],[48,60,64],[50,60,66],[43,59,62]];
+  lance(s0 => { let t=s0; for (const [m,d] of VOEUX) { cloche(m+12,.5,.13,t); note(hz(m),.3,"triangle",.08,t,0,musique); t+=d*q }
+    A.forEach((a,b)=>{ const x=s0+(1+b*3)*q; if (b*3+1<24.5) { note(hz(a[0]),.5,"triangle",.24,x,0,musique); for (const k of [1,2]) for (const m of a.slice(1)) note(hz(m),.18,"triangle",.06,x+k*q,0,musique); for (let k=0;k<6;k++) grelot(x+k*q/2,k%2?.02:.05) } });
+    return s0+24*q },v) }
 function taire() { if (!musique) return; clearInterval(musique.b); musique.gain.setTargetAtTime(0,ac.currentTime,.25); const m=musique; musique=null; setTimeout(()=>m.disconnect(),2000) }
 const ding = (n=0) => { note(hz(84+n),.4,"sine",.17); note(hz(91+n),.35,"sine",.06) }, clic = () => { bruit(.03,.3,"bandpass",2600); note(900,.04,"square",.04) };
 const pouet = () => { note(233,.18,"sawtooth",.09); note(208,.4,"sawtooth",.1,.2,165) }, boum = () => { bruit(.25,.7,"lowpass",700); note(150,.25,"sine",.5,0,50) };
@@ -50,8 +57,15 @@ const victoire = () => { [60,64,67,72,76,79,84].forEach((m,i)=>{ note(hz(m),.5,"
 
 /* ---------- dessins ---------- */
 const oeil = (x,y,r=5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x+r*.2}" cy="${y+r*.2}" r="${r*.52}" fill="#1b1530"/>`;
-const agent = (k,cl="agent") => { const [a,b]=k==="i"?["#ff9a5e","#e2571b"]:["#35c4b8","#0d7f77"]; return `<svg class="${cl}" viewBox="-60 -84 120 146" aria-hidden="true"><path d="M-52 60C-52 34-30 26 0 26S52 34 52 60Z" fill="#1b1530"/><path d="M-36 30C-46-8-40-52 0-52S46-8 36 30C24 40-24 40-36 30Z" fill="${a}"/><path d="M10-51C42-46 45-6 36 30 28 37 12 38 2 38 30 20 34-24 10-51Z" fill="${b}"/><path d="M-30-14C-30-30-12-30 0-24 12-30 30-30 30-14 30 2 12 4 0-2-12 4-30 2-30-14Z" fill="#fff1d6"/>${oeil(-13,-13,8.500)}${oeil(13,-13,8.500)}<path d="M-9 16Q0 23 9 16" fill="none" stroke="#1b1530" stroke-width="4" stroke-linecap="round"/><path d="M-31-38C-28-76 8-86 38-62 44-56 42-46 37-43 29-54 23-48 28-34Z" fill="#d3202a"/><path d="M6-74C22-78 34-66 38-62 44-56 42-46 37-43 29-54 23-48 28-34H14C17-52 16-66 6-74Z" fill="#a01520"/><rect x="-37" y="-45" width="70" height="15" rx="7.500" fill="#fff"/><circle cx="39" cy="-41" r="9" fill="#fff"/></svg>` };
+const agent = (k,cl="agent") => { const [a,b,h,h2]=k==="i"?["#ffd45c","#e5a51c","#17805a","#0c5a3e"]:["#c9ecf5","#8fc6d8","#e02b38","#a01520"]; return `<svg class="${cl}" viewBox="-60 -84 120 146" aria-hidden="true"><path d="M-52 60C-52 34-30 26 0 26S52 34 52 60Z" fill="#1b1530"/><path d="M-36 30C-46-8-40-52 0-52S46-8 36 30C24 40-24 40-36 30Z" fill="${a}"/><path d="M10-51C42-46 45-6 36 30 28 37 12 38 2 38 30 20 34-24 10-51Z" fill="${b}"/><path d="M-30-14C-30-30-12-30 0-24 12-30 30-30 30-14 30 2 12 4 0-2-12 4-30 2-30-14Z" fill="#fff1d6"/>${oeil(-13,-13,8.500)}${oeil(13,-13,8.500)}<path d="M-9 16Q0 23 9 16" fill="none" stroke="#1b1530" stroke-width="4" stroke-linecap="round"/><path d="M-31-38C-28-76 8-86 38-62 44-56 42-46 37-43 29-54 23-48 28-34Z" fill="${h}"/><path d="M6-74C22-78 34-66 38-62 44-56 42-46 37-43 29-54 23-48 28-34H14C17-52 16-66 6-74Z" fill="${h2}"/><rect x="-37" y="-45" width="70" height="15" rx="7.500" fill="#fff"/><circle cx="39" cy="-41" r="9" fill="#fff"/></svg>` };
 const O = {
+ buche:'<path d="M-40-10H26V20H-40Z" fill="#7a4526"/><path d="M-40-10C-30-18 20-18 26-10 20-2-10 2-14-2-20 4-34 2-40-10Z" fill="#fff"/><ellipse cx="28" cy="5" rx="12" ry="15" fill="#f3c98b"/><path d="M28-4a8 9 0 1 1-7 10 5 6 0 1 1 7 3" fill="none" stroke="#7a4526" stroke-width="3.500"/><path d="M-20-14Q-28-24-14-24-12-32-4-24 8-24 0-14Z" fill="#17805a"/><circle cx="-10" cy="-14" r="4.500" fill="#e02b38"/>',
+ toast:'<path d="M-34 16-28-16Q-26-22-18-22H22Q32-22 32-14L28 16Q27 22 20 22H-28Q-34 22-34 16Z" fill="#e0a45a"/><path d="M-26 8C-24-14-14-18 0-14 14-10 24-20 25-4 26 12 8 6-4 14-14 20-27 18-26 8Z" fill="#ff8f6b"/><path d="M-16 4Q-6-8 14-8M-14 12Q0 0 18 0" fill="none" stroke="#ffd0bd" stroke-width="3.500" stroke-linecap="round"/>',
+ sapin:'<path d="M-5 30H5V42H-5Z" fill="#7a4526"/><path d="M0-40 18-14H10L26 8H16L34 32H-34L-16 8H-26L-10-14H-18Z" fill="#17805a"/><path d="M0-40 18-14H10L26 8H16L34 32H8C12 0 8-20 0-40Z" fill="#0c5a3e"/><circle cx="-7" cy="-8" r="4.500" fill="#ffcf33"/><circle cx="10" cy="4" r="4.500" fill="#e02b38"/><circle cx="-12" cy="20" r="4.500" fill="#e02b38"/><circle cx="13" cy="22" r="4.500" fill="#ffcf33"/><path d="M0-48 2.500-42 9-41.500 4-37 6-31 0-34.500-6-31-4-37-9-41.500-2.500-42Z" fill="#ffcf33"/>',
+ cadeau:'<path d="M-32-6H32V36H-32Z" fill="#e02b38"/><path d="M14-6H32V36H14Z" fill="#a01520"/><path d="M-37-18H37V-4H-37Z" fill="#ff5a63"/><path d="M-6-18H6V36H-6Z" fill="#ffcf33"/><path d="M0-18C8-44 38-38 26-22 20-16 8-18 0-18-8-18-20-16-26-22-38-38-8-44 0-18Z" fill="#ffcf33"/>',
+ boule:null,
+ charbon:'<path d="M-30 20-36-4-18-24 6-28 30-14 36 10 22 28-10 30Z" fill="#2b2738"/><path d="M6-28 30-14 36 10 22 28 10 4Z" fill="#17141f"/><path d="M-24-4-10-14 4-10" fill="none" stroke="#5b5570" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>',
+ sucre:'<path d="M-12 42V-14A16 16 0 0 1 20-14V-6" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round"/><path d="M-12 42V-14A16 16 0 0 1 20-14V-6" fill="none" stroke="#e02b38" stroke-width="15" stroke-dasharray="9 9"/>',
  quenelle:'<ellipse cx="0" cy="0" rx="42" ry="17" fill="#f7dfa6"/><path d="M34-10C42 0 34 17 0 17-18 17-34 13-40 5-10 12 26 8 34-10Z" fill="#e0b35f"/><path d="M-26-6Q-14-11 0-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
  raclette:'<path d="M-40 10-26-18H30L42 10Z" fill="#ffd451"/><path d="M-40 10H42V22H-40Z" fill="#e79a12"/><circle cx="-10" cy="-5" r="5" fill="#e79a12"/><circle cx="16" cy="0" r="6" fill="#e79a12"/>',
  haricot:'<path d="M-40-8C-20 16 20 16 40-10" fill="none" stroke="#2f8f3e" stroke-width="13" stroke-linecap="round"/><path d="M-38-10C-18 10 18 10 38-12" fill="none" stroke="#5cc26a" stroke-width="4" stroke-linecap="round"/>',
@@ -61,6 +75,8 @@ const O = {
  opel:'<path d="M-44 14C-46 0-36-4-26-6-16-22-6-24 8-24 22-24 30-16 34-6 44-4 46 4 45 14Z" fill="#7d8b99"/><path d="M-18-6C-11-17-6-19 0-19V-6ZM6-19C18-19 22-14 27-6H6Z" fill="#cfe8f2"/><circle cx="-24" cy="16" r="9" fill="#1b1530"/><circle cx="26" cy="16" r="9" fill="#1b1530"/><circle cx="-24" cy="16" r="4" fill="#fff"/><circle cx="26" cy="16" r="4" fill="#fff"/><circle cx="41" cy="3" r="3" fill="#ffcf33"/>',
  avion:'<path d="M0-42C7-42 8-30 8-20L42 6V15L8 6 6 24 16 32V39L0 34-16 39V32L-6 24-8 6-42 15V6L-8-20C-8-30-7-42 0-42Z" fill="#17a398"/><path d="M0-42C7-42 8-30 8-20L42 6V15L8 6 6 24 16 32V39L0 34Z" fill="#0d7f77"/><circle cy="-25" r="3.500" fill="#fff1d6"/>'
 };
+const boule = (a,b,c="#fff") => `<path d="M0-44V-28" stroke="#8a5a10" stroke-width="3"/><path d="M-7-32H7V-22H-7Z" fill="#ffcf33"/><circle cy="8" r="31" fill="${a}"/><path d="M10-21A31 31 0 0 1 8 38C26 20 24-6 10-21Z" fill="${b}"/><path d="M-29-2Q0 12 29-2M-30 14Q0 28 30 14" fill="none" stroke="${c}" stroke-width="4.500"/><path d="M-18-8Q-14-15-7-17" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="5" stroke-linecap="round"/>`;
+O.boule = boule("#2f7fe0","#1d5cb0");
 const obj = (k,cl="") => `<svg ${cl?`class="${cl}"`:""} viewBox="-50 -48 100 96" aria-hidden="true">${k==="chat"?chat({p:0,c:0,o:0,q:1},1):O[k]}</svg>`;
 /* chat : p = poil (0 roux, 1 gris, 2 noir), c = collier (0 rouge, 1 bleu, 2 aucun), o = clin d'œil, q = queue rayée */
 function chat(t,nu) {
@@ -74,12 +90,18 @@ const T = [["haut",'<path d="M0-30 28 10H12V28H-12V10H-28Z" fill="#fff1d6"/>'],[
 const touche = i => `<svg viewBox="-36 -36 72 72" aria-hidden="true">${T[i][1]}</svg>`;
 const SUITE = [4,0,6,3,5,7], IMPACTS = [7,0,11,4,2];
 const SUSPECTS = [[1,0,1,1,415],[0,1,1,1,682],[0,0,0,1,193],[2,0,1,1,507],[0,0,1,0,864],[0,0,1,1,728],[0,2,1,1,356],[1,1,0,0,941],[2,2,0,1,270],[0,1,0,1,639],[1,0,0,1,582],[2,0,1,0,117]];
-const coffre = `<svg id="porteCoffre" viewBox="0 0 300 300" aria-hidden="true"><rect x="6" y="6" width="288" height="288" rx="26" fill="#1b1530"/><rect x="26" y="26" width="248" height="248" rx="14" fill="#0a0716"/><g transform="translate(150 152) scale(1.7)">${O.avion}</g><g id="battant"><rect x="26" y="26" width="248" height="248" rx="14" fill="#8794a3"/><path d="M150 26H260Q274 26 274 40V260Q274 274 260 274H150Z" fill="#6f7c8b"/><circle cx="150" cy="150" r="92" fill="#a9b5c2" stroke="#4c5765" stroke-width="7"/><g id="roueC" fill="none" stroke="#1b1530" stroke-width="15" stroke-linecap="round"><path d="M150 82V218M91 116 209 184M91 184 209 116"/><circle cx="150" cy="150" r="24" fill="#ffcf33" stroke-width="9"/></g><path d="M20 78h16v34H20zM20 188h16v34H20z" fill="#1b1530"/></g></svg>`;
+/* couronne de houx */
+const couronne = (x,y,R,k) => `<g transform="translate(${x} ${y})">${Array.from({length:26},(_,i)=>`<ellipse cx="${R}" rx="${15*k}" ry="${8.500*k}" transform="rotate(${i*360/26}) translate(${i%2?4*k:-4*k} 0) rotate(${i%2?62:118} ${R} 0)" fill="${i%2?"#17805a":"#0c5a3e"}"/>`).join("")}${[20,75,130,195,245,310].map(a=>`<g transform="rotate(${a}) translate(${R} 0)" fill="#e02b38"><circle r="${5.500*k}"/><circle cx="${7*k}" cy="${7*k}" r="${4.500*k}"/></g>`).join("")}<g transform="translate(0 ${R}) scale(${k})"><path d="M-4 4-18 42-6 36 2 46 6 6ZM4 4 18 42 6 36-2 46-6 6Z" fill="#a01520"/><path d="M0 2C14-24 46-22 36 6 28 18 10 10 0 2-10 10-28 18-36 6-46-22-14-24 0 2Z" fill="#e02b38"/><circle cy="3" r="8" fill="#ff5a63"/></g></g>`;
+const coffre = `<svg id="porteCoffre" viewBox="0 0 300 300" aria-hidden="true"><rect x="6" y="6" width="288" height="288" rx="26" fill="#1b1530"/><rect x="26" y="26" width="248" height="248" rx="14" fill="#0a0716"/><circle cx="150" cy="150" r="100" fill="#ffcf33" opacity=".22"/><circle cx="150" cy="150" r="70" fill="#ffcf33" opacity=".25"/><g transform="translate(150 132) scale(1.7)">${O.avion}</g><g transform="translate(82 236) scale(.9)">${O.cadeau}</g><g transform="translate(222 232) scale(.95)">${O.sapin}</g><g transform="translate(166 246) scale(.6)">${O.boule}</g><g id="battant"><rect x="26" y="26" width="248" height="248" rx="14" fill="#8794a3"/><path d="M150 26H260Q274 26 274 40V260Q274 274 260 274H150Z" fill="#6f7c8b"/><circle cx="150" cy="150" r="92" fill="#a9b5c2" stroke="#4c5765" stroke-width="7"/><g id="roueC" fill="none" stroke="#1b1530" stroke-width="15" stroke-linecap="round"><path d="M150 82V218M91 116 209 184M91 184 209 116"/><circle cx="150" cy="150" r="24" fill="#ffcf33" stroke-width="9"/></g>${couronne(150,150,101,1)}<path d="M20 78h16v34H20zM20 188h16v34H20z" fill="#1b1530"/></g><path d="M0 24Q4-10 34 2 54-18 84 0 118-20 150 0 186-18 214 2 246-16 268 2 298-8 300 24 292 40 278 26 262 42 244 26 216 44 190 24 160 40 134 26 104 42 84 24 56 42 40 26 14 44 0 24Z" fill="#fff"/></svg>`;
+
+/* ---------- décor de Noël : neige et guirlande ---------- */
+$("neige").innerHTML = Array.from({length:30},()=>{ const z=4+Math.random()*8; return `<i style="left:${Math.random()*100}%;width:${z}px;height:${z}px;opacity:${.45+Math.random()*.55};animation-duration:${7+Math.random()*9}s;animation-delay:-${Math.random()*16}s"></i>` }).join("");
+$("guirlande").innerHTML = (n=>`<svg viewBox="0 0 ${n*60} 40" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M0 2${Array.from({length:n},(_,i)=>`Q${i*60+30} 26 ${i*60+60} 2`).join("")}" fill="none" stroke="#0a3a29" stroke-width="3"/>${Array.from({length:n*3},(_,i)=>{ const u=((i%3)+.5)/3, x=(i/3|0)*60+u*60, y=2+48*u*(1-u); return `<g transform="translate(${x} ${y})"><path d="M-3-1h6v5h-6z" fill="#0a3a29"/><ellipse class="amp" cy="11" rx="5.500" ry="8" fill="${["#ffcf33","#ff5a63","#6fd3ff","#7be07b"][i%4]}" style="animation-delay:-${(i%4)*.4}s"/></g>` }).join("")}</svg>`)(9);
 
 /* ---------- confettis ---------- */
 const cv=$("fx"), g=cv.getContext("2d"); let W,H,bits=[],run=false,prev=0;
 const taille=()=>{const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}; taille(); addEventListener("resize",taille);
-function burst(x,y,n) { if (calm) return; const c=["#ffcf33","#ff7a3c","#17a398","#fff","#d3202a"]; for (let i=0;i<n;i++) { const a=Math.random()*6.28,v=4+Math.random()*13; bits.push({x:x*W,y:y*H,vx:Math.cos(a)*v,vy:Math.sin(a)*v-5,s:7+Math.random()*9,r:Math.random()*6,w:(Math.random()-.5)*.3,f:Math.random()*6,c:c[i%5]}) } if (!run) { run=true; prev=0; requestAnimationFrame(tick) } }
+function burst(x,y,n) { if (calm) return; const c=["#ffcf33","#fff","#17805a","#fff","#e02b38"]; for (let i=0;i<n;i++) { const a=Math.random()*6.28,v=4+Math.random()*13; bits.push({x:x*W,y:y*H,vx:Math.cos(a)*v,vy:Math.sin(a)*v-5,s:7+Math.random()*9,r:Math.random()*6,w:(Math.random()-.5)*.3,f:Math.random()*6,c:c[i%5]}) } if (!run) { run=true; prev=0; requestAnimationFrame(tick) } }
 function tick(t) { const k=prev?Math.min(3,(t-prev)/16.7):1; prev=t; g.clearRect(0,0,W,H); bits=bits.filter(b=>b.y<H+40);
   for (const b of bits) { b.vx*=.985**k; b.vy=b.vy*.985**k+.32*k; b.x+=b.vx*k; b.y+=b.vy*k; b.r+=b.w*k; b.f+=.12*k; g.save(); g.translate(b.x,b.y); g.rotate(b.r); g.scale(1,Math.cos(b.f)); g.fillStyle=b.c; g.fillRect(-b.s/2,-b.s/2,b.s,b.s); g.restore() }
   if (bits.length) requestAnimationFrame(tick); else { run=false; g.clearRect(0,0,W,H) } }
@@ -90,7 +112,7 @@ async function mission(X) {
   document.title=C.titre;
   let etape=memo.lire("etape-"+ROLE)||0; const L=D.l;
   S.innerHTML=`<div class="plein">${agent(ROLE)}<h1>${esc(D.pour)}</h1><p><b>${esc(D.mission)}</b></p><p class="carton">${esc(D.regle)}</p><button class="btn">${esc(D.go)}</button></div>`;
-  await clicSur(".btn"); wake(); ding(); $("son").hidden=false; if (ROLE==="i") espion();
+  await clicSur(".btn"); wake(); ding(); $("son").hidden=false; if (ROLE==="i") cambriolage();
   for (; etape<L.length; etape++) { await serrure(L[etape],etape); memo.ecrire("etape-"+ROLE,etape+1) }
 
   async function serrure(l,n) {
@@ -103,7 +125,7 @@ async function mission(X) {
     if (l.type==="plan") V.innerHTML=`<div class="terrain">${Array.from({length:12},(_,i)=>`<div class="${IMPACTS.includes(i)?"vu":""}">${IMPACTS.includes(i)?IMPACTS.indexOf(i)+1:""}</div>`).join("")}</div>`;
     if (l.type==="portrait") V.innerHTML=`<div class="portrait">${l.d.map(t=>`<div>${esc(t)}</div>`).join("")}</div>`;
     if (l.type==="chats") V.innerHTML=`<div class="chats">${SUSPECTS.map(([p,c,o,q,b])=>`<div>${chat({p,c,o,q})}<b>${b}</b></div>`).join("")}</div>`;
-    if (l.type==="moitie") V.innerHTML=`<svg class="colle" style="position:static;width:58%;height:auto" viewBox="-70 -60 140 120" aria-hidden="true"><g stroke="#1b1530" stroke-width="5"><rect x="-62" y="-52" width="58" height="104" rx="9" fill="#ff9a5e"/><rect x="4" y="-52" width="58" height="104" rx="9" fill="#35c4b8"/></g><path d="M-44 0h22m-9-9 9 9-9 9M44 0H22m9-9-9 9 9 9" fill="none" stroke="#1b1530" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="moitie">${[...l.code].map((k,i)=>`<span style="top:${i*63}px">${k}</span>`).join("")}</div>`;
+    if (l.type==="moitie") V.innerHTML=`<svg class="colle" style="position:static;width:58%;height:auto" viewBox="-70 -60 140 120" aria-hidden="true"><g stroke="#1b1530" stroke-width="5"><rect x="-62" y="-52" width="58" height="104" rx="9" fill="#e02b38"/><rect x="4" y="-52" width="58" height="104" rx="9" fill="#17805a"/></g><path d="M-44 0h22m-9-9 9 9-9 9M44 0H22m9-9-9 9 9 9" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="moitie">${[...l.code].map((k,i)=>`<span style="top:${i*63}px">${k}</span>`).join("")}</div>`;
     if (agit) await (l.type==="manette" ? manette : court)(l,V,dit); else await pave(l,dit);
     ding(4); boum(); burst(.5,.45,50); try { navigator.vibrate?.(60) } catch {}
     $("bas").innerHTML=""; S.querySelectorAll("#pts i")[n].classList.add("ok");
@@ -132,16 +154,16 @@ async function mission(X) {
       if (+b.dataset.i===IMPACTS[n]) { n++; b.classList.add("vu"); b.textContent=n; J(); if (n===IMPACTS.length) { Z.onclick=null; setTimeout(r,500) } } else { n=0; J(); Z.querySelectorAll("button").forEach(x=>{ x.className=""; x.textContent="" }); pouet(); dit(l.rate,1300) } } }) }
 
   /* le coffre s'ouvre */
-  taire(); const fin = ROLE==="i" ? D.duel : D.pose;
+  taire(); $("scene").dataset.fin=1; const fin = ROLE==="i" ? D.duel : D.pose;
   S.innerHTML=`<div class="plein ouvre">${coffre}<h1 style="font-size:clamp(28px,8.500vw,48px)">${esc(fin.t)}</h1><p class="carton">${esc(fin.p)}</p>${ROLE==="i"?`<p><b>${esc(fin.pose)}</b></p><button class="btn">${esc(fin.b)}</button>`:agent("j","agent").replace('class="agent"','class="agent" style="width:min(26vw,14vh)"')}</div>`;
   if (!calm) for (let i=0;i<9;i++) setTimeout(clic,i*85); setTimeout(()=>{ boum(); victoire(); burst(.5,.35,90) },800);
   if (ROLE==="j") return;
-  let etat=memo.lire("tirage"); if (!etat) { await clicSur(".btn"); wake(); const gagnant=await duel(D.duel,C.noms); await apres(gagnant) } else { await clicSur(".btn"); wake() }
-  return machine();
+  let etat=memo.lire("tirage"); if (!etat && !memo.lire("vainqueur")) { await clicSur(".btn"); wake(); const gagnant=await duel(D.duel,C.noms); await apres(gagnant); memo.ecrire("vainqueur",gagnant) } else { await clicSur(".btn"); wake() }
+  fete(.4); return tenter();
 
   /* ---------- le duel, un camp chacun ---------- */
   async function duel(d,noms) {
-    const E=document.createElement("div"); E.id="duel"; document.body.append(E); $("son").hidden=true; const sc={i:0,j:0}, camp=k=>E.querySelector(`[data-c=${k}]`), autre=k=>k==="i"?"j":"i";
+    const E=document.createElement("div"); E.id="duel"; document.body.append(E); fete(.32); $("son").hidden=true; const sc={i:0,j:0}, camp=k=>E.querySelector(`[data-c=${k}]`), autre=k=>k==="i"?"j":"i";
     const pose=f=>{ E.innerHTML=["j","i"].map(k=>`<div class="camp" data-c="${k}">${f(k)}<span class="sc">${sc[k]}</span></div>`).join("") };
     for (const [n,jeu] of [balance,minou,tennis].entries()) {
       if (Math.max(sc.i,sc.j)===2) break; const m=d.m[n];
@@ -151,7 +173,7 @@ async function mission(X) {
       sc[v]++; $("balle")?.remove(); $("filet")?.remove(); for (const k of ["i","j"]) { const c=camp(k); c.onpointerdown=null; c.classList.add(k===v?"ok":"ko"); c.innerHTML=`${agent(k,"objet")}<div class="b">${esc(k===v?d.gagne:d.perd)}</div>${c.dataset.info?`<p>${esc(c.dataset.info)}</p>`:""}<span class="sc">${sc[k]}</span>` }
       victoire(); try { navigator.vibrate?.(80) } catch {} await attendre(2300);
     }
-    E.remove(); $("son").hidden=false; return sc.i>sc.j?"i":"j";
+    E.remove(); $("son").hidden=false; taire(); return sc.i>sc.j?"i":"j";
 
     /* arrêter l'aiguille sur 100 g */
     function balance(m) { pose(k=>`<svg class="cad" viewBox="0 0 260 150" aria-hidden="true"><path d="M16 140A114 114 0 0 1 244 140Z" fill="#fff1d6" stroke="#1b1530" stroke-width="7"/><path d="M118 32h24l-5 36h-14Z" fill="#2fae5a"/><text x="130" y="24" text-anchor="middle" font-family="Bungee" font-size="1"> </text><path class="aig" d="M124 140 130 38 136 140Z" fill="#d3202a"/><circle cx="130" cy="138" r="13" fill="#1b1530"/></svg><div class="b val">…</div>`);
@@ -165,7 +187,7 @@ async function mission(X) {
     function minou(m,d) { pose(()=>`<div class="objet"></div>`); for (const k of ["i","j"]) delete camp(k).dataset.info;
       return new Promise(r => { let vu="", fini=false; const met=o=>{ vu=o; E.querySelectorAll(".objet").forEach(e=>e.innerHTML=o?obj(o):"") }, fin=(v,info,k)=>{ if (fini) return; fini=true; if (info) camp(k).dataset.info=info; r(v) };
         for (const k of ["i","j"]) camp(k).onpointerdown=()=>vu==="chat"?fin(k):fin(autre(k),d.trop,k);
-        (async()=>{ await attendre(700); const L=["opel","quenelle","manette","raquette"], n=2+hasardVrai(5); let av=-1; for (let i=0;i<n&&!fini;i++) { let x; do x=hasardVrai(4); while (x===av); av=x; met(L[x]); clic(); await attendre(650+Math.random()*650); if (fini) return; met(""); await attendre(130+Math.random()*250) } if (!fini) { met("chat"); note(900,.25,"sawtooth",.08,0,520) } })() }) }
+        (async()=>{ await attendre(700); const L=["opel","cadeau","manette","sapin"], n=2+hasardVrai(5); let av=-1; for (let i=0;i<n&&!fini;i++) { let x; do x=hasardVrai(4); while (x===av); av=x; met(L[x]); clic(); await attendre(650+Math.random()*650); if (fini) return; met(""); await attendre(130+Math.random()*250) } if (!fini) { met("chat"); note(900,.25,"sawtooth",.08,0,520) } })() }) }
 
     /* renvoyer la balle dans sa zone */
     function tennis(m,d) { pose(()=>`<div class="zone"></div>`); for (const k of ["i","j"]) delete camp(k).dataset.info; E.insertAdjacentHTML("beforeend",'<div id="filet"></div><div id="balle"></div>');
@@ -178,16 +200,40 @@ async function mission(X) {
     S.innerHTML=`<div class="plein">${agent(v)}<h1>${esc(d.vainqueur.replace("$",C.noms[v]))}</h1><p><b>${esc(d.levier)}</b></p><div class="carton"><b class="b" style="font-size:20px;display:block;margin-bottom:6px">${esc(d.gage.replace("$",C.noms[p]))}</b>${esc(gage)}</div><button class="btn">${esc(d.b2)}</button></div>`;
     victoire(); burst(.5,.3,110); await clicSur(".btn"); clic() }
 
-  /* ---------- la machine à sous : un seul vrai tirage, gardé dans ce téléphone ---------- */
-  async function machine() { const s=D.sous, R=["avion","chat","quenelle","manette","raquette","opel"]; let e=memo.lire("tirage");
-    if (!e) { S.innerHTML=`<div class="plein"><h1>${esc(s.t)}</h1><div id="sous">${[0,1,2].map(i=>`<div><span class="bande">${obj(R[(i*2+1)%6])}</span></div>`).join("")}</div><p class="carton">${esc(s.p.replace("$",s.chance))}</p>${ESSAI?`<p><b>${esc(s.essai)}</b></p>`:""}<button class="btn">${esc(s.b)}</button></div>`;
-      await clicSur(".btn"); wake(); S.querySelector(".btn").style.visibility="hidden";
-      e={gagne:hasardVrai(s.chance)===0}; memo.ecrire("tirage",e);
-      const cible=["avion","avion",e.gagne?"avion":"chat"]; bruit(.3,.4,"bandpass",700); note(180,.3,"square",.08,0,90);
-      await Promise.all([...S.querySelectorAll(".bande")].map(async (b,i)=>{ const n=14+i*9, L=Array.from({length:n},(_,k)=>R[(k*5+i*2+1)%6]); L.push(cible[i]); b.innerHTML=L.map(o=>obj(o)).join(""); const h=b.parentNode.clientHeight, T=calm?300:[2000,3300,5600][i], t0=performance.now(); let der=-1;
+  /* ---------- le voyage : deux jeux au choix, de vrais tirages gardés dans ce téléphone ---------- */
+  async function tenter() { const c=D.choix, e=memo.lire("tirage"); if (e) return e.fini ? finale(e.gagne) : machine(e);
+    S.innerHTML=`<div class="plein"><h1>${esc(c.t)}</h1><p><b>${esc(ESSAI?c.essai:c.p)}</b></p><div id="choix">${["sapin","sous"].map(k=>`<button data-k="${k}">${k==="sapin"?obj("sapin"):`<span class="mini">${obj("avion")}${obj("avion")}${obj("avion")}</span>`}<span><b>${esc(c[k].t)}</b><em>${esc(c[k].a)}</em>${c[k].l.map((t,i)=>`<small>${i?esc(t):`<strong>${esc(t)}</strong>`}</small>`).join("")}</span></button>`).join("")}</div></div>`;
+    const k=await new Promise(r=>$("choix").onclick=e=>{ const b=e.target.closest("button"); if (b) r(b.dataset.k) }); wake(); ding(); return k==="sapin" ? sapin() : machine(null) }
+  function retour() { S.querySelector(".plein").insertAdjacentHTML("beforeend",'<button id="retour" aria-label="Changer de jeu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5 7 12l7 7"/></svg></button>') }
+
+  /* le sapin : une seule boule */
+  async function sapin() { const s=D.sapin, C6=[["#e02b38","#a01520"],["#ffcf33","#d99a12"],["#2f7fe0","#1d5cb0"],["#f4f0ff","#c5bde0","#e02b38"],["#8a4fd0","#6533a3"],["#ff8f3a","#d4641a"]], pos=[[50,25],[36,43],[65,46],[24,66],[50,65],[77,68]];
+    S.innerHTML=`<div class="plein"><h1>${esc(s.t)}</h1><p class="carton" id="mot">${esc(s.p)}</p><div id="arbre"><svg viewBox="-150 -178 300 370" aria-hidden="true"><ellipse cy="180" rx="130" ry="14" fill="#fff"/><path d="M-17 128H17V182H-17Z" fill="#7a4526"/><path d="M0-150 66-52H38L104 42H68L142 138H-142L-68 42H-104L-38-52H-66Z" fill="#1c9166"/><path d="M0-150 66-52H38L104 42H68L142 138H34C66 40 40-80 0-150Z" fill="#127050"/><g fill="none" stroke="#ffe48a" stroke-width="4" stroke-linecap="round"><path d="M-46-54Q8-26 44-56M-76 40Q8 78 80 38M-112 130Q0 160 112 128"/></g><path d="M0-176 7-157 27-156 11-143 17-124 0-135-17-124-11-143-27-156-7-157Z" fill="#ffcf33"/></svg>${pos.map(([x,y],i)=>`<button data-i="${i}" aria-label="Boule ${i+1}" style="left:${x}%;top:${y}%"><svg viewBox="-36 -46 72 88" aria-hidden="true">${boule(...C6[i])}</svg></button>`).join("")}</div><button class="btn" style="visibility:hidden">${esc(s.b)}</button></div>`; retour();
+    const A=$("arbre"), B=S.querySelector(".btn"); let i=-1; A.onclick=e=>{ const b=e.target.closest("button"); if (!b) return; i=+b.dataset.i; A.querySelectorAll("button").forEach(x=>x.classList.toggle("moi",x===b)); B.style.visibility=""; $("mot").textContent=s.sur; note(1300+i*90,.4,"sine",.13); note(2700+i*150,.25,"sine",.05) };
+    const go=await new Promise(r=>{ B.onclick=()=>r(1); $("retour").onclick=()=>r(0) }); if (!go) return tenter();
+    A.onclick=null; $("retour").remove(); B.style.visibility="hidden"; $("mot").style.visibility="hidden";
+    const L=Array.from({length:s.boules},(_,k)=>k<s.gagnantes); for (let k=L.length-1;k>0;k--) { const h=hasardVrai(k+1); [L[k],L[h]]=[L[h],L[k]] }
+    const e={jeu:"sapin",gagne:L[i],fini:true}; memo.ecrire("tirage",e);
+    const b=A.querySelector(".moi"); b.classList.add("tremble"); for (let k=0;k<12;k++) note(1200+k*70,.08,"sine",.08,k*.13); await attendre(1700); b.classList.remove("tremble"); b.classList.add("tombe"); note(1500,.5,"sine",.1,0,300); await attendre(520);
+    bruit(.35,.6,"highpass",4200); [2100,2800,3500,4300].forEach((f,k)=>note(f,.35,"sine",.09,k*.035)); const z=b.getBoundingClientRect(); burst((z.left+z.width/2)/W,(z.top+z.height/2)/H,60); try { navigator.vibrate?.(90) } catch {}
+    b.innerHTML=obj(e.gagne?"avion":"charbon"); b.className="sorti"; e.gagne?victoire():pouet(); await attendre(1500);
+    A.querySelectorAll("button:not(.sorti)").forEach(x=>{ x.innerHTML=obj(L[x.dataset.i]?"avion":"charbon"); x.className="autre" }); clic(); await attendre(1900); return finale(e.gagne) }
+
+  /* la machine à sous : deux essais */
+  async function machine(e) { const s=D.sous, R=["avion","chat","sapin","cadeau","boule","sucre"]; e??={jeu:"sous",coups:0,gagne:false,fini:false}; let vus=[1,3,5];
+    while (!e.fini) { S.innerHTML=`<div class="plein"><h1>${esc(s.t)}</h1><div id="sous">${vus.map(i=>`<div><span class="bande">${obj(R[i])}</span></div>`).join("")}</div><p class="carton">${esc(e.coups?s.rate:s.p.replace("$",s.chance))}</p><button class="btn">${esc(s.b[e.coups])}</button></div>`; if (!e.coups) retour();
+      const go=await new Promise(r=>{ S.querySelector(".btn").onclick=()=>r(1); if ($("retour")) $("retour").onclick=()=>r(0) }); if (!go) return tenter();
+      wake(); $("retour")?.remove(); S.querySelector(".btn").style.visibility="hidden";
+      e.gagne=hasardVrai(s.chance)===0; e.coups++; e.fini=e.gagne||e.coups>=s.essais; memo.ecrire("tirage",e);
+      /* perdu : trois dessins tirés au hasard, jamais trois avions */
+      let C; do C=[0,0,0].map(()=>e.gagne?0:hasardVrai(R.length)); while (!e.gagne && C.every(k=>k===0));
+      bruit(.3,.4,"bandpass",700); note(180,.3,"square",.08,0,90);
+      await Promise.all([...S.querySelectorAll(".bande")].map(async (b,i)=>{ const n=14+i*9, L=[vus[i],...Array.from({length:n-1},(_,k)=>(k*5+i*2+1)%6),C[i]]; b.innerHTML=L.map(k=>obj(R[k])).join(""); const h=b.parentNode.clientHeight, T=calm?300:[2000,3300,5600][i], t0=performance.now(); let der=-1;
         await new Promise(r=>requestAnimationFrame(function f(t){ const p=lim((t-t0)/T), y=(1-(1-p)**3)*n; b.style.transform=`translateY(${-y*h}px)`; if ((y|0)!==der) { der=y|0; if (i===2||p<.9) clic() } p<1?requestAnimationFrame(f):r() })); boum(); note(hz(76+i*4),.3,"square",.08) }));
-      await attendre(900) }
-    const f=e.gagne?D.gagne:D.perdu; document.querySelector("#finale")?.remove();
-    S.innerHTML=`<div id="finale" class="plein">${e.gagne?obj("avion","avion"):obj("chat","avion")}<h1>${esc(f.h)}</h1><p>${esc(f.p)}</p><p><b>${esc(D.fin)}</b></p><div class="duo">${agent("i","")}${agent("j","")}</div><p class="b" style="font-size:25px">${esc(D.s)}</p></div>`;
-    if (e.gagne) { victoire(); for (let i=0;i<8;i++) setTimeout(()=>{ burst(.15+Math.random()*.7,.2+Math.random()*.3,60); if (i%2) victoire() },i*650) } else { pouet(); setTimeout(()=>{ burst(.5,.3,70); ding() },900) } }
+      vus=C; if (!e.fini) pouet(); await attendre(1000) }
+    return finale(e.gagne) }
+
+  function finale(gagne) { const f=gagne?D.gagne:D.perdu; let lot=memo.lire("lot"); if (!gagne && lot===null) { lot=hasardVrai(f.lots.length); memo.ecrire("lot",lot) }
+    S.innerHTML=`<div id="finale" class="plein${gagne?" gagne":""}">${gagne?`<div class="decor">${D.decor}</div>`:obj("chat","embl")}<h1>${esc(f.h)}</h1><p>${esc(f.p)}</p>${gagne?"":`<p class="carton lot">${esc(f.lots[lot])}</p>`}<p><b>${esc(D.fin)}</b></p><div class="duo">${agent("i","")}${agent("j","")}</div><p class="b" style="font-size:25px">${esc(D.s)}</p></div>`;
+    if (gagne) { victoire(); for (let i=0;i<8;i++) setTimeout(()=>{ burst(.15+Math.random()*.7,.2+Math.random()*.3,60); if (i%2) victoire() },i*650) } else { pouet(); setTimeout(()=>{ burst(.5,.3,70); ding() },900) } }
 }
