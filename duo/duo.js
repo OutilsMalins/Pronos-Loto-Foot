@@ -21,7 +21,7 @@ const hasardVrai = n => { const b=new Uint32Array(1), max=2**32-2**32%n; do cryp
 
 /* ---------- son ---------- */
 let ac, sortie, souffle, musique, sound = true;
-function wake() { try { if (!ac) { ac=new (window.AudioContext||window.webkitAudioContext)(); sortie=ac.createGain(); sortie.gain.value=sound?.9:0; sortie.connect(ac.createDynamicsCompressor()).connect(ac.destination) } ac.resume()?.catch?.(()=>{}) } catch {} }
+function wake() { try { if (!ac) { ac=new (window.AudioContext||window.webkitAudioContext)(); sortie=ac.createGain(); sortie.gain.value=sound?.9:0; sortie.connect(ac.createDynamicsCompressor()).connect(ac.destination) } ac.resume()?.catch?.(()=>{}); wake.b??=setInterval(()=>ECOUTE.prends(),90) } catch {} }
 document.addEventListener("visibilitychange", () => { if (ac) document.hidden ? ac.suspend() : ac.resume() });
 $("son").onclick = () => { sound=!sound; wake(); if (sortie) sortie.gain.value=sound?.9:0; $("son").setAttribute("aria-pressed",sound) };
 function note(f,d,type="triangle",v=.12,t=0,f2,out=sortie) {
@@ -38,17 +38,28 @@ const hz = m => 440*2**((m-69)/12);
 const cloche = (m,d,v,t) => { note(hz(m),d,"sine",v,t,0,musique); note(hz(m+12),d*.6,"sine",v*.4,t,0,musique); note(hz(m+19),d*.3,"sine",v*.16,t,0,musique) };
 const grelot = (t,v) => { bruit(.06,v,"highpass",7500,t,musique); note(4200,.05,"sine",v*.25,t,0,musique) };
 function lance(tour,v) { taire(); if (!ac) return; musique=ac.createGain(); musique.gain.value=v; musique.connect(sortie); let fin=tour(ac.currentTime+.15); musique.b=setInterval(()=>{ if (ac.currentTime>fin-1.5) fin=tour(fin) },500) }
-/* La musique du cambriolage suit une horloge commune aux deux téléphones : chaque mesure est placée à DEPART + n × mesure. */
-let DEPART=0, decalage=0; const commun = () => Date.now()+decalage;
-function cambriolage() { taire(); if (!ac) return; const q=.36, ms=3*q*1000, B=[43,41,39,38]; let n=Math.ceil((commun()-DEPART+60)/ms), dep=DEPART+decalage/1e6, out=musique=ac.createGain(); musique.gain.value=.85; musique.connect(sortie);
-  const mesure = (k,x) => { const b=k%32, p=b>>3, b4=B[b%4];
-    for (const [k,m] of [[0,82],[1,81],[1.5,82],[2,79]]) { cloche(m-(p===0?12:0),.5,.12,x+k*q); if (p===2) cloche(m+(m===82?4:3),.45,.07,x+k*q) }
-    if (p>0) { note(hz(b4),1,"triangle",.24,x,0,musique); note(hz(b4+12),.5,"triangle",.09,x+q,0,musique); note(hz(b4+12),.5,"triangle",.09,x+2*q,0,musique) }
-    if (p===3) [0,.5,1,1.5,2,2.5].forEach((k,i)=>cloche([91,86,82,79,82,86][i],.35,.05,x+k*q));
-    if (p>0) for (const k of [0,1,2]) grelot(x+k*q,k?.03:.06) };
-  const avance = () => { if (musique!==out || ac.state!=="running") return; const t=commun(), d2=DEPART+decalage/1e6; if (d2!==dep || DEPART+n*ms<t-20) { dep=d2; n=Math.max(0,Math.ceil((t-DEPART+60)/ms)) }
-    while (DEPART+n*ms<t+700) { mesure(n,ac.currentTime+Math.max(.005,(DEPART+n*ms-t)/1000-(ac.outputLatency||0))); if (window.__mesures) __mesures.push([n,performance.timeOrigin+performance.now()+(DEPART+n*ms-t)]); n++ } };
-  avance(); musique.b=setInterval(avance,120) }
+/* La musique du cambriolage suit une horloge commune aux deux téléphones : chaque mesure est placée à DEPART + n × mesure.
+   ECOUTE relie l'heure du téléphone à ce qui sort VRAIMENT du haut-parleur (retard du son compris), remesuré en continu.
+   Quand les deux téléphones sont reliés, ils jouent en duo : le premier la mélodie, le deuxième les basses, les grelots et le contre-chant. */
+let DEPART=0, decalage=0, relie=false; const commun = () => Date.now()+decalage;
+const ECOUTE = { l:[], o:0, retard:0,
+  prends() { if (!ac || ac.state!=="running") return; const p=performance.now(), d=Date.now()/1000, c=ac.currentTime; let e=null; try { e=ac.getOutputTimestamp?.() } catch {}
+    let h=e && e.performanceTime>0 && e.contextTime>0 && Math.abs(p-e.performanceTime)<500 ? e.contextTime+(p-e.performanceTime)/1000 : null; const sur=ac.outputLatency||ac.baseLatency||0;
+    if (h===null || c-h<.003 || c-h>.8) h=c-sur;
+    const x=h-d; if (this.l.length>4 && Math.abs(x-this.o)>.15) { if (++this.saut>3) this.l=[] ; else return } this.saut=0;
+    this.l.push(x); if (this.l.length>41) this.l.shift(); this.o=[...this.l].sort((a,b)=>a-b)[this.l.length>>1]; this.retard=Math.max(0,c-h) }, saut:0,
+  quand(T) { return (T-decalage)/1000+this.o } };
+function cambriolage() { taire(); if (!ac) return; const q=.36, ms=3*q*1000, B=[43,41,39,38]; let n=null, dep=DEPART, out=musique=ac.createGain(), bip=3; musique.gain.value=.85; musique.connect(sortie);
+  const mesure = (k,x) => { const b=k%32, p=b>>3, b4=B[b%4], moi=!relie||ROLE==="i", toi=!relie||ROLE==="j", duo=relie&&ROLE==="j";
+    if (moi) for (const [k,m] of [[0,82],[1,81],[1.5,82],[2,79]]) { cloche(m-(p===0?12:0),.5,.12,x+k*q); if (p===2) cloche(m+(m===82?4:3),.45,.07,x+k*q) }
+    if (toi && (p>0||duo)) { note(hz(b4+(duo?12:0)),1,"triangle",duo?.3:.24,x,0,musique); for (const k of [1,2]) { note(hz(b4+12),.5,"triangle",duo?.14:.09,x+k*q,0,musique); if (duo) note(hz(b4+24),.45,"triangle",.12,x+k*q,0,musique) } }
+    if (toi && p===3) [0,.5,1,1.5,2,2.5].forEach((k,i)=>cloche([91,86,82,79,82,86][i],.35,.05,x+k*q));
+    if (toi && (p>0||duo)) for (const k of [0,1,2]) grelot(x+k*q,(k?.03:.06)*(duo?1.6:1)) };
+  const avance = () => { if (musique!==out || ac.state!=="running") return; for (let k=ECOUTE.l.length?1:9;k--;) ECOUTE.prends(); if (!ECOUTE.l.length) return;
+    const t=commun(), av=700+ECOUTE.retard*1000, tot=80+ECOUTE.retard*1000; if (n===null || Math.abs(DEPART-dep)>40 || DEPART+n*ms<t-20) { dep=DEPART; n=Math.max(0,Math.ceil((t+tot-DEPART)/ms)) }
+    for (;bip>0 && DEPART-bip*1000<t+av;bip--) if (DEPART-bip*1000>t+tot-40) { const x=ECOUTE.quand(DEPART-bip*1000); note(880,.16,"sine",.2,x,0,musique); note(1760,.1,"sine",.06,x,0,musique) }
+    while (DEPART+n*ms<t+av) { mesure(n,Math.max(ac.currentTime+.005,ECOUTE.quand(DEPART+n*ms))); if (window.__mesures) __mesures.push([n,performance.timeOrigin+performance.now()+(DEPART+n*ms-t)]); n++ } };
+  avance(); musique.b=setInterval(avance,60) }
 
 /* ---------- rendez-vous des deux téléphones ----------
    Trois relais publics gratuits (MQTT, prévus pour les pages web) font passer « je suis prêt » et l'heure de départ : aucun nom, aucun texte du jeu, rien n'est conservé.
@@ -68,28 +79,45 @@ function mqtt(adr, sujet, pret, recu, temoin) {
         const type=tampon[0]>>4, q=(tampon[0]>>1)&3, corps=tampon.slice(i,i+n); tampon=tampon.slice(i+n);
         if (type===2) { if (corps[1]) return ws.close(); ws.send(paquet(0x82,[0,1,...mot(sujet),0])) }
         if (type===9) { if (corps[2]===128) return ws.close(); ok=true; clearInterval(vie); vie=setInterval(()=>ok&&ws.send(paquet(0xc0,[])),30000); temoin("ok"); pret() }
-        if (type===3) { const k=2+corps[0]*256+corps[1]+(q?2:0); let j=null; try { j=JSON.parse(td.decode(new Uint8Array(corps.slice(k)))) } catch {} if (j) recu(j) } } };
+        if (type===3) { const k=2+corps[0]*256+corps[1]+(q?2:0); recu(td.decode(new Uint8Array(corps.slice(k)))) } } };
     ws.onclose=()=>{ ok=false; clearInterval(vie); temoin("coupé"); if (++essais<40) setTimeout(ouvrir,2500) } };
   ouvrir();
   return t => { if (ok) ws.send(paquet(0x30,[...mot(sujet),...te.encode(t)])) };
 }
+/* Les messages sont chiffrés avec le nom secret du salon. Dès que possible, les deux téléphones se parlent en direct (même wifi : quelques millisecondes),
+   et l'écart d'horloge est remesuré toute la partie ; le relais internet ne sert plus que de secours. */
 function rendezvous(salon, etat) {
-  const sujet=salon+(ESSAI?"-essai":""), moi=ROLE+hasardVrai(1e9); let parti=false, cale=false, attente={}, prochain=0, vu={}, deja=new Set(), redits=0, no=0;
-  const note_ = k => { if (!ESSAI || (parti && !document.getElementById("diag"))) return; vu[k]=(vu[k]||0)+1; let d=document.getElementById("diag"); if (!d) { d=document.createElement("div"); d.id="diag"; d.style.cssText="position:fixed;left:6px;right:6px;bottom:4px;z-index:99;font:11px/1.3 monospace;color:#fff;background:#0009;padding:3px 6px;pointer-events:none"; document.body.append(d) } d.textContent="test : "+Object.entries(vu).map(([a,b])=>a+" ×"+b).join(" · ") };
-  const dire = m => { const t=JSON.stringify({r:ROLE,id:moi+"-"+no++,...m}); for (const f of voies) f(t) };
-  const pars = (E,dec) => { decalage=dec; DEPART=E; parti=true; if (ESSAI) setTimeout(()=>document.getElementById("diag")?.remove(),2500); etat("go",E) };
-  async function mesurer() { if (cale) return; cale=true; if (!parti) etat("cale"); let best=null;
-    for (let k=0;k<5;k++) { const n=moi+"p"+no, a=Date.now(), rep=await Promise.race([new Promise(r=>{ attente[n]=r; dire({t:"ping",n}) }),attendre(2500)]); delete attente[n]; if (rep) { const d=Date.now(); if (!best||d-a<best[0]) best=[d-a,rep-(a+d)/2] } await attendre(80) }
-    cale=false; if (best) { prochain=best[1]; note_("aller-retour "+best[0]+" ms, écart "+Math.round(prochain)+" ms"); dire({t:"cale",E:parti?DEPART-decalage+prochain:0}) } }
-  const recu = m => { if (!m || (m.r!=="i"&&m.r!=="j") || m.r===ROLE || deja.has(m.id)) return; deja.add(m.id); note_("reçu "+m.t);
+  const moi=ROLE+hasardVrai(1e9), te=new TextEncoder(), td=new TextDecoder(); let parti=false, cale=false, attente={}, ref=null, vu={}, deja=new Set(), redits=0, no=0, cle, pc, canal, voies=[];
+  const note_ = (k,v) => { if (!ESSAI) return; vu[k]=v??(vu[k]||0)+1; let d=document.getElementById("diag"); if (!d) { d=document.createElement("div"); d.id="diag"; d.style.cssText="position:fixed;left:0;right:0;top:0;z-index:99;font:10px/1.25 monospace;color:#fff;background:#000a;padding:2px 6px;pointer-events:none"; document.body.append(d) } d.textContent="test : "+Object.entries(vu).map(([a,b])=>a+" "+b).join(" · ") };
+  const direct = () => canal?.readyState==="open";
+  const dire = async (m,leger) => { const t=JSON.stringify({r:ROLE,id:moi+"-"+no++,...m}); if (direct()) { try { canal.send(t) } catch {} if (leger) return }
+    const iv=crypto.getRandomValues(new Uint8Array(12)), c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},cle,te.encode(t))); const b=btoa(String.fromCharCode(...iv,...c)); for (const f of voies) f(b) };
+  const ouvrirMot = async b => { try { const o=Uint8Array.from(atob(b),c=>c.charCodeAt(0)); recu(JSON.parse(td.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:o.slice(0,12)},cle,o.slice(12))))) } catch {} };
+  const pars = (E,dec,avec) => { decalage=dec; DEPART=E; relie=!!avec; const deb=!parti; parti=true; if (deb) etat("go",E) };
+  const sonder = async nb => { let best=null; for (let k=0;k<nb;k++) { const n=moi+"p"+no, d0=direct(), a=Date.now(), rep=await Promise.race([new Promise(r=>{ attente[n]=r; dire({t:"ping",n},true) }),attendre(d0?400:2500)]); delete attente[n];
+      if (rep) { const d=Date.now(); if (!best||d-a<best.tour) best={tour:d-a,dec:rep-(a+d)/2,direct:d0&&direct()} } await attendre(d0?25:80) } return best };
+  const retenir = b => { if (!b) return; if (!ref || (b.direct&&!ref.direct) || (b.direct===ref.direct && b.tour<=ref.tour*1.3+3)) ref=b; note_("liaison",ref.direct?"directe":"internet"); note_("aller-retour",ref.tour+"ms"); if (relie) decalage=ref.dec };
+  async function mesurer() { if (cale) return; cale=true; if (!parti) etat("cale"); lier(); const b=await sonder(6); cale=false; if (!b) return; const avant=decalage; retenir(b); dire({t:"cale",E:parti?DEPART-avant+ref.dec:0}) }
+  /* liaison directe entre les deux téléphones */
+  const pret = async p => { if (p.iceGatheringState!=="complete") await Promise.race([new Promise(r=>p.addEventListener("icegatheringstatechange",()=>p.iceGatheringState==="complete"&&r())),attendre(1500)]); return p.localDescription.sdp };
+  const brancher = c => { canal=c; c.onmessage=e=>{ try { recu(JSON.parse(e.data)) } catch {} }; c.onopen=()=>{ note_("liaison","directe"); if (ROLE==="j") affiner() } };
+  async function lier() { try { pc?.close(); canal=null; pc=new RTCPeerConnection(); const p=pc; brancher(p.createDataChannel("h",{ordered:false,maxRetransmits:0})); await p.setLocalDescription(await p.createOffer()); dire({t:"offre",s:await pret(p)}) } catch {} }
+  async function affiner() { if (cale) return attendre(300).then(affiner); clearTimeout(affiner.b); const d=direct(); if (ref) retenir(await sonder(d?12:4)); affiner.b=setTimeout(affiner,d?4000:20000) }
+  async function recu(m) { if (!m || (m.r!=="i"&&m.r!=="j") || m.r===ROLE || deja.has(m.id)) return; deja.add(m.id);
+    if (m.t==="ping") return dire({t:"pong",n:m.n,b:Date.now()},true);
+    if (m.t==="pong") return attente[m.n]?.(m.b);
+    note_("reçu",m.t);
     if (m.t==="pret") { dire({t:"la"}); if (ROLE==="j") mesurer() }
     if (m.t==="la" && ROLE==="j" && !parti) mesurer();
-    if (m.t==="ping") dire({t:"pong",n:m.n,b:Date.now()});
-    if (m.t==="pong") attente[m.n]?.(m.b);
-    if (m.t==="cale" && ROLE==="i") { const E=parti?DEPART:+m.E||Date.now()+4500; dire({t:"go",E}); if (!parti) pars(E,0) }
-    if (m.t==="go" && ROLE==="j" && Number.isFinite(m.E)) pars(m.E,prochain) };
-  const voies=[]; (window.__relais||RELAIS).forEach((r,k)=>voies.push(mqtt(r,sujet,()=>dire({t:"pret"}),recu,e=>note_("relais "+(k+1)+" "+e))));
+    if (m.t==="offre" && ROLE==="i") try { pc?.close(); canal=null; pc=new RTCPeerConnection(); const p=pc; p.ondatachannel=e=>brancher(e.channel); await p.setRemoteDescription({type:"offer",sdp:m.s}); await p.setLocalDescription(await p.createAnswer()); dire({t:"reponse",s:await pret(p)}) } catch {}
+    if (m.t==="reponse" && ROLE==="j") try { await pc.setRemoteDescription({type:"answer",sdp:m.s}) } catch {}
+    if (m.t==="cale" && ROLE==="i") { const E=parti?DEPART:+m.E||Date.now()+4500; dire({t:"go",E}); pars(E,0,true) }
+    if (m.t==="go" && ROLE==="j" && Number.isFinite(m.E) && ref) { pars(m.E,ref.dec,true); affiner() } }
+  (async()=>{ const H=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",te.encode(t+salon+(ESSAI?"-essai":"")))); cle=await crypto.subtle.importKey("raw",(await H("cle")).slice(0,16),"AES-GCM",false,["encrypt","decrypt"]);
+    const sujet="casse-"+[...(await H("sujet"))].slice(0,14).map(x=>x.toString(16).padStart(2,"0")).join("");
+    (window.__relais||RELAIS).forEach((r,k)=>voies.push(mqtt(r,sujet,()=>dire({t:"pret"}),ouvrirMot,e=>note_("relais"+(k+1),e)))) })();
   const redire = setInterval(() => { if (parti || ++redits>100) return clearInterval(redire); if (!cale) dire({t:"pret"}) },5000);
+  if (ESSAI) setInterval(()=>ac&&note_("retard son",Math.round(ECOUTE.retard*1000)+"ms"),1000);
   return { seul:()=>{ if (!parti) pars(Math.ceil(Date.now()/34560)*34560-34560,0) } };
 }
 const VOEUX = [[62,1],[67,1],[67,.5],[69,.5],[67,.5],[66,.5],[64,1],[64,1],[64,1],[69,1],[69,.5],[71,.5],[69,.5],[67,.5],[66,1],[62,1],[62,1],[71,1],[71,.5],[72,.5],[71,.5],[69,.5],[67,1],[64,1],[62,.5],[62,.5],[64,1],[69,1],[66,1],[67,2]];
@@ -165,10 +193,10 @@ async function mission(X) {
     const autre=S.querySelectorAll(".duo2 svg")[ROLE==="i"?1:0]; autre.classList.add("absent");
     const rdv=rendezvous(C.salon,async (e,E)=>{ if (dedans) return; /* arrivée plus tard : la musique se recale toute seule */
       if (e==="cale") { autre.classList.remove("absent"); $("salon")?.querySelector("h1").replaceChildren(A.cale); return }
-      dedans=true; autre.classList.remove("absent"); const P=$("salon"), fin=()=>{ $("son").hidden=false; cambriolage(); fini() }; let der=99;
+      dedans=true; autre.classList.remove("absent"); const P=$("salon"), fin=()=>{ $("son").hidden=false; fini() }; let der=99; cambriolage();
       if (E-commun()<300) return fin();
       P.innerHTML=`<div class="duo2">${agent("i","")}${agent("j","")}</div><div id="compte"></div>`;
-      (function f() { const r=Math.ceil((E-commun())/1000); if (r<=0) return fin(); if (r!==der) { der=r; if (r<=3) { $("compte").innerHTML=`<b>${r}</b>`; note(880,.16,"sine",.2); note(1760,.1,"sine",.06) } } setTimeout(f,15) })() });
+      (function f() { const r=Math.ceil((E-commun())/1000); if (r<=0) return fin(); if (r!==der) { der=r; if (r<=3) { $("compte").innerHTML=`<b>${r}</b>` } } setTimeout(f,15) })() });
     setTimeout(()=>{ const b=S.querySelector("#salon .btn"); if (b) { b.style.visibility=""; b.onclick=()=>rdv?.seul()??(dedans||(dedans=true,$("son").hidden=false,cambriolage(),fini())) } }, 12000) });
   for (; etape<L.length; etape++) { await serrure(L[etape],etape); memo.ecrire("etape-"+ROLE,etape+1) }
 
@@ -259,7 +287,7 @@ async function mission(X) {
 
   /* ---------- le voyage : deux jeux au choix, de vrais tirages gardés dans ce téléphone ---------- */
   async function tenter() { const c=D.choix, e=memo.lire("tirage"); if (e) return e.fini ? finale(e.gagne) : machine(e);
-    S.innerHTML=`<div class="plein"><h1>${esc(c.t)}</h1><p><b>${esc(ESSAI?c.essai:c.p)}</b></p><div id="choix">${["sapin","sous"].map(k=>`<button data-k="${k}">${k==="sapin"?obj("sapin"):`<span class="mini">${obj("avion")}${obj("avion")}${obj("avion")}</span>`}<span><b>${esc(c[k].t)}</b><em>${esc(c[k].a)}</em>${c[k].l.map((t,i)=>`<small>${i?esc(t):`<strong>${esc(t)}</strong>`}</small>`).join("")}</span></button>`).join("")}</div></div>`;
+    S.innerHTML=`<div class="plein"><h1>${esc(c.t)}</h1><p><b>${esc(ESSAI?c.essai:c.p)}</b></p><div id="choix">${["sapin","sous"].map(k=>`<button data-k="${k}">${k==="sapin"?obj("sapin"):`<span class="mini">${obj("avion")}${obj("avion")}${obj("avion")}</span>`}<span><b>${esc(c[k].t)}</b><em>${esc(c[k].a)}</em>${c[k].l.map(t=>`<small><strong>${esc(t)}</strong></small>`).join("")}</span></button>`).join("")}</div></div>`;
     const k=await new Promise(r=>$("choix").onclick=e=>{ const b=e.target.closest("button"); if (b) r(b.dataset.k) }); wake(); ding(); return k==="sapin" ? sapin() : machine(null) }
   function retour() { S.querySelector(".plein").insertAdjacentHTML("beforeend",'<button id="retour" aria-label="Changer de jeu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5 7 12l7 7"/></svg></button>') }
 
