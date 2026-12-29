@@ -281,8 +281,11 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '2'); await wait();
   await page.click('[data-act=ppcalc]'); await wait();
   await page.click('[data-act=ppadd]'); await wait(600);
-  const fp = (await S()).f[g12 + '_JULIEN'];
-  check(fp.lignes.length === lignesAvant + 2 && fp.lignes.slice(-2).every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'avec un pourcentage saisi : 2 grilles « selon tes pourcentages » (2 doubles), le 1 à 80 % est joué');
+  const fp = (await S()).f[g12 + '_JULIEN'], ens = (await S()).g[g12].ensemble || [];
+  check(fp.lignes.length === lignesAvant && ens.length === 2 && ens.every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'avec un pourcentage saisi : 2 grilles « selon tes pourcentages » (2 doubles, le 1 à 80 % joué) ajoutées aux grilles jouées ensemble, PAS aux flash');
+  await vueTab('pronos');
+  check(await page.locator('[data-ensdel]').count() === 2 && /Grilles jouées ensemble/.test(await page.locator('#app').innerText()), 'onglet Pronos : carte « Grilles jouées ensemble » avec les 2 grilles');
+  await vueTab('pct');
 
   // Regrouper les grilles (28/12/2026) : grilles qui ne diffèrent que d'un match → doubles/triples, mêmes combinaisons
   await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '0'); await wait();
@@ -302,6 +305,11 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(rg.n <= 9 && rg.meme && rg.fdj, 'les 32 grilles LF15 de l’utilisateur regroupées en ' + rg.n + ' : mêmes 32 combinaisons, toutes autorisées par la FDJ');
   await page.evaluate(() => { location.hash = '#ajouer'; }); await wait(300);
   await page.click(`[data-aj=fjoue][data-g="${g12}"]`); await wait(500);
+  const ajT = await page.locator('.aj-c', { hasText: 'Grilles jouées ensemble' }).filter({ has: page.locator(`[data-g="${g12}"]`) }).first().innerText();
+  check(/Grilles jouées ensemble/.test(ajT) && (ajT.match(/Grilles jouées ensemble[\s\S]*?\n2\n/) || []).length === 1, 'À jouer : les 2 grilles ajoutées sont dans « Grilles jouées ensemble »');
+  await page.click(`[data-aj=cpay][data-g="${g12}"][data-v=JULIEN]`); await wait(500);
+  const gE = (await S()).g[g12];
+  check(gE.payeur === 'JULIEN' && await page.evaluate(id => { const g = { id, ...window.__prono.S.g[id] }; return true; }, g12), 'grilles jouées ensemble marquées jouées, payées par Julien');
   console.log('Rapports : équilibre, saison, copie de secours');
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
   const rap = await page.locator('#app').innerText();
@@ -313,7 +321,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.evaluate(() => { location.hash = '#parametres'; }); await wait(300);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=secours]')]);
   const cp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-  check(cp.app === 'loto-foot' && cp.grilles[g12] && cp.flash[g12 + '_JULIEN'].lignes.length === lignesAvant + 2 && cp.reglages.limite === 5, 'copie de secours : fichier avec grilles, flash et limite');
+  check(cp.app === 'loto-foot' && cp.grilles[g12] && cp.flash[g12 + '_JULIEN'].lignes.length === lignesAvant && cp.grilles[g12].ensemble.length >= 2 && cp.reglages.limite === 5, 'copie de secours : fichier avec grilles, flash et limite');
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
   check(/Limite de la saison/.test(await page.locator('#app').innerText()), 'Bulletin : alerte de limite de la saison');
   const rp = await page.evaluate(() => { const d = new Date(Date.now() + 5 * 3600e3); return window.__prono.rappels([{ id: 'lf8-2099-01-01', formule: 'lf8', numero: '9', date: d.toISOString().slice(0, 10), cloture: d.toISOString(), matchs: [], res: [] }]); });

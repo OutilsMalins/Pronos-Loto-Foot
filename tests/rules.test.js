@@ -74,6 +74,8 @@ const oui = (nom, p) => cas(nom, p, true), non = (nom, p) => cas(nom, p, false);
   await non('autre compte : réglages illisibles', intrus.doc('reglages/commun').get());
   await non('autre compte : réglages non modifiables', intrus.doc('reglages/commun').set({ limite: 1 }));
   await oui('grille perso de 15 matchs (Loto Foot 15)', t.doc('pronos/lf15-2026-12-09_TANI').set({ g: 'lf15-2026-12-09', j: 'TANI', c: Array(15).fill('1') }));
+  await oui('grilles jouées ensemble (29/12/2026) : Tani ajoute des grilles et le payeur', t.doc('grilles/' + G).set({ ensemble: [{ c: c8('1'), mode: 'commun', pr: 0.01 }], payeur: 'PARTAGE' }, { merge: true }));
+  await oui('Julien les lit', j.doc('grilles/' + G).get());
   await oui('Julien saisit un résultat', j.doc('grilles/' + G).set({ res: ['1', '', '', '', '', '', '', ''] }, { merge: true }));
 
   console.log('— Grilles perso cachées');
