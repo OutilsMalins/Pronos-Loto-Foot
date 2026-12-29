@@ -84,6 +84,13 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   verif('dévoilement chez Julien : il lit la grille de Tani', await jusqua(async () => { const x = (await S(j)).p[G + '_TANI']; return x && Array.isArray(x.c) && x.c[0] === '1'; }));
   verif('dévoilement chez Tani : elle lit la grille de Julien', await jusqua(async () => { const x = (await S(t)).p[G + '_JULIEN']; return x && Array.isArray(x.c) && x.c[7] === '2'; }));
   verif('compteur « d’accord sur 4/8 »', await jusqua(async () => await t.locator('text=d’accord sur 4/8').count() === 1));
+  // 31/12/2026 : « pouvoir modifier même après » la double validation
+  await t.click('[data-act=unvalid]');
+  verif('Tani modifie après le dévoilement : la grille de Tani redevient cachée à l’écran de Julien', await jusqua(async () => await j.locator('.seg .hid').count() >= 8 && !(await j.locator('text=d’accord sur').count())));
+  verif('… et celle de Julien à l’écran de Tani, qui peut de nouveau cocher', await jusqua(async () => await t.locator('.seg .hid').count() >= 8 && await t.locator('[data-act=valid]').count() === 1));
+  await t.click('[data-act=valid]');
+  verif('Tani revalide : Julien relit sa grille', await jusqua(async () => { const x = (await S(j)).p[G + '_TANI']; return x && Array.isArray(x.c) && x.c[0] === '1'; }));
+  verif('… et Tani relit celle de Julien', await jusqua(async () => { const x = (await S(t)).p[G + '_JULIEN']; return x && Array.isArray(x.c) && x.c[7] === '2'; }));
 
   console.log('— Grille commune, résultats, flash');
   await t.click('[data-copy=JULIEN]');

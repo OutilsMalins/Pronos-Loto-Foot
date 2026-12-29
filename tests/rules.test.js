@@ -99,7 +99,12 @@ const oui = (nom, p) => cas(nom, p, true), non = (nom, p) => cas(nom, p, false);
   await oui('Julien valide', j.doc('valid/' + G + '_JULIEN').set({ at: 3 }));
   await oui('dévoilement : Julien lit la grille de Tani', j.doc('pronos/' + G + '_TANI').get());
   await oui('dévoilement : Tani lit la grille de Julien', t.doc('pronos/' + G + '_JULIEN').get());
-  await non('Tani ne peut plus annuler sa validation', t.doc('valid/' + G + '_TANI').delete());
+  await oui('Tani annule sa validation même après le dévoilement (31/12/2026)', t.doc('valid/' + G + '_TANI').delete());
+  await non('… alors Julien ne lit plus la grille de Tani', j.doc('pronos/' + G + '_TANI').get());
+  await oui('… et Tani peut la modifier', t.doc('pronos/' + G + '_TANI').set({ g: G, j: 'TANI', c: c8('1') }));
+  await non('… mais pas annuler la validation de Julien', t.doc('valid/' + G + '_JULIEN').delete());
+  await oui('Tani revalide : de nouveau dévoilé', t.doc('valid/' + G + '_TANI').set({ at: 4 }));
+  await oui('Julien relit la grille de Tani', j.doc('pronos/' + G + '_TANI').get());
   await oui('grille commune : Julien l’écrit', j.doc('pronos/' + G + '_COMMUNE').set({ g: G, j: 'COMMUNE', c: c8('1') }));
   await oui('grille commune : Tani la lit', t.doc('pronos/' + G + '_COMMUNE').get());
 

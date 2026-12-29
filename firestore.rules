@@ -83,13 +83,14 @@ service cloud.firestore {
       allow delete: if autorise() && !grille(gidDe(id));
     }
 
-    // Validations : chacun crée ou retire la sienne, et ne peut plus la retirer quand les deux existent.
+    // Validations : chacun crée ou retire la sienne. Depuis le 31/12/2026 (demande : « pouvoir modifier même après »), on peut
+    // la retirer même quand les deux existent : les deux grilles perso redeviennent alors secrètes jusqu'à la nouvelle validation.
     match /valid/{id} {
       allow read: if autorise();
       allow create: if autorise() && idOk(id, ['TANI', 'JULIEN']) && estJoueur(nomDe(id))
         && grille(gidDe(id)) && exists(/databases/$(database)/documents/pronos/$(id));
       allow delete: if autorise() && idOk(id, ['TANI', 'JULIEN'])
-        && ((estJoueur(nomDe(id)) && !lesDeux(gidDe(id))) || !grille(gidDe(id)));
+        && (estJoueur(nomDe(id)) || !grille(gidDe(id)));
     }
 
     // Loto Flash : visibles par les deux, chacun ne modifie que les siens.

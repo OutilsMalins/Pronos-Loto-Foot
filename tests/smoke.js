@@ -74,7 +74,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.click('[data-act=valid]'); await wait(400);
   const sr = await S();
   check(Array.isArray(sr.p[gid + '_TANI'] && sr.p[gid + '_TANI'].c), 'les deux ont validé : la grille de Tani se dévoile chez Julien');
-  check(await page.locator('[data-act=unvalid]').count() === 0, 'plus d’« Annuler ma validation » après le dévoilement');
+  check(await page.locator('[data-act=unvalid]').count() === 1, '« Modifier mes pronos » toujours là après le dévoilement (31/12/2026)');
   check(await page.locator('text=d’accord sur 0/8').count() === 1, 'compteur « d’accord sur 0/8 » (aucun prono identique)');
 
   check(await page.locator('#app button.lien[data-vue=pct]').count() === 1, 'après le dévoilement : lien vers l’onglet Pourcentages pour la grille commune');

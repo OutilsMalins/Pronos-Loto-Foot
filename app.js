@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-30.1';
+const VERSION='2026-12-31.1';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -54,7 +54,7 @@ function memoireDB(){
   function canWrite(p,isDel){const s=sp(p);
     if(isDel&&(s.col==='pronos'||s.col==='valid'||s.col==='flash')&&!D.has('grilles/'+s.gid))return true; // ménage après suppression de la grille
     if(s.col==='pronos')return s.k==='COMMUNE'?both(s.gid):s.k===user&&!D.has('valid/'+s.gid+'_'+s.k);
-    if(s.col==='valid')return s.k===user&&(isDel?!both(s.gid):true);
+    if(s.col==='valid')return s.k===user; // retirer sa validation : toujours permis (31/12/2026)
     if(s.col==='flash')return s.k===user;
     return true}
   const clone=o=>o==null?null:JSON.parse(JSON.stringify(o));
@@ -451,7 +451,7 @@ function seg(g,p,i,r){
 }
 function valBar(g){
   const o=other(moi),me=stats(g,moi),n=nOf(g),vm=validated(g.id,moi),vo=validated(g.id,o),rv=revealed(g.id);
-  if(rv)return`<div class="val"><p><b>✓ Vos deux pronos sont validés et verrouillés, et dévoilés.</b> Faites la grille commune (onglet Pronos, colonne verte) ou générez vos grilles en commun (onglet « Pourcent. »).</p></div>`;
+  if(rv)return`<div class="val"><p><b>✓ Vos deux pronos sont validés et verrouillés, et dévoilés.</b> Faites la grille commune (onglet Pronos, colonne verte) ou générez vos grilles en commun (onglet « Pourcent. »). Besoin de changer quelque chose ? « Modifier mes pronos » les déverrouille : les deux grilles perso redeviennent secrètes jusqu’à ce que tu revalides (la grille commune et les grilles déjà faites ne bougent pas).</p><button data-act="unvalid">Modifier mes pronos</button></div>`;
   if(vm)return`<div class="val"><p><b>✓ Tes pronos sont validés et verrouillés</b> (tes cases et tes pourcentages sont enregistrés). ${vo?'':`${pname(o)} n’a pas encore validé les siens : tout se dévoile quand il le fera.`}</p><button data-act="unvalid">Modifier mes pronos</button></div>`;
   const bad=me.full&&!me.legal,c=pronoAValider(g),manque=c.filter(v=>!v).length,parPct=!me.full&&!manque;
   return`<div class="val"><p>${vo?`<b>${pname(o)} a validé ses pronos.</b> `:''}Remplis ta colonne (ou tes pourcentages dans l’onglet « Pourcent. ») puis valide : tout sera verrouillé et ${pname(o)} ne verra ta grille qu’une fois la sienne validée.${parPct?` Les matchs sans case prendront le signe qui a le plus de % (tes pourcentages).`:''}${bad?` <span class="warn">Attention : ${multTxt(me)}, la FDJ refuse cette grille.</span>`:''}</p><button class="go" data-act="valid" ${manque?'disabled':''}>${manque?`Encore ${manque} match${manque>1?'s':''} à remplir`:'Valider mes pronos'}</button></div>`;
@@ -1006,7 +1006,7 @@ document.addEventListener('click',e=>{
   if(a==='retry'){identifier();return}
   if(a==='flnext'){if(flEdit&&flEdit.i<nOf(G(sel))-1)flEdit={li:flEdit.li,i:flEdit.i+1};else flEdit=null;render();return}
   if(a==='valid'&&sel){valider();return}
-  if(a==='unvalid'&&sel){if(revealed(sel))return;del('valid/'+sel+'_'+moi);return}
+  if(a==='unvalid'&&sel){const rv=revealed(sel);del('valid/'+sel+'_'+moi);if(rv)flash('Tes pronos sont de nouveau modifiables. Les deux grilles perso sont recachées jusqu’à ce que tu revalides.');return}
   if(a==='flreg'&&sel&&!flashJoue(sel,moi)){const F=flashOf(sel,moi),av=F.lignes.length,R=regrouper(F.lignes.map((c,i)=>({...(F.info[i]||{}),c})),fOf(G(sel)));if(R.length===av)return;
     flEdit=null;setFlash(R.map(x=>x.c),undefined,R.map(({c,...x})=>x));flash(av+' lignes regroupées en '+R.length+' : mêmes combinaisons, même mise.');return}
   if(a==='fladd'&&sel){const F=flashOf(sel,moi);F.lignes.push(Array(nOf(G(sel))).fill(''));F.info.push({});flEdit={li:F.lignes.length-1,i:0};setFlash(F.lignes,undefined,F.info);return}
