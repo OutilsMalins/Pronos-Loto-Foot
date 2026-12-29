@@ -284,6 +284,22 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const fp = (await S()).f[g12 + '_JULIEN'];
   check(fp.lignes.length === lignesAvant + 2 && fp.lignes.slice(-2).every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'avec un pourcentage saisi : 2 grilles « selon tes pourcentages » (2 doubles), le 1 à 80 % est joué');
 
+  // Regrouper les grilles (28/12/2026) : grilles qui ne diffèrent que d'un match → doubles/triples, mêmes combinaisons
+  await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '0'); await wait();
+  await page.fill('#ppN', '8'); await page.locator('#ppN').blur(); await wait();
+  await page.click('[data-act=ppcalc]'); await wait();
+  const avR = await page.locator('.ppres').innerText(), nAv = await page.locator('.ppres .fl8').count();
+  check(nAv === 8 && await page.locator('[data-act=ppreg]').count() === 1, 'grilles simples générées : bouton « Regrouper les grilles »');
+  await page.click('[data-act=ppreg]'); await wait();
+  const apR = await page.locator('.ppres').innerText(), mise = t => (/pour ([\d,]+ €)/.exec(t) || [])[1], ch = t => ((/bons avec l’une de ces grilles : (1 sur [\d\s ]+)/.exec(t) || [])[1] || '').trim();
+  check(await page.locator('.ppres .fl8').count() < nAv && mise(apR) === mise(avR) && ch(apR) === ch(avR) && /regroupées : les mêmes 8 combinaisons/.test(apR), 'après « Regrouper » : '+nAv+' → '+await page.locator('.ppres .fl8').count()+' grilles : moins de grilles, même mise (' + mise(apR) + '), même chance (' + ch(apR) + ')');
+  await page.click('[data-act=ppno]'); await wait();
+  const rg = await page.evaluate(() => { const P = window.__prono, F = P.FORM.lf15;
+    const T = ['1221121 1N1122 12','1221121 1N11N2 12','1221121 1NN122 12','1221121 1NN1N2 12','1221121 12 1122 12','1221121 1N2122 12','1221121 12 11N2 12','1221121 12N122 12','N221121 1N1122 12','1221121 1N21N2 12','1221121 12N1N2 12','N221121 1N11N2 12','N221121 1NN122 12','1221121 1N1N22 12','1221121 122122 12','N221121 1NN1N2 12','N221121 12 1122 12','1221121 1N1NN2 12','1221121 1221N2 12','1221121 1NNN22 12','1121121 1N1122 12','N221121 1N2122 12','N221121 12 11N2 12','N221121 12N122 12','1221121 1NNNN2 12','1121121 1N11N2 12','N221121 1N21N2 12','1221121 12 1N22 12','1121121 1NN122 12','N221121 12N1N2 12','1221121 1N112N 12','1221121 1N2N22 12'].map(x => ({ c: [...x.replace(/ /g, '')] }));
+    const R = P.regrouper(T, F), cmb = L => { const s = new Set(); L.forEach(l => { let r = ['']; l.c.forEach(v => { r = r.flatMap(a => [...v].map(z => a + z)); }); r.forEach(k => s.add(k)); }); return s; };
+    const a = cmb(T), b = cmb(R), nb = R.reduce((x, l) => x + l.c.reduce((y, v) => y * v.length, 1), 0);
+    return { n: R.length, meme: a.size === 32 && b.size === 32 && [...a].every(k => b.has(k)) && nb === 32, fdj: R.every(l => P.legal(l.c.filter(v => v.length === 2).length, l.c.filter(v => v.length === 3).length, F)) }; });
+  check(rg.n <= 9 && rg.meme && rg.fdj, 'les 32 grilles LF15 de l’utilisateur regroupées en ' + rg.n + ' : mêmes 32 combinaisons, toutes autorisées par la FDJ');
   await page.evaluate(() => { location.hash = '#ajouer'; }); await wait(300);
   await page.click(`[data-aj=fjoue][data-g="${g12}"]`); await wait(500);
   console.log('Rapports : équilibre, saison, copie de secours');
