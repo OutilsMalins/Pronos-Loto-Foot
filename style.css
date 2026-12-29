@@ -333,3 +333,23 @@ a.btn.go{background:var(--co);color:#fff}
 @keyframes no-lettre{from{opacity:0;transform:translateY(-.6em) scale(.6) rotate(-8deg)}to{opacity:1;transform:none}}
 @keyframes no-fondu{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes no-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+/* Grilles « comme sur Pronosoft » (30/12/2026) : n° du match, les deux équipes, le choix */
+.tj-w{overflow-x:auto;margin:8px 0;-webkit-overflow-scrolling:touch}
+.tj{border-collapse:separate;border-spacing:0;font-size:14px;min-width:100%}
+.tj th{font:700 12px/1.2 Barlow,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:4px 3px;text-align:center;white-space:nowrap}
+.tj th:nth-child(2){text-align:left}
+.tj td{padding:3px;border-top:1px solid var(--line);text-align:center;vertical-align:middle}
+.tj .tj-n{font:700 15px/1 "Barlow Condensed",Barlow,sans-serif;color:var(--mut);width:24px;position:sticky;left:0;background:var(--card);z-index:1}
+.tj .tj-m{text-align:left;min-width:120px;max-width:170px;position:sticky;left:24px;background:var(--card);z-index:1;box-shadow:6px 0 6px -6px rgba(0,0,0,.25)}
+.tj .tj-m span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.tj .tj-m span+span{color:var(--mut)}
+.tj-c{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 4px;border-radius:8px;border:1px solid var(--line);font:700 15px/1 "Barlow Condensed",Barlow,sans-serif;color:var(--mut)}
+.tj-c.on{background:var(--x);border-color:var(--x);color:#fff}
+.tj-c.mult{font-size:13px}
+.tj-c.hit{box-shadow:0 0 0 2px var(--ok,#1f9d55)}
+.tj-c.miss{opacity:.45;text-decoration:line-through}
+.tj-c.res{border-color:var(--ok,#1f9d55);color:var(--ok,#1f9d55)}
+.tj.un .tj-c{min-width:38px;height:34px}
+.tj tfoot td{border-top:2px solid var(--line);font-size:12px;color:var(--mut);white-space:nowrap}
+.tj tfoot .x{display:block;margin:4px auto 0;padding:2px 8px;min-height:0;font-size:12px}
+.ppl.verrou{opacity:.75}

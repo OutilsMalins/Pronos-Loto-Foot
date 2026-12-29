@@ -204,7 +204,8 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(await page.locator('#ppN').count() === 0 && await page.locator('.ppl').count() === 0, 'Loto Flash : plus de générateur ni de pourcentages (onglet à part)');
   const avant = (await S()).f[g12 + '_JULIEN'].lignes.length;
   await vueTab('pct');
-  check(await page.locator('[data-ppsrc=hasard][aria-pressed=true]').count() === 1, 'Pourcentages : aucun pourcentage → « Au hasard » choisi');
+  check(await page.locator('[data-ppsrc=moi][aria-pressed=true]').count() === 1, 'Pourcentages : pas de pourcentage mais des cases cochées → « Mes pourcentages » choisi (les cases comptent, 30/12/2026)');
+  await page.click('[data-ppsrc=hasard]'); await wait();
   await page.fill('#ppN', '3'); await page.locator('#ppN').blur(); await wait();
   await page.selectOption('#ppTr', '1'); await wait();
   check(await page.locator('#ppDb option').count() === 7, 'LF12 avec 1 triple : 0 à 6 doubles proposés (limite FDJ)');
@@ -213,10 +214,10 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.fill('#ppB', '50'); await page.locator('#ppB').blur(); await wait();
   check(await page.inputValue('#ppN') === '4' && await page.inputValue('#ppB') === '48', 'mise de 50 € → 4 grilles (48 €)');
   await page.click('[data-act=ppcalc]'); await wait();
-  check(await page.locator('.ppres .fl8').count() === 4 && /complètement au hasard/.test(await page.locator('.ppres').innerText()), 'sans pourcentage : 4 grilles tirées au hasard');
-  const tirage1 = await page.locator('.ppres .fx').innerText();
+  check(+(await page.locator('.ppres .tj').getAttribute('data-n')) === 4 && /complètement au hasard/.test(await page.locator('.ppres').innerText()), 'sans pourcentage : 4 grilles tirées au hasard');
+  const tirage1 = await page.locator('.ppres .tj').innerText();
   await page.click('[data-act=ppcalc]'); await wait();
-  check(await page.locator('.ppres .fx').innerText() !== tirage1, '« Générer » à nouveau : un autre tirage');
+  check(await page.locator('.ppres .tj').innerText() !== tirage1, '« Générer » à nouveau : un autre tirage');
   await page.screenshot({ path: path.join(OUT, 'tel-8-flash-choix.png'), fullPage: true });
   await page.click('[data-act=ppadd]'); await wait(600);
   const fl2 = (await S()).f[g12 + '_JULIEN'];
@@ -272,9 +273,10 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const lignesAvant = (await S()).f[g12 + '_JULIEN'].lignes.length;
   await page.click('[data-act=cancel]'); await wait(); await page.evaluate(() => { location.hash = '#preparer'; }); await wait(300); await page.click(`[data-sel="${g12}"]`); await wait();
   await vueTab('pct');
-  check(await page.locator('[data-ppsrc=hasard][aria-pressed=true]').count() === 1, 'aucun pourcentage : « Au hasard » choisi');
+  await page.click('[data-ppsrc=moi]'); await wait();
   check(await page.locator('.ppl .ppr').count() === 12, 'pourcentages des 12 matchs, modifiables');
   await page.fill('#pp0_1', '80'); await page.locator('#pp0_1').blur(); await wait(600);
+  for (const [id, v] of [['#pp0_N', '10'], ['#pp0_2', '10'], ['#pp1_1', '50'], ['#pp1_N', '50']]) { await page.fill(id, v); await page.locator(id).blur(); await wait(300); }
   check((await S()).f[g12 + '_JULIEN'].pp[0]['1'] === 80 && (await S()).f[g12 + '_JULIEN'].lignes.length === lignesAvant, 'pourcentage enregistré avec les flash, sans toucher aux lignes');
   check(await page.locator('[data-ppsrc=moi][aria-pressed=true]').count() === 1, 'un pourcentage saisi : « Mes pourcentages » choisi');
   await page.fill('#ppN', '2'); await page.locator('#ppN').blur(); await wait();
@@ -282,20 +284,20 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.click('[data-act=ppcalc]'); await wait();
   await page.click('[data-act=ppadd]'); await wait(600);
   const fp = (await S()).f[g12 + '_JULIEN'], ens = (await S()).g[g12].ensemble || [];
-  check(fp.lignes.length === lignesAvant && ens.length === 2 && ens.every(l => l.mode === 'perso' && l.c.filter(v => v.length === 2).length === 2 && l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'avec un pourcentage saisi : 2 grilles « selon tes pourcentages » (2 doubles, le 1 à 80 % joué) ajoutées aux grilles jouées ensemble, PAS aux flash');
+  const nComb = ens.reduce((a, l) => a + l.c.reduce((x, v) => x * v.length, 1), 0);
+  check(fp.lignes.length === lignesAvant && ens.length >= 1 && nComb === 8 && ens.every(l => l.mode === 'perso' && l.c.slice(2).every(v => v === '1')) && ens.some(l => l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'mes % (matchs 1 et 2) + mes cases (« 1 » ailleurs) : 2 grilles à 2 doubles (8 combinaisons, ' + ens.length + ' grille(s) après regroupement) ajoutées aux grilles jouées ensemble, PAS aux flash');
   await vueTab('pronos');
-  check(await page.locator('[data-ensdel]').count() === 2 && /Grilles jouées ensemble/.test(await page.locator('#app').innerText()), 'onglet Pronos : carte « Grilles jouées ensemble » avec les 2 grilles');
+  check(await page.locator('[data-ensdel]').count() === ens.length && /Grilles jouées ensemble/.test(await page.locator('#app').innerText()), 'onglet Pronos : carte « Grilles jouées ensemble » avec ses grilles');
   await vueTab('pct');
 
   // Regrouper les grilles (28/12/2026) : grilles qui ne diffèrent que d'un match → doubles/triples, mêmes combinaisons
   await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '0'); await wait();
+  for (const i of [2, 3, 4]) for (const [x, v] of [['1', '34'], ['N', '33'], ['2', '33']]) { await page.fill(`#pp${i}_${x}`, v); await page.locator(`#pp${i}_${x}`).blur(); await wait(150); }
   await page.fill('#ppN', '8'); await page.locator('#ppN').blur(); await wait();
   await page.click('[data-act=ppcalc]'); await wait();
-  const avR = await page.locator('.ppres').innerText(), nAv = await page.locator('.ppres .fl8').count();
-  check(nAv === 8 && await page.locator('[data-act=ppreg]').count() === 1, 'grilles simples générées : bouton « Regrouper les grilles »');
-  await page.click('[data-act=ppreg]'); await wait();
-  const apR = await page.locator('.ppres').innerText(), mise = t => (/pour ([\d,]+ €)/.exec(t) || [])[1], ch = t => ((/bons avec l’une de ces grilles : (1 sur [\d\s ]+)/.exec(t) || [])[1] || '').trim();
-  check(await page.locator('.ppres .fl8').count() < nAv && mise(apR) === mise(avR) && ch(apR) === ch(avR) && /regroupées : les mêmes 8 combinaisons/.test(apR), 'après « Regrouper » : '+nAv+' → '+await page.locator('.ppres .fl8').count()+' grilles : moins de grilles, même mise (' + mise(apR) + '), même chance (' + ch(apR) + ')');
+  const apR = await page.locator('.ppres').innerText(), nAp = +(await page.locator('.ppres .tj').getAttribute('data-n')), mise = t => (/pour ([\d,]+ €)/.exec(t) || [])[1];
+  check(nAp < 8 && mise(apR) === '8 €' && /8 grilles simples regroupées automatiquement : mêmes 8 combinaisons/.test(apR) && await page.locator('[data-act=ppreg]').count() === 0, '8 grilles simples regroupées d’office en ' + nAp + ' (même mise : ' + mise(apR) + '), sans bouton');
+  check(await page.locator('.ppres .tj tbody tr').count() === 12 && (await page.locator('.ppres .tj tbody tr:first-child .tj-n').innerText()).trim() === '1' && (await page.locator('.ppres .tj tbody tr:first-child .tj-m span').count()) === 2, 'grilles affichées comme un bulletin : n° du match, les deux équipes, les signes de chaque grille');
   await page.click('[data-act=ppno]'); await wait();
   const rg = await page.evaluate(() => { const P = window.__prono, F = P.FORM.lf15;
     const T = ['1221121 1N1122 12','1221121 1N11N2 12','1221121 1NN122 12','1221121 1NN1N2 12','1221121 12 1122 12','1221121 1N2122 12','1221121 12 11N2 12','1221121 12N122 12','N221121 1N1122 12','1221121 1N21N2 12','1221121 12N1N2 12','N221121 1N11N2 12','N221121 1NN122 12','1221121 1N1N22 12','1221121 122122 12','N221121 1NN1N2 12','N221121 12 1122 12','1221121 1N1NN2 12','1221121 1221N2 12','1221121 1NNN22 12','1121121 1N1122 12','N221121 1N2122 12','N221121 12 11N2 12','N221121 12N122 12','1221121 1NNNN2 12','1121121 1N11N2 12','N221121 1N21N2 12','1221121 12 1N22 12','1121121 1NN122 12','N221121 12N1N2 12','1221121 1N112N 12','1221121 1N2N22 12'].map(x => ({ c: [...x.replace(/ /g, '')] }));
@@ -306,7 +308,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.evaluate(() => { location.hash = '#ajouer'; }); await wait(300);
   await page.click(`[data-aj=fjoue][data-g="${g12}"]`); await wait(500);
   const ajT = await page.locator('.aj-c', { hasText: 'Grilles jouées ensemble' }).filter({ has: page.locator(`[data-g="${g12}"]`) }).first().innerText();
-  check(/Grilles jouées ensemble/.test(ajT) && (ajT.match(/Grilles jouées ensemble[\s\S]*?\n2\n/) || []).length === 1, 'À jouer : les 2 grilles ajoutées sont dans « Grilles jouées ensemble »');
+  check(/Grilles jouées ensemble/.test(ajT) && /Je les ai jouées|Je l’ai jouée/.test(ajT), 'À jouer : les grilles ajoutées sont dans « Grilles jouées ensemble », à marquer jouées');
   await page.click(`[data-aj=cpay][data-g="${g12}"][data-v=JULIEN]`); await wait(500);
   const gE = (await S()).g[g12];
   check(gE.payeur === 'JULIEN' && await page.evaluate(id => { const g = { id, ...window.__prono.S.g[id] }; return true; }, g12), 'grilles jouées ensemble marquées jouées, payées par Julien');
@@ -355,18 +357,37 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(200);
   await page.click(`[data-sel="${gid}"]`); await wait();
   await vueTab('pct');
-  await page.fill('#pp0_2', '90'); await page.locator('#pp0_2').blur(); await wait(500);
-  check(/Julien : 1\/8 match rempli/.test(await page.locator('#app').innerText()), 'étape 2 : le pourcentage de Julien compté (1/8 match)');
+  check(await page.locator('#pp0_2').isDisabled() && /validés et verrouillés/.test(await page.locator('#app').innerText()), 'pronos validés : pourcentages verrouillés (pas modifiables)');
+  check(/Tani : 8\/8 matchs remplis · Julien : 8\/8 matchs remplis/.test(await page.locator('#app').innerText()), 'sans pourcentages : les cases de chacun comptent en commun (8/8 chacun, après le dévoilement)');
   await page.click('[data-ppsrc=commun]'); await wait();
-  check(/Seuls les pourcentages de Julien/.test(await page.locator('#app').innerText()), 'en commun avec un seul joueur : c’est dit');
   await page.fill('#ppN', '1'); await page.locator('#ppN').blur(); await wait();
   await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '1'); await wait();
   await page.click('[data-act=ppcalc]'); await wait();
   await page.screenshot({ path: path.join(OUT, 'tel-9-commune-pourcentages.png'), fullPage: true });
-  check(await page.locator('[data-act=ppcom]').count() === 1, '1 grille « en commun » : bouton « Mettre dans la grille commune »');
+  check(await page.locator('[data-act=ppcom]').count() === 1 && await page.locator('.ppres .tj.un').count() === 1, '1 grille « en commun » (affichée en cases 1 N 2) : bouton « Mettre dans la grille commune »');
   await page.click('[data-act=ppcom]'); await wait(600);
-  const cmc = (await S()).p[gid + '_COMMUNE'].c;
-  check(cmc[0] === '2' && cmc.filter(v => v.length === 2).length === 1 && cmc.every(Boolean), 'grille commune remplie : le 2 à 90 % au match 1, un double, 8 matchs');
+  const sp = await S(), cmc = sp.p[gid + '_COMMUNE'].c, tc = sp.p[gid + '_TANI'].c, jc = sp.p[gid + '_JULIEN'].c;
+  check(cmc.every(Boolean) && cmc.filter(v => v.length === 2).length <= 1 && cmc.every((v, i) => [...v].some(x => tc[i].includes(x) || jc[i].includes(x))), 'grille commune calculée avec les cases des deux : chaque signe vient de Tani ou de Julien');
+
+  console.log('Valider avec seulement des pourcentages (30/12/2026)');
+  {
+    const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } }); await p2.addInitScript(() => { window.__PRONO_NOINTRO = true; window.__PRONO_NOMAJ = true; });
+    await p2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); p2.on('pageerror', e => errors.push(String(e)));
+    await p2.goto(URL); await p2.waitForTimeout(600); await p2.click('[data-act=exemplescat]'); await p2.waitForTimeout(400);
+    await p2.locator('[data-jouer]').filter({ hasText: 'LF 7' }).first().click(); await p2.waitForTimeout(400);
+    const g7 = await p2.evaluate(() => Object.keys(window.__prono.S.g).find(k => window.__prono.S.g[k].choisie && /^lf7/.test(k)));
+    await p2.click('[data-vue=pct]'); await p2.waitForTimeout(300);
+    const PP = [[50, 30, 20], [40, 40, 20], [20, 30, 50], [60, 20, 20], [30, 40, 30], [45, 35, 20], [25, 25, 50]];
+    for (let i = 0; i < 7; i++) for (const [k, s] of [[0, '1'], [1, 'N'], [2, '2']]) { await p2.fill(`#pp${i}_${s}`, String(PP[i][k])); await p2.locator(`#pp${i}_${s}`).blur(); await p2.waitForTimeout(40); }
+    await p2.waitForTimeout(500);
+    check(await p2.locator('.pct [data-act=valid]').isEnabled(), 'pourcentages remplis, aucune case : « Valider mes pronos » actif dans l’onglet Pourcent.');
+    await p2.click('.pct [data-act=valid]'); await p2.waitForTimeout(900);
+    const pv = await p2.evaluate(g => ({ c: (window.__prono.S.p[g + '_TANI'] || {}).c }), g7);
+    check(JSON.stringify(pv.c) === JSON.stringify(['1', '1N', '2', '1', 'N', '1', '2']) && await p2.locator('#pp0_1').isDisabled(), 'validé : grille perso = signe(s) avec le plus de % (égalité 40/40 → 1N), pourcentages verrouillés');
+    await p2.click('.pct [data-act=unvalid]'); await p2.waitForTimeout(700);
+    check(!(await p2.locator('#pp0_1').isDisabled()), '« Modifier mes pronos » : déverrouillé (l’autre n’a pas encore validé)');
+    await p2.close();
+  }
 
   console.log('Remise à zéro des rapports');
   await page.evaluate(() => { location.hash = '#rapports'; }); await wait(300);
