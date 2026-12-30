@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-31.6';
+const VERSION='2026-12-31.7';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -498,11 +498,11 @@ function viewGrid(g){
   ${rows}${ft}${valBar(g)}</div>${viewEns(g)}${rv&&route()!=='jeux'&&!passee(g)?`<div class="card" style="margin-top:12px"><p style="margin:0">Pour remplir la grille commune avec vos pourcentages en commun : <button class="lien" data-vue="pct">onglet Pourcentages</button>.</p></div>`:''}`;
 }
 
-function viewEns(g){const E=ensStats(g);if(!E.length)return'';const n=nOf(g),f=fOf(g),ed=route()!=='jeux',I=ensOf(g),c=stats(g,'COMMUNE');
+function viewEns(g){const E=ensStats(g);if(!E.length)return route()!=='jeux'&&histoEns(g).length?`<div class="card" style="margin-top:12px"><h2>Grilles jouées ensemble</h2><p class="sub">Aucune grille ajoutée pour l’instant.</p>${ctrlEns(g)}</div>`:'';const n=nOf(g),f=fOf(g),ed=route()!=='jeux',I=ensOf(g),c=stats(g,'COMMUNE');
   const gain=E.reduce((a,s)=>a+(s.done?s.gain:0),0),fini=E.every(s=>s.done);
   const pied=E.map((s,i)=>`${s.known?`<i>${s.hits}/${s.known} bons</i>`:''}<i>${eur(s.mise)}</i>${ed?`<button class="x" data-ensdel="${i}" aria-label="Supprimer la grille G${i+1}">Supprimer</button>`:''}`);
   return`<div class="card" style="margin-top:12px"><h2>Grilles jouées ensemble</h2><p class="sub">${c.full?'La grille commune (ci-dessus) et ':''}${E.length} grille${E.length>1?'s':''} ajoutée${E.length>1?'s':''} depuis l’onglet Pourcentages · <b>${eur(miseEns(g))}</b> en tout · ${played(g)?'✓ jouées':'pas encore marquées jouées (onglet À jouer)'}</p>
-  ${tableJeu(g,E.map(s=>s.c),{pied})}${I.some(x=>x.pr)?`<p class="leg">Chance estimée d’avoir tout bon, grille par grille : ${I.map((x,i)=>x.pr?`G${i+1} : ${chance(x.pr)}`:'').filter(Boolean).join(' · ')}.</p>`:''}${fini?`<p>Gains de ces ${E.length} grille${E.length>1?'s':''} : <b>${eur(gain)}</b></p>`:''}
+  ${ed?ctrlEns(g):''}${tableJeu(g,E.map(s=>s.c),{pied})}${I.some(x=>x.pr)?`<p class="leg">Chance estimée d’avoir tout bon, grille par grille : ${I.map((x,i)=>x.pr?`G${i+1} : ${chance(x.pr)}`:'').filter(Boolean).join(' · ')}.</p>`:''}${fini?`<p>Gains de ces ${E.length} grille${E.length>1?'s':''} : <b>${eur(gain)}</b></p>`:''}
 </div>`}
 /* ---------- À jouer (12/12/2026) : ce qu'il faut recopier au PMU, et dire si on l'a joué ou non ----------
    Grille commune : jouée = payeur choisi (Tani, Julien, moitié chacun) ; « On ne la joue pas » = nonJouee.
@@ -530,6 +530,7 @@ function viewAJouer(){
     const fin=passee(g)?'<b class="fictif">clôturée</b>':`clôture ${g.cloture?fjour(g.cloture)+' à '+fheure(g.cloture):fdate(g.date)+(g.heure?' à '+esc(g.heure):'')}`;
     const pay=g.payeur==='PARTAGE'?'moitié chacun':pname(g.payeur);
     const T=ensTout(g),mE=miseEns(g),nE=T.length,lE=tableJeu(g,T.map(x=>x.s.c),{noms:T.map(x=>x.k==='C'?'Grille commune':'Grille '+x.k.slice(1)),pied:T.map(x=>`<i>${eur(x.s.mise)}</i>`)})+`<p class="sub" style="margin:6px 0">${nE} grille${nE>1?'s':''} · <b>${eur(mE)}</b></p>`+(!sc.full&&ensOf(g).length?'<p class="leg" style="margin:0 0 6px">La grille commune n’est pas encore remplie : seules les grilles ci-dessus sont comptées.</p>':'');
+    const liens=`<p class="leg" style="margin:4px 0 8px"><button class="lien" data-prep="${id}" data-pv="pct">Voir les pourcentages</button> · <button class="lien" data-prep="${id}" data-pv="pronos">Voir les pronos et la grille commune</button></p>`;
     const com=ec==='pasprete'?`<p class="leg">Pas encore prête : chacun valide ses pronos, puis vous faites la grille commune dans « Préparer » (ou vous ajoutez des grilles depuis l’onglet Pourcentages). <button class="lien" data-prep="${id}">Préparer</button></p>`
       :ec==='ajouer'?`${lE}<p class="leg" style="margin:0 0 6px">${nE>1?'Je les ai jouées, payées':'Je l’ai jouée, payée'} par :</p>
         <div class="row" style="margin-top:0">${PAY.filter(([k])=>k).map(([k,l])=>`<button class="go" data-aj="cpay" data-g="${id}" data-v="${k}">${l}</button>`).join('')}<button data-aj="cnon" data-g="${id}">${nE>1?'On ne les joue pas':'On ne la joue pas'}</button></div>`
@@ -544,7 +545,7 @@ function viewAJouer(){
     const o=other(moi),of=fstats(g,o),eo=flashEtat(g,o);
     const autre=of.n?`<p class="leg" style="margin:10px 0 0">Flash de ${pname(o)} : ${of.n} ligne${of.n>1?'s':''}, ${eur(of.mise)} · ${eo==='joue'?'<b class="fj ok">✓ joués</b>':eo==='nonjoue'?'pas joués':'<b class="fj">pas encore marqués joués</b> (c’est lui qui le dit sur son téléphone)'}</p>`:'';
     return`<div class="card aj-c"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}${fin}</p></div></div>
-    <h3 class="ajh" style="--x:var(--co)">Grilles jouées ensemble</h3>${com}
+    <h3 class="ajh" style="--x:var(--co)">Grilles jouées ensemble</h3>${liens}${ec==='ajouer'||ec==='pasprete'?ctrlEns(g):''}${com}
     <h3 class="ajh" style="--x:${P.find(p=>p.k===moi).c}">Mes Loto Flash</h3>${mes}${autre}</div>`};
   return bandeauApercu()+intro+L.map(carte).join('');
 }
@@ -751,7 +752,7 @@ function viewPct(g){
     ${r.mode!=='hasard'?`<p class="leg">Elles s’ajoutent aux <b>grilles jouées ensemble</b> (avec la grille commune, même payeur, gains communs), pas aux Loto Flash.${played(g)?' Elles sont déjà marquées jouées : il faudra les re-marquer dans « À jouer ».':''}</p>`:''}
     ${joue&&r.mode==='hasard'?'<p class="leg">Tes flash de cette grille sont marqués joués : pour en ajouter, touche d’abord « Modifier mes flash » dans l’onglet Loto Flash.</p>':''}
     ${r.mode==='commun'&&r.lignes.length===1?(rv?`${com.some(Boolean)?'<p class="warn">« Mettre dans la grille commune » remplace la grille commune actuelle.</p>':''}`:'<p class="leg">La grille commune se remplit une fois vos deux pronos validés (onglet Pronos).</p>'):''}
-    <div class="row">${r.mode==='commun'&&r.lignes.length===1&&rv?'<button class="go" data-act="ppcom">Mettre dans la grille commune</button>':''}<button class="${r.mode==='commun'&&r.lignes.length===1&&rv?'':'go'}" data-act="ppadd"${joue&&r.mode==='hasard'?' disabled':''}>Ajouter ${r.lignes.length>1?'ces '+r.lignes.length+' grilles':'cette grille'} ${r.mode==='hasard'?'à mes flash':'aux grilles jouées ensemble'}</button><button data-act="ppno">Annuler</button></div></div>`:'';
+    <div class="row">${r.mode==='commun'&&r.lignes.length===1&&rv?'<button class="go" data-act="ppcom">Mettre dans la grille commune</button>':''}<button class="${r.mode==='commun'&&r.lignes.length===1&&rv?'':'go'}" data-act="ppadd"${joue&&r.mode==='hasard'?' disabled':''}>Ajouter ${r.lignes.length>1?'ces '+r.lignes.length+' grilles':'cette grille'} (${eur(misR)}) ${r.mode==='hasard'?'à mes flash':'aux grilles jouées ensemble'}</button><button data-act="ppno">Annuler</button></div></div>`:'';
   const c3=`<div class="card pct" style="margin-top:12px"><h2><i class="et">3</i>Générer les grilles</h2>
     ${passee(g)?'<p class="sub">Grille clôturée : plus de génération de grilles.</p>':`<p class="sub">À partir de :</p>
     <div class="sw" style="margin:6px 0 10px">${SRC.map(([k,l])=>`<button data-ppsrc="${k}" aria-pressed="${src===k}">${l}</button>`).join('')}</div>
@@ -943,7 +944,20 @@ function ouvrir(id){const g=S.g[id];if(!g)return;const r=route(),gg=G(id);sel=id
   const t=r==='jeux'&&enJeux(gg)?'jeux':(r==='prep'||r==='pgrille')&&enPrep(gg)?'prep':enPrep(gg)&&!enJeux(gg)?'prep':enJeux(gg)?'jeux':'prep';
   sv(t==='jeux'?'selJ':'selP',id);const h=t==='jeux'?'#jeux':'#grille';if(location.hash!==h)location.hash=h;else render()}
 // Grilles jouées ensemble : toute modification annule « jouées » (comme les flash repassent en brouillon)
-function setEns(id,E,etait){const p={ensemble:E,choisie:true};if(etait||S.g[id].nonJouee)Object.assign(p,{payeur:'',nonJouee:null});setGrid(id,p)}
+/* Revenir en arrière (31/12/2026, l'utilisateur : « remets comme avant, ou ajoute un bouton retour en arrière ») : avant chaque
+   modification des grilles jouées ensemble, l'état précédent (grilles, payeur, « pas jouée ») est gardé dans grilles.ensHisto
+   (10 derniers). « Revenir en arrière » le remet tel quel. */
+const propre=E=>E.map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})}));
+function setEns(id,E,etait,quoi){const g=S.g[id]||{},avant={l:propre(ensOf({id,...g})),payeur:g.payeur||'',nonJouee:!!g.nonJouee,at:Date.now(),quoi:quoi||''};
+  const H=(Array.isArray(g.ensHisto)?g.ensHisto:[]).concat([avant]).slice(-10);
+  const p={ensemble:E,choisie:true,ensHisto:H};if(etait||g.nonJouee)Object.assign(p,{payeur:'',nonJouee:null});setGrid(id,p)}
+const histoEns=g=>Array.isArray(g.ensHisto)?g.ensHisto:[];
+let ensVider=null;
+function ctrlEns(g){const H=histoEns(g),d=H[H.length-1],id=esc(g.id),nE=ensOf(g).length;
+  const prix=prixOf(g),mAv=d?d.l.reduce((a,l)=>a+(Array.isArray(l.c)?l.c.reduce((x,v)=>x*(v?v.length:1),1):0),0)*prix:0;
+  const ret=d?`<button data-act="ensundo" data-g="${id}">↩ Revenir en arrière${d.quoi?` (annuler : ${esc(d.quoi)})`:''} → ${d.l.length?`${d.l.length} grille${d.l.length>1?'s':''} · ${eur(mAv)}`:'aucune grille ajoutée'}</button>`:'';
+  const vid=nE?(ensVider===g.id?`<span>Retirer les ${nE} grille${nE>1?'s':''} ajoutée${nE>1?'s':''} (${eur(ensStats(g).reduce((a,s)=>a+s.mise,0))}) ? On pourra revenir en arrière.</span><button class="danger" data-act="ensvidok" data-g="${id}">Oui, retirer</button><button data-act="ensvidno">Non</button>`:`<button data-act="ensvid" data-g="${id}">Retirer les grilles ajoutées</button>`):'';
+  return ret||vid?`<div class="row">${ret}${vid}</div>`:''}
 function setGrid(id,patch){S.g[id]={...S.g[id],...patch};save('grilles/'+id,patch,true);render()}
 function setPick(k,c){const key=sel+'_'+k,d={g:sel,j:k,c};S.p[key]=d;save('pronos/'+key,d);render()}
 function setFlash(lignes,prix,info){const F=flashOf(sel,moi),I=info||F.info,key=sel+'_'+moi;
@@ -1009,7 +1023,7 @@ document.addEventListener('click',e=>{
   if((ds.fl!==undefined||ds.flp||ds.fldel!==undefined)&&sel&&flashJoue(sel,moi))return;
   if(ds.fl!==undefined&&sel){const li=+ds.fl,i=+ds.cell;flEdit=flEdit&&flEdit.li===li&&flEdit.i===i?null:{li,i};render();return}
   if(ds.flp&&sel&&flEdit){const L=flashOf(sel,moi).lignes,l=L[flEdit.li];if(!l)return;let v=l[flEdit.i];v=v.includes(ds.flp)?v.replace(ds.flp,''):v+ds.flp;l[flEdit.i]=SG.filter(x=>v.includes(x)).join('');setFlash(L);return}
-  if(ds.ensdel!==undefined&&sel){const g=G(sel),E=ensOf(g),etait=played(g);E.splice(+ds.ensdel,1);setEns(sel,E.map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})})),etait);flash('Grille supprimée des grilles jouées ensemble.'+(etait?' À re-marquer jouées dans « À jouer ».':''));return}
+  if(ds.ensdel!==undefined&&sel){const g=G(sel),E=ensOf(g),etait=played(g);E.splice(+ds.ensdel,1);setEns(sel,E.map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})})),etait,'suppression d’une grille');flash('Grille supprimée des grilles jouées ensemble.'+(etait?' À re-marquer jouées dans « À jouer ».':''));return}
   if(ds.fldel!==undefined&&sel){const F=flashOf(sel,moi);F.lignes.splice(+ds.fldel,1);F.info.splice(+ds.fldel,1);flEdit=null;setFlash(F.lignes,undefined,F.info);return}
   if(ds.app){const k=ds.app;if(!APP.some(x=>x[0]===k))return;if(ds.v&&ds.v!=='auto')sv(k,ds.v);else{try{localStorage.removeItem(k)}catch(e){}}appliquerApparence();render();return}
   const a=ds.act;
@@ -1018,6 +1032,11 @@ document.addEventListener('click',e=>{
     if(S.g[id].choisie===false)setGrid(id,{choisie:true});sel=id;sv('sel',id);creating=false;flEdit=null;vue='flash';sv('vue',vue);
     const F=flashOf(id,moi);scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
     setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash : vérifie puis valide-les.');window.scrollTo(0,0);return}
+  if(a==='ensundo'&&ds.g&&S.g[ds.g]){const g=S.g[ds.g],H=histoEns(g).slice(),d=H.pop();if(!d)return;
+    setGrid(ds.g,{ensemble:d.l||[],payeur:d.payeur||'',nonJouee:d.nonJouee?true:null,ensHisto:H});flash('Retour en arrière : '+((d.l||[]).length?(d.l.length+' grille'+(d.l.length>1?'s':'')+' remise'+(d.l.length>1?'s':'')):'plus aucune grille ajoutée')+'.');return}
+  if(a==='ensvid'&&ds.g){ensVider=ds.g;render();return}
+  if(a==='ensvidno'){ensVider=null;render();return}
+  if(a==='ensvidok'&&ds.g&&S.g[ds.g]){ensVider=null;const g=G(ds.g);setEns(ds.g,[],played(g),'retrait de '+ensOf(g).length+' grille(s)');flash('Grilles ajoutées retirées. « Revenir en arrière » les remet.');return}
   if(a==='ppno'){ppRes=null;render();return}
   if(a==='pfraz'){SG.forEach(s=>ppF[s]={min:'',max:''});ppF.suite='';ppRes=null;render();return}
   if(a==='ppreg'&&sel&&ppRes&&ppRes.gid===sel){const av=ppRes.lignes.length,nc=ppRes.lignes.reduce((x,l)=>x+combLigne(l.c),0);ppRes.lignes=regrouper(ppRes.lignes,fOf(G(sel)));ppRes.reg=nc;
@@ -1043,7 +1062,7 @@ document.addEventListener('click',e=>{
     ppRes={gid:sel,type,lignes:L,total:x.total||0,voulu:nb,mode,av:x.lignes.length,reg:L.length<x.lignes.length?nc:0,filtres:F?fTexte(F):'',moins};render();return}
   if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel&&ppRes.mode!=='hasard'){const g=G(sel),av=ensOf(g),nb=ppRes.lignes.length,etait=played(g),md=ppRes.mode==='commun'?'commun':'perso';
     const E=regrouper(av.map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})})).concat(ppRes.lignes.map(l=>({c:l.c.slice(),mode:md,...(l.pr?{pr:l.pr}:{})}))),fOf(g)).map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})}));ppRes=null;
-    setEns(sel,E,etait);flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' aux grilles jouées ensemble (onglet Pronos)'+(etait?' : à re-marquer jouées dans « À jouer ».':' : marquez-les jouées dans « À jouer ».'));return}
+    setEns(sel,E,etait,'ajout de '+nb+' grille'+(nb>1?'s':''));flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' aux grilles jouées ensemble (onglet Pronos)'+(etait?' : à re-marquer jouées dans « À jouer ».':' : marquez-les jouées dans « À jouer ».'));return}
   if(a==='ensreg'&&sel){const g=G(sel),av=ensOf(g),R=regrouper(av.map(l=>({...l,c:l.c.slice()})),fOf(g));if(R.length===av.length)return;const etait=played(g);
     setEns(sel,R.map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})})),etait);flash(av.length+' grilles regroupées en '+R.length+' : mêmes combinaisons, même mise.'+(etait?' À re-marquer jouées dans « À jouer ».':''));return}
   if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel){const F=flashOf(sel,moi);ppRes.lignes.forEach(l=>{F.lignes.push(l.c.slice());F.info.push(ppRes.mode==='hasard'?{mode:'hasard'}:{mode:ppRes.mode==='commun'?'commun':'perso',pr:l.pr})});const nb=ppRes.lignes.length;ppRes=null;

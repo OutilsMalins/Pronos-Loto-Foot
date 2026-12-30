@@ -288,6 +288,12 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(fp.lignes.length === lignesAvant && ens.length >= 1 && nComb === 8 && ens.every(l => l.mode === 'perso' && l.c.slice(2).every(v => v === '1')) && ens.some(l => l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'mes % (matchs 1 et 2) + mes cases (« 1 » ailleurs) : 2 grilles à 2 doubles (8 combinaisons, ' + ens.length + ' grille(s) après regroupement) ajoutées aux grilles jouées ensemble, PAS aux flash');
   await vueTab('pronos');
   check(await page.locator('[data-ensdel]').count() === ens.length && /Grilles jouées ensemble/.test(await page.locator('#app').innerText()), 'onglet Pronos : carte « Grilles jouées ensemble » avec ses grilles');
+  // Revenir en arrière (31/12/2026)
+  const ensAvant = JSON.stringify((await S()).g[g12].ensemble);
+  await page.click('[data-act=ensvid]'); await wait(); await page.click('[data-act=ensvidok]'); await wait(500);
+  check(((await S()).g[g12].ensemble || []).length === 0 && await page.locator('[data-act=ensundo]').count() === 1, '« Retirer les grilles ajoutées » (avec confirmation) : plus rien, et le bouton « Revenir en arrière » est là');
+  await page.click('[data-act=ensundo]'); await wait(500);
+  check(JSON.stringify((await S()).g[g12].ensemble) === ensAvant, '« Revenir en arrière » : les grilles reviennent exactement comme avant');
   await vueTab('pct');
 
   // Regrouper les grilles (28/12/2026) : grilles qui ne diffèrent que d'un match → doubles/triples, mêmes combinaisons
