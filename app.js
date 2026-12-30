@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-31.4';
+const VERSION='2026-12-31.5';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -89,7 +89,7 @@ let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase
 let reglages=null,reglErr=false,ppD=null,ppGid=null,ppNb='1',ppDb=0,ppTr=0,ppRes=null,ppSrc=null;
 let vue=ld('vue')||'pronos';
 let gCache=false,gRecu=null; // grilles : seulement la mémoire du téléphone (pas de réponse du serveur) ? heure de réception
-let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null;
+let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null,compteur=null;
 const subs=[],pronoSubs={},essais={};
 const app=document.getElementById('app'),noteEl=document.getElementById('note'),note=t=>noteEl.textContent=t;
 let fT;const flash=t=>{note(t);clearTimeout(fT);fT=setTimeout(()=>note(''),3500)};
@@ -116,6 +116,7 @@ function startData(){
   subs.push(db.listenCol('valid',o=>{S.v=o;syncPronos();render()},()=>{}));
   subs.push(db.listenCol('flash',o=>{S.f=withPend('flash',o);render()},()=>{}));
   subs.push(db.listenDoc('meta/robot',d=>{meta=d;render()},()=>{})); // compte rendu du robot de récupération (GitHub)
+  subs.push(db.listenDoc('meta/compteur',d=>{compteur=d;render()},()=>{})); // compteur des grilles terminées (31/12/2026)
   subs.push(db.listenDoc('reglages/commun',d=>{reglages=d||{};reglErr=false;render()},()=>{reglErr=true;render()})); // limite de mise par saison
 }
 /* Une écoute par document de pronos : Firestore refuse une écoute de toute la collection
@@ -631,6 +632,17 @@ const suiteMax=l=>Math.max(0,...SG.map(s=>{let m=0,c=0;l.forEach(v=>{c=v&&v.incl
 function filtreOk(l,F){if(!fActifs(F))return true;
   const su=fVal(F.suite);if(su!=null&&suiteMax(l)>su)return false;
   return SG.every(s=>{const x=F[s]||{},mi=fVal(x.min),ma=fVal(x.max),lo=l.filter(v=>v===s).length,hi=l.filter(v=>v&&v.includes(s)).length;return(mi==null||lo>=mi)&&(ma==null||hi<=ma)})}
+/* Compteur des grilles terminées (31/12/2026) : écrit par le robot dans meta/compteur, {grilles: {id: [n1, nN, n2, nA, suite]}}.
+   Affiché sous les filtres : ce qu'on a vu sur les vraies grilles de la même formule, et combien les filtres choisis auraient laissé passer. */
+function vuCompteur(g,F){const k=fk(g),L=Object.entries(compteur&&compteur.grilles||{}).filter(([id])=>id.startsWith(k+'-'));
+  if(!L.length)return`<p class="leg">${local?'Aperçu : pas de compteur ici.':'Le robot n’a pas encore compté de grilles terminées pour cette formule : les chiffres arriveront à son prochain passage.'}</p>`;
+  const d=L.map(([id])=>id.slice(k.length+1,k.length+11)).sort(),V=L.map(([,v])=>v),n=V.length,moy=a=>(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1).replace('.',',');
+  const ligne=(nom,j)=>{const a=V.map(v=>v[j]);return`<li>${nom} : de <b>${Math.min(...a)}</b> à <b>${Math.max(...a)}</b> (moyenne ${moy(a)})</li>`};
+  const passe=V.filter(v=>{const su=fVal(F.suite);if(su!=null&&v[4]>su)return false;return SG.every((s,j)=>{const x=F[s]||{},mi=fVal(x.min),ma=fVal(x.max),c=v[[0,1,2][j]];return(mi==null||c>=mi)&&(ma==null||c<=ma)})}).length;
+  return`<div class="cpt"><p class="leg" style="margin:8px 0 4px"><b>Sur les vraies grilles ${esc(fOf(g).nom||k.toUpperCase())} terminées</b> (FDJ, ${n} grille${n>1?'s':''} du ${d[0].split('-').reverse().join('/')} au ${d[d.length-1].split('-').reverse().join('/')}) :</p>
+    <ul class="leg">${ligne('1 par grille',0)}${ligne('N par grille',1)}${ligne('2 par grille',2)}${ligne('Plus longue suite du même signe',4)}</ul>
+    ${fActifs(F)?`<p class="leg">Avec tes filtres, <b>${passe} sur ${n}</b> de ces grilles les auraient respectés.</p>`:''}
+    ${n<30?'<p class="leg">Encore peu de grilles : à prendre avec prudence. Le compteur grandit à chaque passage du robot.</p>':''}</div>`}
 const fTexte=F=>SG.map(s=>{const x=F[s]||{},mi=fVal(x.min),ma=fVal(x.max);return mi!=null&&ma!=null?(mi===ma?`${mi} ${s}`:`${mi} à ${ma} ${s}`):mi!=null?`au moins ${mi} ${s}`:ma!=null?`au plus ${ma} ${s}`:''}).concat(fVal(F.suite)!=null?[`au plus ${fVal(F.suite)} fois le même signe à la suite`]:[]).filter(Boolean).join(', ');
 /* Avec des filtres : les combinaisons simples qui respectent les filtres, de la plus probable à la moins probable, sans parcourir
    les autres. D[i][c1][cN] = meilleure chance possible pour finir les matchs i… en respectant les filtres (calcul exact), puis
@@ -752,7 +764,7 @@ function viewPct(g){
     <details class="ppd pf"${fActifs(ppF)?' open':''}><summary>Filtres (facultatif)${fActifs(ppF)?` · <b>${esc(fTexte(ppF))}</b>`:''}</summary>
       <p class="leg" style="margin:6px 0">Nombre de 1, de N et de 2 dans chaque grille (sur ${n} matchs), et nombre maximum de fois le même signe à la suite (matchs qui se suivent dans la grille). Vide = pas de limite. Avec des doubles ou des triples, toutes les combinaisons de la grille doivent respecter les filtres.</p>
       <div class="pfl">${SG.map(s=>`<span class="pfs">Nombre de <b>${s}</b></span><label>min<input id="pf_${s}_min" data-pf="${s}" data-b="min" inputmode="numeric" value="${esc(ppF[s].min)}" aria-label="Nombre minimum de ${s}"></label><label>max<input id="pf_${s}_max" data-pf="${s}" data-b="max" inputmode="numeric" value="${esc(ppF[s].max)}" aria-label="Nombre maximum de ${s}"></label>`).join('')}<span class="pfs">Même signe <b>à la suite</b></span><span></span><label>max<input id="pf_suite" data-pf="suite" inputmode="numeric" value="${esc(ppF.suite)}" aria-label="Nombre maximum de fois le même signe à la suite"></label></div>
-      ${fActifs(ppF)?'<div class="row"><button data-act="pfraz">Effacer les filtres</button></div>':''}</details>
+      ${fActifs(ppF)?'<div class="row"><button data-act="pfraz">Effacer les filtres</button></div>':''}${vuCompteur(g,ppF)}</details>
     <p class="sub" style="margin:6px 0">${nb?`${nb} grille${nb>1?'s':''} × ${eur(cout)} = <b>${eur(nb*cout)}</b>`:'Indique la mise ou le nombre de grilles.'} · avec ${ppTr} triple${ppTr>1?'s':''}, au plus ${maxDb(f,ppTr)} double${maxDb(f,ppTr)>1?'s':''} (limite FDJ). Changer la mise change le nombre de grilles.</p>
     <div class="row"><button class="go" data-act="ppcalc"${nb&&!bloque?'':' disabled'}>Générer ${nb>1?'les '+nb+' grilles':'la grille'}</button><span class="danger" id="pperr"></span></div>${res}
     <p class="leg">${src==='hasard'?'Au hasard : chaque signe a la même chance, triples et doubles sur des matchs tirés au sort.':'L’appli prend les combinaisons les plus probables d’après ces pourcentages, puis place les triples et les doubles là où ils ajoutent le plus de chances.'} Jamais deux fois la même grille, ni une grille déjà jouée (au hasard : déjà dans tes flash ; selon les pourcentages : déjà dans les grilles jouées ensemble). Ce n’est pas une prédiction : aucune grille ne garantit un gain. L’appli ne joue pas pour vous : recopiez les grilles au PMU ou dans l’appli FDJ.</p>`}</div>`;
@@ -1531,6 +1543,6 @@ const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
 render();
 if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
 else fbStart();
-window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},VERSION,grillesPerso,grillesHasard,regrouper,filtreOk,ppCommun,ppNorm,typesGrille,saisonDe,equilibre,rappels};
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},VERSION,grillesPerso,grillesHasard,regrouper,filtreOk,setCompteur:c=>{compteur=c;render()},ppCommun,ppNorm,typesGrille,saisonDe,equilibre,rappels};
 if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();

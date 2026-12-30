@@ -115,7 +115,17 @@ verif('même numéro un an plus tard : nouvelle grille (identifiant avec la date
 (async () => {
   if (!process.env.FIRESTORE_EMULATOR_HOST) { console.log('(émulateur absent : test d’écriture sauté — lancer avec npm run test:robot)'); }
   else {
-    console.log('— Écriture dans l’émulateur (site FDJ simulé)');
+    const cp = R.compter({ 'lf7-2026-01-01-1': [1, 1, 1, 1, 1] }, [
+  grilleFdj('lotofoot7', 10, now - J, { res: ['firstOpponentWinner', 'firstOpponentWinner', 'draw', 'canceled', 'draw', 'secondOpponentWinner', 'secondOpponentWinner'] }),
+  grilleFdj('lotofoot7', 11, now - J, { res: ['draw', 'draw', 'draw', null, 'draw', 'draw', 'draw'] }),
+  grilleFdj('lotofoot7', 12, now - J, { res: Array(7).fill('draw'), annulee: true }),
+  grilleFdj('lotobasket7', 13, now - J, { res: Array(7).fill('draw') })]);
+const k10 = Object.keys(cp.grilles).find(k => /^lf7-.*-10$/.test(k));
+verif('compteur : 1 grille ajoutée (pas finie, annulée et Loto Basket ignorées), l’ancienne gardée', cp.nouvelles === 1 && Object.keys(cp.grilles).length === 2 && cp.grilles['lf7-2026-01-01-1'], cp);
+verif('compteur : 2 × 1, 2 × N, 2 × 2, 1 annulé, plus longue suite 2 (le match annulé coupe la suite)', k10 && JSON.stringify(cp.grilles[k10]) === '[2,2,2,1,2]', cp.grilles[k10]);
+verif('compteur : une grille déjà comptée ne l’est pas deux fois', R.compter(cp.grilles, [grilleFdj('lotofoot7', 10, now - J, { res: Array(7).fill('draw') })]).nouvelles === 0);
+
+console.log('— Écriture dans l’émulateur (site FDJ simulé)');
     process.env.GCLOUD_PROJECT = 'demo-prono';
     const { initializeApp, getApps } = require('../robot/node_modules/firebase-admin/lib/app');
     const { getFirestore } = require('../robot/node_modules/firebase-admin/lib/firestore');
@@ -142,6 +152,8 @@ verif('même numéro un an plus tard : nouvelle grille (identifiant avec la date
     verif('résultats écrits dans la grille choisie', gs['lf8-perso'].res.join('') === 'NNNNNNNN' && gs['lf8-perso'].fdj === 160, gs['lf8-perso']);
     verif('compte rendu meta/robot (2e passage : rien de nouveau)', meta && meta.ok === true && meta.nouvelles === 0 && meta.majs === 0, meta);
     verif('chances des flash rangées dans la grille à venir (12 matchs, d’après les 8 matchs terminés lus)', id108 && gs[id108].proba && gs[id108].proba.length === 12 && gs[id108].probaInfo.n === 8, gs[id108] && gs[id108].probaInfo);
+    const cpt = (await db.doc('meta/compteur').get()).data();
+    verif('compteur : la grille LF8 terminée comptée une seule fois après 2 passages (8 N)', cpt && Object.keys(cpt.grilles).length === 1 && JSON.stringify(Object.values(cpt.grilles)[0]) === '[0,8,0,0,8]', cpt);
     verif('aucun historique gardé (meta/stats absent)', !(await db.doc('meta/stats').get()).exists);
     global.fetch = async () => ({ ok: false, status: 403, text: async () => 'bloqué' });
     let e2 = ''; console.log = () => {}; try { await R.principal(); } catch (e) { e2 = e.message; } console.log = log;

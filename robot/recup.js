@@ -232,6 +232,27 @@ function ajouterProbas(ops, existants, histo, maintenant, at) {
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
+/* Compteur des grilles terminées (31/12/2026, demande de l'utilisateur : « oui le compteur ») : la FDJ ne garde que ~2 mois de
+   résultats ; à chaque passage, le robot ajoute dans meta/compteur les grilles Loto Foot terminées qu'il n'a pas encore comptées.
+   Pour chacune : [nombre de 1, de N, de 2, de matchs annulés, plus longue suite du même signe] (un match annulé coupe la suite).
+   Seulement des chiffres : ni équipes, ni rapports. Jamais effacé. Clé = identifiant de grille du robot (lf8-AAAA-MM-JJ-numéro).
+   Grille pas finie (un résultat manquant), résultat inconnu ou grille annulée : pas comptée. */
+function compter(ancien, grilles) {
+  const out = { ...(ancien || {}) }; let nouvelles = 0;
+  (grilles || []).forEach(x => {
+    const m = /^lotofoot(7|8|12|15)$/.exec(x && x.product && x.product.deeplink || '');
+    if (!m || x.drawCancelled || !x.endValidationDate) return;
+    const r = (x.events || []).map(e => RESULTATS[e && e.result]);
+    if (r.length !== +m[1] || r.some(v => !v)) return;
+    const k = `lf${m[1]}-${jourParis(x.endValidationDate)}-${x.gridNumber}`;
+    if (out[k]) return;
+    const c = s => r.filter(v => v === s).length; let su = 0, cur = 0, p = null;
+    r.forEach(v => { cur = v === p && v !== 'A' ? cur + 1 : (v === 'A' ? 0 : 1); p = v; if (cur > su) su = cur; });
+    out[k] = [c('1'), c('N'), c('2'), c('A'), su]; nouvelles++;
+  });
+  return { grilles: out, nouvelles };
+}
+
 async function telecharger(url) {
   const r = await fetch(url, { headers: { 'accept': 'text/html', 'accept-language': 'fr-FR,fr;q=0.9' }, redirect: 'follow' });
   const html = await r.text();
@@ -265,6 +286,8 @@ async function principal() {
         .forEach(g => console.log(`${g.id}  clôture ${g.date} ${g.heure}  ${g.matchs.map(m => m.d + ' – ' + m.e).slice(0, 3).join(' | ')}…  résultats ${g.res.filter(Boolean).length}/${g.n}  rapports ${JSON.stringify(g.rapports)}`));
     }
     [...j, ...erreurs].forEach(t => console.log('! ' + t));
+    const cpt = compter({}, [...(lu.resultats || []), ...plusTard]);
+    console.log(`\n== compteur : ${cpt.nouvelles} grille(s) Loto Foot terminée(s) comptable(s) sur les pages lues`);
     console.log('\nEssai : rien n’a été écrit.');
     if (!lu.prochaines) process.exitCode = 1;
     return;
@@ -286,9 +309,13 @@ async function principal() {
   ops.forEach(o => { const r = db.doc('grilles/' + o.id); if (o.type === 'set') b.set(r, o.data); else if (o.type === 'update') b.update(r, o.data); else b.delete(r); });
   const compte = t => ops.filter(o => o.type === t).length, nh = Object.keys(histo).length;
   if ((await db.doc('meta/stats').get()).exists) b.delete(db.doc('meta/stats')); // ancien historique (05/12/2026) : plus gardé
+  const cptDoc = db.doc('meta/compteur'), cptAvant = (await cptDoc.get()).data() || {};
+  const cpt = compter(cptAvant.grilles, [...(lu.resultats || []), ...plusTard]);
+  if (cpt.nouvelles) b.set(cptDoc, { grilles: cpt.grilles, maj: at, depuis: cptAvant.depuis || at });
   b.set(meta, { at, ok: erreurs.length === 0, message: erreurs.join(' ; '), nouvelles: compte('set'), majs: compte('update'), retirees: compte('delete'), matchs: nh });
   await b.commit();
   [...journal, ...erreurs.map(e => 'ERREUR ' + e)].forEach(t => console.log(t));
+  console.log(`Compteur : ${cpt.nouvelles} grille(s) terminée(s) ajoutée(s), ${Object.keys(cpt.grilles).length} en tout.`);
   console.log(`Chances des flash : ${nbProbas} grille(s) recalculée(s), à partir de ${nh} matchs terminés lus sur le site.`);
   console.log(`Fini : ${compte('set')} nouvelle(s), ${compte('update')} mise(s) à jour, ${compte('delete')} retirée(s).`);
   // Ce que l'appli doit montrer dans « Grilles à venir » (grilles pas encore choisies, clôture pas passée)
@@ -314,5 +341,5 @@ async function base() {
   return getFirestore();
 }
 
-module.exports = { GARDE_JOURS, lirePage, convertir, planifier, historique, forme, probasMatchs, ajouterProbas, lireConfig, jourParis, heureParis, principal };
+module.exports = { GARDE_JOURS, compter, lirePage, convertir, planifier, historique, forme, probasMatchs, ajouterProbas, lireConfig, jourParis, heureParis, principal };
 if (require.main === module) principal().catch(e => { console.error('ERREUR ' + e.message); process.exit(1); });
