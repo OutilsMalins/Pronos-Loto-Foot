@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-31.5';
+const VERSION='2026-12-31.6';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -852,7 +852,7 @@ function viewParam(){
   <div class="row"><button data-act="chmaj"${majCours?' disabled':''}>Rechercher une mise à jour</button><button class="go" data-act="maj">${majDispo?'Mettre à jour maintenant':'Recharger l’appli'}</button></div>
   <p class="leg">« Recharger » va chercher les derniers fichiers sur internet, puis rouvre l’appli. Tes grilles ne sont pas touchées (elles sont dans la base).</p></div>
   <div class="card par"><h2>Grilles de la FDJ</h2>${robot}${local?'':resumeGrilles()}
-  <p class="sub">Le robot lit les grilles sur le site de la FDJ <b>toutes les 3 heures</b> (GitHub le lance parfois avec du retard) et les met dans Préparer → « Grilles FDJ à venir ». La FDJ ne publie une grille que quelques jours avant son match.</p>
+  <p class="sub">Le robot lit les grilles sur le site de la FDJ <b>une fois par jour, vers 6 h 30 du matin</b> (7 h 30 en été ; GitHub le lance parfois avec du retard) et les met dans Préparer. Une grille publiée par la FDJ dans la journée n’arrive que le lendemain matin : pour l’avoir tout de suite, lance le robot à la main (lien ci-dessous) ou ajoute la grille à la main.</p>
   <div class="row"><button data-act="relire"${local?' disabled':''}>Relire les grilles maintenant</button></div>
   <p class="leg">« Relire » recharge ce que le robot a déjà récupéré. L’appli ne peut pas lancer le robot elle-même (il faudrait mettre une clé secrète dans la page, que tout le monde pourrait lire). Pour le lancer à la main : <a href="${DEPOT}" target="_blank" rel="noopener">page du robot sur GitHub</a> → « Run workflow » → « Run workflow » (connecté à GitHub). Une grille manquante peut aussi être ajoutée à la main dans « Préparer ».</p></div>
   <div class="card par"><h2>Apparence</h2><p class="sub">Réglée pour ce téléphone seulement.</p>
