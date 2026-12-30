@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-31.1';
+const VERSION='2026-12-31.2';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -499,7 +499,7 @@ function viewGrid(g){
 
 function viewEns(g){const E=ensStats(g);if(!E.length)return'';const n=nOf(g),f=fOf(g),ed=route()!=='jeux',I=ensOf(g),c=stats(g,'COMMUNE');
   const gain=E.reduce((a,s)=>a+(s.done?s.gain:0),0),fini=E.every(s=>s.done);
-  const pied=E.map((s,i)=>`<small>${s.known?s.hits+'/'+s.known+'<br>':''}${eur(s.mise)}</small>${ed?`<button class="x" data-ensdel="${i}" aria-label="Supprimer la grille G${i+1}">✕</button>`:''}`);
+  const pied=E.map((s,i)=>`${s.known?`<i>${s.hits}/${s.known} bons</i>`:''}<i>${eur(s.mise)}</i>${ed?`<button class="x" data-ensdel="${i}" aria-label="Supprimer la grille G${i+1}">Supprimer</button>`:''}`);
   return`<div class="card" style="margin-top:12px"><h2>Grilles jouées ensemble</h2><p class="sub">${c.full?'La grille commune (ci-dessus) et ':''}${E.length} grille${E.length>1?'s':''} ajoutée${E.length>1?'s':''} depuis l’onglet Pourcentages · <b>${eur(miseEns(g))}</b> en tout · ${played(g)?'✓ jouées':'pas encore marquées jouées (onglet À jouer)'}</p>
   ${tableJeu(g,E.map(s=>s.c),{pied})}${I.some(x=>x.pr)?`<p class="leg">Chance estimée d’avoir tout bon, grille par grille : ${I.map((x,i)=>x.pr?`G${i+1} : ${chance(x.pr)}`:'').filter(Boolean).join(' · ')}.</p>`:''}${fini?`<p>Gains de ces ${E.length} grille${E.length>1?'s':''} : <b>${eur(gain)}</b></p>`:''}
 </div>`}
@@ -513,12 +513,13 @@ function aJouerNb(){return ajGrilles().reduce((a,g)=>a+(etatCommune(g)==='ajouer
 /* Grilles affichées « comme sur Pronosoft » (demande de l'utilisateur, 30/12/2026) : une ligne par match avec son numéro et les
    deux équipes, puis ce qui est choisi. Une seule grille : les cases 1, N, 2 (cochées en couleur). Plusieurs grilles : une colonne
    par grille (le ou les signes joués), comme sur un bulletin. Avec les résultats : vert = bon, rouge = raté. Mise en page à nous. */
-function tableJeu(g,L,o){o=o||{};const M=Array.isArray(g.matchs)?g.matchs:[],r=resOf(g),n=nOf(g),col=o.col||'var(--co)',noms=o.noms||L.map((_,j)=>'G'+(j+1));
-  const etat=(v,i)=>v&&r[i]?(r[i]==='A'||v.includes(r[i])?' hit':' miss'):'';
+function tableJeu(g,L,o){o=o||{};const M=Array.isArray(g.matchs)?g.matchs:[],r=resOf(g),n=nOf(g),col=o.col||'var(--co)',noms=o.noms||L.map((_,j)=>'Grille '+(j+1));
+  // 31/12/2026, l'utilisateur : « comme sur Pronosoft pour les grilles finales : chaque match 1 N 2, et les choix en surbrillance ».
+  // Chaque grille a donc son propre tableau (n° du match, les deux équipes, les cases 1 N 2), l'une sous l'autre.
   const eq=i=>{const m=M[i]||{};return`<td class="tj-n">${i+1}</td><td class="tj-m"><span>${esc(m.d)||'—'}</span><span>${esc(m.e)||'—'}</span></td>`};
-  if(L.length===1){const c=L[0];
-    return`<div class="tj-w"><table class="tj un" data-n="1" style="--x:${col}"><thead><tr><th>N°</th><th>Match</th>${SG.map(s=>`<th>${s}</th>`).join('')}</tr></thead><tbody>${Array.from({length:n},(_,i)=>`<tr>${eq(i)}${SG.map(s=>{const on=(c[i]||'').includes(s);return`<td><span class="tj-c${on?' on':''}${on&&r[i]?(r[i]==='A'||r[i]===s?' hit':' miss'):''}${!on&&r[i]===s?' res':''}">${s}</span></td>`}).join('')}</tr>`).join('')}</tbody>${o.pied?`<tfoot><tr><td colspan="5">${o.pied[0]}</td></tr></tfoot>`:''}</table></div>`}
-  return`<div class="tj-w"><table class="tj" data-n="${L.length}" style="--x:${col}"><thead><tr><th>N°</th><th>Match</th>${noms.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${Array.from({length:n},(_,i)=>`<tr>${eq(i)}${L.map(c=>`<td><span class="tj-c on${(c[i]||'').length>1?' mult':''}${etat(c[i],i)}">${esc(sig(c[i]))||'·'}</span></td>`).join('')}</tr>`).join('')}</tbody>${o.pied?`<tfoot><tr><td></td><td></td>${o.pied.map(x=>`<td>${x}</td>`).join('')}</tr></tfoot>`:''}</table></div>`}
+  const une=(c,j)=>{const tete=L.length>1||o.noms||o.pied?`<div class="tj-h" style="--x:${col}"><b>${esc(noms[j])}</b>${o.pied&&o.pied[j]?`<span>${o.pied[j]}</span>`:''}</div>`:'';
+    return`<div class="tj-g">${tete}<table class="tj un" style="--x:${col}"><thead><tr><th>N°</th><th>Match</th>${SG.map(s=>`<th>${s}</th>`).join('')}</tr></thead><tbody>${Array.from({length:n},(_,i)=>`<tr>${eq(i)}${SG.map(s=>{const on=(c[i]||'').includes(s);return`<td><span class="tj-c${on?' on':''}${on&&r[i]?(r[i]==='A'||r[i]===s?' hit':' miss'):''}${!on&&r[i]===s?' res':''}" aria-label="Match ${i+1} : ${s}${on?' choisi':''}">${s}</span></td>`}).join('')}</tr>`).join('')}</tbody></table></div>`};
+  return`<div class="tj-l" data-n="${L.length}">${L.map(une).join('')}</div>`}
 const ligneJeu=(c,col,k)=>`<div class="fl8 aj"><span class="k">${k}</span>${c.map(v=>`<span class="b on ro" style="--x:${col}">${esc(sig(v))||'·'}</span>`).join('')}</div>`;
 function viewAJouer(){
   const L=ajGrilles().filter(g=>!passee(g)||etatCommune(g)==='ajouer'||flashEtat(g,moi)==='brouillon');
@@ -527,11 +528,11 @@ function viewAJouer(){
   const carte=g=>{const n=nOf(g),M=Array.isArray(g.matchs)?g.matchs:[],ec=etatCommune(g),c=picks(g.id,'COMMUNE')||[],sc=stats(g,'COMMUNE'),id=esc(g.id);
     const fin=passee(g)?'<b class="fictif">clôturée</b>':`clôture ${g.cloture?fjour(g.cloture)+' à '+fheure(g.cloture):fdate(g.date)+(g.heure?' à '+esc(g.heure):'')}`;
     const pay=g.payeur==='PARTAGE'?'moitié chacun':pname(g.payeur);
-    const T=ensTout(g),mE=miseEns(g),nE=T.length,lE=tableJeu(g,T.map(x=>x.s.c),{noms:T.map(x=>x.k),pied:T.map(x=>`<small>${eur(x.s.mise)}</small>`)})+`<p class="sub" style="margin:6px 0">${nE} grille${nE>1?'s':''} · <b>${eur(mE)}</b></p>`+(!sc.full&&ensOf(g).length?'<p class="leg" style="margin:0 0 6px">La grille commune n’est pas encore remplie : seules les grilles ci-dessus sont comptées.</p>':'');
+    const T=ensTout(g),mE=miseEns(g),nE=T.length,lE=tableJeu(g,T.map(x=>x.s.c),{noms:T.map(x=>x.k==='C'?'Grille commune':'Grille '+x.k.slice(1)),pied:T.map(x=>`<i>${eur(x.s.mise)}</i>`)})+`<p class="sub" style="margin:6px 0">${nE} grille${nE>1?'s':''} · <b>${eur(mE)}</b></p>`+(!sc.full&&ensOf(g).length?'<p class="leg" style="margin:0 0 6px">La grille commune n’est pas encore remplie : seules les grilles ci-dessus sont comptées.</p>':'');
     const com=ec==='pasprete'?`<p class="leg">Pas encore prête : chacun valide ses pronos, puis vous faites la grille commune dans « Préparer » (ou vous ajoutez des grilles depuis l’onglet Pourcentages). <button class="lien" data-prep="${id}">Préparer</button></p>`
       :ec==='ajouer'?`${lE}<p class="leg" style="margin:0 0 6px">${nE>1?'Je les ai jouées, payées':'Je l’ai jouée, payée'} par :</p>
         <div class="row" style="margin-top:0">${PAY.filter(([k])=>k).map(([k,l])=>`<button class="go" data-aj="cpay" data-g="${id}" data-v="${k}">${l}</button>`).join('')}<button data-aj="cnon" data-g="${id}">${nE>1?'On ne les joue pas':'On ne la joue pas'}</button></div>`
-      :ec==='jouee'?`${tableJeu(g,T.map(x=>x.s.c),{noms:T.map(x=>x.k)})}<p class="ok2" style="margin:6px 0 0">✓ ${nE>1?nE+' grilles jouées':'Jouée'} · ${eur(mE)} · payée${nE>1?'s':''} par ${pay} <button class="lien" data-aj="cann" data-g="${id}">Annuler</button></p>`
+      :ec==='jouee'?`${tableJeu(g,T.map(x=>x.s.c),{noms:T.map(x=>x.k==='C'?'Grille commune':'Grille '+x.k.slice(1)),pied:T.map(x=>`<i>${eur(x.s.mise)}</i>`)})}<p class="ok2" style="margin:6px 0 0">✓ ${nE>1?nE+' grilles jouées':'Jouée'} · ${eur(mE)} · payée${nE>1?'s':''} par ${pay} <button class="lien" data-aj="cann" data-g="${id}">Annuler</button></p>`
       :`<p class="sub" style="margin:0">Pas jouée <button class="lien" data-aj="cann" data-g="${id}">Annuler</button></p>`;
     const mf=fstats(g,moi),ef=flashEtat(g,moi),pb=mf.L.filter(s=>!s.full||!s.legal).length;
     const mes=!mf.n?`<p class="leg">Aucun flash. <button class="lien" data-prep="${id}" data-pv="flash">En préparer</button></p>`
@@ -701,7 +702,7 @@ function viewPct(g){
   const res=r?`<div class="ppres"><p><b>${r.lignes.length} grille${r.lignes.length>1?'s':''}</b> (${r.reg?`${r.av} grilles ${!r.type.d&&!r.type.t?'simples':'à '+typeNom(r.type)} regroupées automatiquement : mêmes ${r.reg} combinaisons, même mise`:typeNom(r.type)}) pour <b>${eur(misR)}</b>.</p>
     ${r.mode==='hasard'?'<p>Grilles tirées <b>complètement au hasard</b>, toutes différentes. Touche « Générer » à nouveau pour un autre tirage.</p>':`<p>Chance d’avoir les ${n} bons avec l’une de ces grilles : <b>${chance(r.total)||'quasi nulle'}</b>${r.lignes.length>1&&!r.reg?` (une seule grille : ${chance(r.lignes[0].pr)||'quasi nulle'})`:''}, d’après ${dit}.</p>`}
     ${(r.av||r.lignes.length)<r.voulu?`<p class="warn">Seulement ${r.av||r.lignes.length} grille${(r.av||r.lignes.length)>1?'s':''} différente${(r.av||r.lignes.length)>1?'s':''} possible${(r.av||r.lignes.length)>1?'s':''} : les autres seraient des doublons.</p>`:''}
-    ${tableJeu(g,r.lignes.map(l=>l.c),{pied:r.lignes.map(l=>`<small>${eur(combLigne(l.c)*prix)}</small>`)})}
+    ${tableJeu(g,r.lignes.map(l=>l.c),{pied:r.lignes.map(l=>`<i>${eur(combLigne(l.c)*prix)}</i>`)})}
 
     ${r.mode!=='hasard'?`<p class="leg">Elles s’ajoutent aux <b>grilles jouées ensemble</b> (avec la grille commune, même payeur, gains communs), pas aux Loto Flash.${played(g)?' Elles sont déjà marquées jouées : il faudra les re-marquer dans « À jouer ».':''}</p>`:''}
     ${joue&&r.mode==='hasard'?'<p class="leg">Tes flash de cette grille sont marqués joués : pour en ajouter, touche d’abord « Modifier mes flash » dans l’onglet Loto Flash.</p>':''}

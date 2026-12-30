@@ -214,10 +214,10 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.fill('#ppB', '50'); await page.locator('#ppB').blur(); await wait();
   check(await page.inputValue('#ppN') === '4' && await page.inputValue('#ppB') === '48', 'mise de 50 € → 4 grilles (48 €)');
   await page.click('[data-act=ppcalc]'); await wait();
-  check(+(await page.locator('.ppres .tj').getAttribute('data-n')) === 4 && /complètement au hasard/.test(await page.locator('.ppres').innerText()), 'sans pourcentage : 4 grilles tirées au hasard');
-  const tirage1 = await page.locator('.ppres .tj').innerText();
+  check(+(await page.locator('.ppres .tj-l').getAttribute('data-n')) === 4 && /complètement au hasard/.test(await page.locator('.ppres').innerText()), 'sans pourcentage : 4 grilles tirées au hasard');
+  const tirage1 = await page.locator('.ppres .tj-l').innerHTML();
   await page.click('[data-act=ppcalc]'); await wait();
-  check(await page.locator('.ppres .tj').innerText() !== tirage1, '« Générer » à nouveau : un autre tirage');
+  check(await page.locator('.ppres .tj-l').innerHTML() !== tirage1, '« Générer » à nouveau : un autre tirage');
   await page.screenshot({ path: path.join(OUT, 'tel-8-flash-choix.png'), fullPage: true });
   await page.click('[data-act=ppadd]'); await wait(600);
   const fl2 = (await S()).f[g12 + '_JULIEN'];
@@ -295,9 +295,9 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   for (const i of [2, 3, 4]) for (const [x, v] of [['1', '34'], ['N', '33'], ['2', '33']]) { await page.fill(`#pp${i}_${x}`, v); await page.locator(`#pp${i}_${x}`).blur(); await wait(150); }
   await page.fill('#ppN', '8'); await page.locator('#ppN').blur(); await wait();
   await page.click('[data-act=ppcalc]'); await wait();
-  const apR = await page.locator('.ppres').innerText(), nAp = +(await page.locator('.ppres .tj').getAttribute('data-n')), mise = t => (/pour ([\d,]+ €)/.exec(t) || [])[1];
+  const apR = await page.locator('.ppres').innerText(), nAp = +(await page.locator('.ppres .tj-l').getAttribute('data-n')), mise = t => (/pour ([\d,]+ €)/.exec(t) || [])[1];
   check(nAp < 8 && mise(apR) === '8 €' && /8 grilles simples regroupées automatiquement : mêmes 8 combinaisons/.test(apR) && await page.locator('[data-act=ppreg]').count() === 0, '8 grilles simples regroupées d’office en ' + nAp + ' (même mise : ' + mise(apR) + '), sans bouton');
-  check(await page.locator('.ppres .tj tbody tr').count() === 12 && (await page.locator('.ppres .tj tbody tr:first-child .tj-n').innerText()).trim() === '1' && (await page.locator('.ppres .tj tbody tr:first-child .tj-m span').count()) === 2, 'grilles affichées comme un bulletin : n° du match, les deux équipes, les signes de chaque grille');
+  check(await page.locator('.ppres .tj').count() === nAp && await page.locator('.ppres .tj').first().locator('tbody tr').count() === 12 && (await page.locator('.ppres .tj').first().locator('tbody tr').first().locator('.tj-n').innerText()).trim() === '1' && await page.locator('.ppres .tj').first().locator('tbody tr').first().locator('.tj-c').count() === 3 && await page.locator('.ppres .tj').first().locator('.tj-c.on').count() >= 12, 'chaque grille en tableau 1 N 2 : n° du match, les deux équipes, les choix en surbrillance');
   await page.click('[data-act=ppno]'); await wait();
   const rg = await page.evaluate(() => { const P = window.__prono, F = P.FORM.lf15;
     const T = ['1221121 1N1122 12','1221121 1N11N2 12','1221121 1NN122 12','1221121 1NN1N2 12','1221121 12 1122 12','1221121 1N2122 12','1221121 12 11N2 12','1221121 12N122 12','N221121 1N1122 12','1221121 1N21N2 12','1221121 12N1N2 12','N221121 1N11N2 12','N221121 1NN122 12','1221121 1N1N22 12','1221121 122122 12','N221121 1NN1N2 12','N221121 12 1122 12','1221121 1N1NN2 12','1221121 1221N2 12','1221121 1NNN22 12','1121121 1N1122 12','N221121 1N2122 12','N221121 12 11N2 12','N221121 12N122 12','1221121 1NNNN2 12','1121121 1N11N2 12','N221121 1N21N2 12','1221121 12 1N22 12','1121121 1NN122 12','N221121 12N1N2 12','1221121 1N112N 12','1221121 1N2N22 12'].map(x => ({ c: [...x.replace(/ /g, '')] }));
