@@ -364,3 +364,9 @@ a.btn.go{background:var(--co);color:#fff}
 .tj.un .tj-m{max-width:none;position:static;box-shadow:none}
 .tj.un .tj-n{position:static}
 .tj.un td:nth-child(n+3){width:46px}
+/* Filtres de génération (31/12/2026) */
+.pf{margin:8px 0}
+.pfl{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 10px;align-items:center;max-width:360px}
+.pfl .pfs{font-size:15px}
+.pfl label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut);margin:0}
+.pfl input{width:64px}

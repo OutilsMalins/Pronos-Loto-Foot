@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-31.2';
+const VERSION='2026-12-31.3';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -618,16 +618,38 @@ const ppEstim=g=>probas(g).map(p=>{const v=SG.map(s=>Math.round(p[s]*100)),e=100
 const ppSaisis=D=>!!D&&D.some(x=>SG.some(s=>!vide(x[s])));
 /* Grilles complètement au hasard (demande de l'utilisateur, 06/12/2026) : chaque signe a la même chance ; les triples et les doubles
    tombent sur des matchs tirés au sort ; jamais deux fois la même grille (ni une grille déjà dans les flash). */
-function grillesHasard(n,nb,d,t,deja,rng){rng=rng||Math.random;const vu=new Set((deja||[]).map(c=>c.join('|'))),out=[];
+/* Filtres (31/12/2026, demande : « des filtres du genre max 5 N dans le loto, un peu comme Pronofoot 1N2 ») : nombre minimum et
+   maximum de 1, de N et de 2 dans chaque combinaison jouée. Une grille avec doubles ou triples n'est gardée que si TOUTES ses
+   combinaisons respectent les filtres (pour un signe s : au moins « cases = s seul », au plus « cases qui contiennent s »),
+   donc pas un euro sur une combinaison hors filtres. Les filtres valent pour la génération (au hasard, mes %, en commun). */
+let ppF={'1':{min:'',max:''},N:{min:'',max:''},'2':{min:'',max:''}};
+const fVal=v=>v===''||v==null?null:+v;
+const fActifs=F=>!!F&&SG.some(s=>F[s]&&(fVal(F[s].min)!=null||fVal(F[s].max)!=null));
+function filtreOk(l,F){if(!fActifs(F))return true;
+  return SG.every(s=>{const x=F[s]||{},mi=fVal(x.min),ma=fVal(x.max),lo=l.filter(v=>v===s).length,hi=l.filter(v=>v&&v.includes(s)).length;return(mi==null||lo>=mi)&&(ma==null||hi<=ma)})}
+const fTexte=F=>SG.map(s=>{const x=F[s]||{},mi=fVal(x.min),ma=fVal(x.max);return mi!=null&&ma!=null?(mi===ma?`${mi} ${s}`:`${mi} à ${ma} ${s}`):mi!=null?`au moins ${mi} ${s}`:ma!=null?`au plus ${ma} ${s}`:''}).filter(Boolean).join(', ');
+/* Avec des filtres : les combinaisons simples qui respectent les filtres, de la plus probable à la moins probable, sans parcourir
+   les autres. D[i][c1][cN] = meilleure chance possible pour finir les matchs i… en respectant les filtres (calcul exact), puis
+   recherche « meilleur d'abord » guidée par D : chaque combinaison sortie est la suivante dans l'ordre exact. */
+function suiteFiltree(P,F){const n=P.length,lim=s=>{const x=F[s]||{},a=fVal(x.min),b=fVal(x.max);return[a==null?0:a,b==null?n:b]};
+  const [a1,b1]=lim('1'),[aN,bN]=lim('N'),[a2,b2]=lim('2'),D=[];
+  for(let i=n;i>=0;i--){D[i]=[];for(let c1=0;c1<=i;c1++){D[i][c1]=[];for(let cN=0;c1+cN<=i;cN++){const c2=i-c1-cN;
+    D[i][c1][cN]=i===n?(c1>=a1&&c1<=b1&&cN>=aN&&cN<=bN&&c2>=a2&&c2<=b2?1:0):Math.max(P[i]['1']*D[i+1][c1+1][cN],P[i].N*D[i+1][c1][cN+1],P[i]['2']*D[i+1][c1][cN])}}}
+  const H=[],push=x=>{H.push(x);let i=H.length-1;while(i>0){const q=(i-1)>>1;if(H[q].k>=H[i].k)break;[H[q],H[i]]=[H[i],H[q]];i=q}};
+  const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let i=0;for(;;){const a=2*i+1,b=a+1;let m=i;if(a<H.length&&H[a].k>H[m].k)m=a;if(b<H.length&&H[b].k>H[m].k)m=b;if(m===i)break;[H[m],H[i]]=[H[i],H[m]];i=m}}return top};
+  if(D[0][0][0]>0)push({c:[],c1:0,cN:0,p:1,k:D[0][0][0]});let tours=0;
+  return()=>{while(H.length&&tours++<400000){const x=pop(),i=x.c.length;if(i===n)return{c:x.c,p:x.p};
+    [['1',1,0],['N',0,1],['2',0,0]].forEach(([s,d1,dN])=>{const p=x.p*P[i][s],k=p*D[i+1][x.c1+d1][x.cN+dN];if(k>0)push({c:x.c.concat(s),c1:x.c1+d1,cN:x.cN+dN,p,k})})}return null}}
+function grillesHasard(n,nb,d,t,deja,rng,F){rng=rng||Math.random;const vu=new Set((deja||[]).map(c=>c.join('|'))),out=[];
   const melange=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-  for(let essai=0;out.length<nb&&essai<nb*200;essai++){const ix=melange([...Array(n).keys()]),l=Array(n);
+  for(let essai=0;out.length<nb&&essai<nb*(fActifs(F)?3000:200);essai++){const ix=melange([...Array(n).keys()]),l=Array(n);
     ix.forEach((i,k)=>{l[i]=k<t?'1N2':k<t+d?['1N','12','N2'][Math.floor(rng()*3)]:SG[Math.floor(rng()*3)]});
-    const key=l.join('|');if(vu.has(key))continue;vu.add(key);out.push({c:l})}
+    if(!filtreOk(l,F))continue;const key=l.join('|');if(vu.has(key))continue;vu.add(key);out.push({c:l})}
   return{lignes:out}}
 function typesGrille(f,prix){const L=[];Object.keys(f.maxDoubles||{}).map(Number).forEach(t=>{for(let d=0;d<=f.maxDoubles[t];d++)L.push({d,t,cout:Math.pow(2,d)*Math.pow(3,t)*prix})});
   return L.sort((a,b)=>a.cout-b.cout||a.t-b.t)}
 const typeNom=x=>!x.d&&!x.t?'Grilles simples':[x.t?x.t+' triple'+(x.t>1?'s':''):'',x.d?x.d+' double'+(x.d>1?'s':''):''].filter(Boolean).join(' + ');
-function grillesPerso(P,nb,d,t,deja){
+function grillesPerso(P,nb,d,t,deja,F){
   const n=P.length,ord=P.map(p=>SG.slice().sort((a,b)=>p[b]-p[a])),cov=new Set(),out=[];let total=0;
   const pr=c=>c.reduce((a,s,i)=>a*P[i][s],1);
   const combos=l=>{let r=[''];l.forEach(v=>{const nr=[];r.forEach(x=>[...v].forEach(s=>nr.push(x+s)));r=nr});return r};
@@ -637,12 +659,13 @@ function grillesPerso(P,nb,d,t,deja){
   const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let i=0;for(;;){const a=2*i+1,b=a+1;let m=i;if(a<H.length&&H[a].p>H[m].p)m=a;if(b<H.length&&H[b].p>H[m].p)m=b;if(m===i)break;[H[m],H[i]]=[H[i],H[m]];i=m}}return top};
   (deja||[]).forEach(l=>{if(l.every(v=>v))combos(l).forEach(k=>cov.add(k))}); // combinaisons déjà jouées dans les flash : pas refaites
   push(Array(n).fill(0));
-  while(out.length<nb&&H.length){
-    const x=pop();x.ix.forEach((j,i)=>{if(j<2){const y=x.ix.slice();y[i]=j+1;push(y)}});
-    const base=x.ix.map((j,i)=>ord[i][j]);if(cov.has(base.join('')))continue;if(x.p<=0)break;
+  const suivante=fActifs(F)?suiteFiltree(P,F):()=>{if(!H.length)return null;const x=pop();x.ix.forEach((j,i)=>{if(j<2){const y=x.ix.slice();y[i]=j+1;push(y)}});return{c:x.ix.map((j,i)=>ord[i][j]),p:x.p}};
+  while(out.length<nb){
+    const x=suivante();if(!x)break;
+    const base=x.c;if(cov.has(base.join('')))continue;if(x.p<=0)break;
     const l=base.slice();
-    for(let k=0;k<t;k++){let best=null;for(let i=0;i<n;i++)if(l[i].length===1){const y=l.slice();y[i]='1N2';const v=gain(y);if(!best||v>best.v)best={i,v}}if(best)l[best.i]='1N2'}
-    for(let k=0;k<d;k++){let best=null;for(let i=0;i<n;i++)if(l[i].length===1)SG.forEach(s=>{if(s===l[i])return;const y=l.slice();y[i]=SG.filter(z=>z===s||z===l[i]).join('');const v=gain(y);if(!best||v>best.v)best={i,y:y[i],v}});if(best)l[best.i]=best.y}
+    for(let k=0;k<t;k++){let best=null;for(let i=0;i<n;i++)if(l[i].length===1){const y=l.slice();y[i]='1N2';if(!filtreOk(y,F))continue;const v=gain(y);if(!best||v>best.v)best={i,v}}if(best)l[best.i]='1N2'}
+    for(let k=0;k<d;k++){let best=null;for(let i=0;i<n;i++)if(l[i].length===1)SG.forEach(s=>{if(s===l[i])return;const y=l.slice();y[i]=SG.filter(z=>z===s||z===l[i]).join('');if(!filtreOk(y,F))return;const v=gain(y);if(!best||v>best.v)best={i,y:y[i],v}});if(best)l[best.i]=best.y}
     const v=gain(l);combos(l).forEach(k=>cov.add(k));total+=v;out.push({c:l,pr:P.reduce((a,p,i)=>a*[...l[i]].reduce((z,s)=>z+p[s],0),1)});
   }
   return{lignes:out,total}}
@@ -701,6 +724,7 @@ function viewPct(g){
   const misR=r?r.lignes.reduce((a,l)=>a+combLigne(l.c),0)*prix:0;
   const res=r?`<div class="ppres"><p><b>${r.lignes.length} grille${r.lignes.length>1?'s':''}</b> (${r.reg?`${r.av} grilles ${!r.type.d&&!r.type.t?'simples':'à '+typeNom(r.type)} regroupées automatiquement : mêmes ${r.reg} combinaisons, même mise`:typeNom(r.type)}) pour <b>${eur(misR)}</b>.</p>
     ${r.mode==='hasard'?'<p>Grilles tirées <b>complètement au hasard</b>, toutes différentes. Touche « Générer » à nouveau pour un autre tirage.</p>':`<p>Chance d’avoir les ${n} bons avec l’une de ces grilles : <b>${chance(r.total)||'quasi nulle'}</b>${r.lignes.length>1&&!r.reg?` (une seule grille : ${chance(r.lignes[0].pr)||'quasi nulle'})`:''}, d’après ${dit}.</p>`}
+    ${r.filtres?`<p class="leg">Filtres : <b>${esc(r.filtres)}</b> dans chaque combinaison jouée.${r.moins?` ${r.moins} grille${r.moins>1?'s ont':' a'} moins de doubles ou de triples que demandé : sinon des combinaisons sortaient des filtres.`:''}</p>`:''}
     ${(r.av||r.lignes.length)<r.voulu?`<p class="warn">Seulement ${r.av||r.lignes.length} grille${(r.av||r.lignes.length)>1?'s':''} différente${(r.av||r.lignes.length)>1?'s':''} possible${(r.av||r.lignes.length)>1?'s':''} : les autres seraient des doublons.</p>`:''}
     ${tableJeu(g,r.lignes.map(l=>l.c),{pied:r.lignes.map(l=>`<i>${eur(combLigne(l.c)*prix)}</i>`)})}
 
@@ -717,6 +741,10 @@ function viewPct(g){
     <label>Triples par grille${sel('ppTr',maxTr(f),ppTr)}</label>
     <label>Doubles par grille${sel('ppDb',maxDb(f,ppTr),ppDb)}</label>
     <label>Nombre de grilles<input id="ppN" inputmode="numeric" value="${esc(ppNb)}"></label></div>
+    <details class="ppd pf"${fActifs(ppF)?' open':''}><summary>Filtres (facultatif)${fActifs(ppF)?` · <b>${esc(fTexte(ppF))}</b>`:''}</summary>
+      <p class="leg" style="margin:6px 0">Nombre de 1, de N et de 2 dans chaque grille (sur ${n} matchs), par exemple « au plus 5 N ». Vide = pas de limite. Avec des doubles ou des triples, toutes les combinaisons de la grille doivent respecter les filtres.</p>
+      <div class="pfl">${SG.map(s=>`<span class="pfs">Nombre de <b>${s}</b></span><label>min<input id="pf_${s}_min" data-pf="${s}" data-b="min" inputmode="numeric" value="${esc(ppF[s].min)}" aria-label="Nombre minimum de ${s}"></label><label>max<input id="pf_${s}_max" data-pf="${s}" data-b="max" inputmode="numeric" value="${esc(ppF[s].max)}" aria-label="Nombre maximum de ${s}"></label>`).join('')}</div>
+      ${fActifs(ppF)?'<div class="row"><button data-act="pfraz">Effacer les filtres</button></div>':''}</details>
     <p class="sub" style="margin:6px 0">${nb?`${nb} grille${nb>1?'s':''} × ${eur(cout)} = <b>${eur(nb*cout)}</b>`:'Indique la mise ou le nombre de grilles.'} · avec ${ppTr} triple${ppTr>1?'s':''}, au plus ${maxDb(f,ppTr)} double${maxDb(f,ppTr)>1?'s':''} (limite FDJ). Changer la mise change le nombre de grilles.</p>
     <div class="row"><button class="go" data-act="ppcalc"${nb&&!bloque?'':' disabled'}>Générer ${nb>1?'les '+nb+' grilles':'la grille'}</button><span class="danger" id="pperr"></span></div>${res}
     <p class="leg">${src==='hasard'?'Au hasard : chaque signe a la même chance, triples et doubles sur des matchs tirés au sort.':'L’appli prend les combinaisons les plus probables d’après ces pourcentages, puis place les triples et les doubles là où ils ajoutent le plus de chances.'} Jamais deux fois la même grille, ni une grille déjà jouée (au hasard : déjà dans tes flash ; selon les pourcentages : déjà dans les grilles jouées ensemble). Ce n’est pas une prédiction : aucune grille ne garantit un gain. L’appli ne joue pas pour vous : recopiez les grilles au PMU ou dans l’appli FDJ.</p>`}</div>`;
@@ -971,6 +999,7 @@ document.addEventListener('click',e=>{
     const F=flashOf(id,moi);scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
     setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash : vérifie puis valide-les.');window.scrollTo(0,0);return}
   if(a==='ppno'){ppRes=null;render();return}
+  if(a==='pfraz'){SG.forEach(s=>ppF[s]={min:'',max:''});ppRes=null;render();return}
   if(a==='ppreg'&&sel&&ppRes&&ppRes.gid===sel){const av=ppRes.lignes.length,nc=ppRes.lignes.reduce((x,l)=>x+combLigne(l.c),0);ppRes.lignes=regrouper(ppRes.lignes,fOf(G(sel)));ppRes.reg=nc;
     flash(av+' grilles regroupées en '+ppRes.lignes.length+' : mêmes combinaisons, même mise.');render();return}
   if(a==='flmod'&&sel){validerFlash(false);return}
@@ -987,10 +1016,11 @@ document.addEventListener('click',e=>{
   if(a==='ppcalc'&&sel&&ppD){const g=G(sel);if(passee(g))return;const prix=flashOf(sel,moi).prix,nb=Math.min(200,Math.floor(num(ppNb)||0)),type={d:ppDb,t:ppTr,cout:Math.pow(2,ppDb)*Math.pow(3,ppTr)*prix};
     if(!nb){document.getElementById('pperr').textContent='Indique le nombre de grilles.';return}
     const mode=srcDe(g),cm=stats(g,'COMMUNE'),deja=mode==='hasard'?flashOf(sel,moi).lignes:ensOf(g).map(l=>l.c).concat(cm.full?[cm.c]:[]);if(mode==='moi'&&!nbJoueur(g,moi))return;
-    const x=mode==='hasard'?grillesHasard(nOf(g),nb,ppDb,ppTr,deja):grillesPerso(mode==='commun'?ppCommun(g):ppMoi(g),nb,ppDb,ppTr,deja);
+    const F=fActifs(ppF)?JSON.parse(JSON.stringify(ppF)):null,x=mode==='hasard'?grillesHasard(nOf(g),nb,ppDb,ppTr,deja,null,F):grillesPerso(mode==='commun'?ppCommun(g):ppMoi(g),nb,ppDb,ppTr,deja,F);
     // regroupées d'office quand c'est possible (demande de l'utilisateur, 30/12/2026) : mêmes combinaisons, même mise
     const L=regrouper(x.lignes,fOf(g)),nc=x.lignes.reduce((a,l)=>a+combLigne(l.c),0);
-    ppRes={gid:sel,type,lignes:L,total:x.total||0,voulu:nb,mode,av:x.lignes.length,reg:L.length<x.lignes.length?nc:0};render();return}
+    const moins=x.lignes.filter(l=>l.c.filter(v=>v.length===2).length<ppDb||l.c.filter(v=>v.length===3).length<ppTr).length;
+    ppRes={gid:sel,type,lignes:L,total:x.total||0,voulu:nb,mode,av:x.lignes.length,reg:L.length<x.lignes.length?nc:0,filtres:F?fTexte(F):'',moins};render();return}
   if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel&&ppRes.mode!=='hasard'){const g=G(sel),av=ensOf(g),nb=ppRes.lignes.length,etait=played(g),md=ppRes.mode==='commun'?'commun':'perso';
     const E=regrouper(av.map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})})).concat(ppRes.lignes.map(l=>({c:l.c.slice(),mode:md,...(l.pr?{pr:l.pr}:{})}))),fOf(g)).map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})}));ppRes=null;
     setEns(sel,E,etait);flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' aux grilles jouées ensemble (onglet Pronos)'+(etait?' : à re-marquer jouées dans « À jouer ».':' : marquez-les jouées dans « À jouer ».'));return}
@@ -1039,6 +1069,10 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='ppB'){const v=num(t.value),c=Math.pow(2,ppDb)*Math.pow(3,ppTr)*flashOf(sel,moi).prix;ppNb=v?String(Math.min(200,Math.floor(v/c+1e-9))):'';if(v&&v<c)flash('Mise trop petite : une grille coûte '+eur(c)+'.');ppRes=null;render();return}
   if(t.id==='ppTr'){ppTr=+t.value||0;ppRes=null;render();return}
   if(t.id==='ppDb'){ppDb=+t.value||0;ppRes=null;render();return}
+  if(t.dataset&&t.dataset.pf&&sel){const g=G(sel),n=nOf(g),v=t.value.trim()===''?'':Math.round(num(t.value));
+    if(v!==''&&(v===null||isNaN(v)||v<0||v>n)){flash('Un nombre entre 0 et '+n+'.');render();return}
+    const x=ppF[t.dataset.pf];x[t.dataset.b]=v;if(x.min!==''&&x.max!==''&&+x.min>+x.max)flash('Le minimum est plus grand que le maximum : aucune grille possible.');
+    const mins=SG.reduce((a,s)=>a+(+ppF[s].min||0),0);if(mins>n)flash('Les minimums dépassent '+n+' matchs : aucune grille possible.');ppRes=null;render();return}
   if(t.dataset&&t.dataset.pp!==undefined&&sel&&ppD){if(validated(sel,moi)){render();return}const v=t.value.trim()===''?'':num(t.value);if(v===null||v>100){flash('Pourcentage entre 0 et 100.');render();return}
     ppD[+t.dataset.pp][t.dataset.s]=v;ppRes=null;const key=sel+'_'+moi,pp=ppD.map(x=>({...x})),d={...(S.f[key]||{g:sel,j:moi,lignes:[]}),pp};
     if(!ppSaisis(ppD))delete d.pp;S.f[key]=d;save('flash/'+key,S.f[key]);render();return} // document entier : ne pas écraser des lignes pas encore envoyées
@@ -1488,6 +1522,6 @@ const APERCU=!CFG.FIREBASE||/[?&]apercu\b/.test(location.search);
 render();
 if(APERCU){local=true;db=memoireDB();moi=ME.some(p=>p.k===ld('moi'))?ld('moi'):'TANI';db.setUser(moi);startData()}
 else fbStart();
-window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},VERSION,grillesPerso,grillesHasard,regrouper,ppCommun,ppNorm,typesGrille,saisonDe,equilibre,rappels};
+window.__prono={get S(){return S},get moi(){return moi},get phase(){return phase},calc,legal,FORM,estL2,probas,lireTicket,lignesTexte,grillesTicket,get scan(){return scan},VERSION,grillesPerso,grillesHasard,regrouper,filtreOk,ppCommun,ppNorm,typesGrille,saisonDe,equilibre,rappels};
 if(window.__PRONO_EMU)window.__prono.connexionTest=email=>auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g-'+email,email,email_verified:true})));
 })();

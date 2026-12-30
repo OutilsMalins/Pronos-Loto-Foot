@@ -299,6 +299,27 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(nAp < 8 && mise(apR) === '8 €' && /8 grilles simples regroupées automatiquement : mêmes 8 combinaisons/.test(apR) && await page.locator('[data-act=ppreg]').count() === 0, '8 grilles simples regroupées d’office en ' + nAp + ' (même mise : ' + mise(apR) + '), sans bouton');
   check(await page.locator('.ppres .tj').count() === nAp && await page.locator('.ppres .tj').first().locator('tbody tr').count() === 12 && (await page.locator('.ppres .tj').first().locator('tbody tr').first().locator('.tj-n').innerText()).trim() === '1' && await page.locator('.ppres .tj').first().locator('tbody tr').first().locator('.tj-c').count() === 3 && await page.locator('.ppres .tj').first().locator('.tj-c.on').count() >= 12, 'chaque grille en tableau 1 N 2 : n° du match, les deux équipes, les choix en surbrillance');
   await page.click('[data-act=ppno]'); await wait();
+  // Filtres (31/12/2026) : « au plus 5 N », etc.
+  const ft = await page.evaluate(() => { const P = window.__prono, n = 15, rnd = (() => { let x = 7; return () => (x = (x * 16807) % 2147483647) / 2147483647; })();
+    const Pp = Array.from({ length: n }, (_, i) => ({ '1': .3, N: .45, '2': .25 })), F = { '1': { min: 4, max: '' }, N: { min: '', max: 5 }, '2': { min: '', max: '' } };
+    const cmb = l => { let r = ['']; l.forEach(v => { r = r.flatMap(a => [...v].map(z => a + z)); }); return r; };
+    const ok = c => { const nN = [...c].filter(x => x === 'N').length, n1 = [...c].filter(x => x === '1').length; return nN <= 5 && n1 >= 4; };
+    const a = P.grillesPerso(Pp, 20, 2, 1, [], F).lignes, b = P.grillesHasard(n, 30, 1, 1, [], rnd, F).lignes;
+    const sansF = P.grillesPerso(Pp, 1, 0, 0, []).lignes[0].c.filter(v => v === 'N').length;
+    return { na: a.length, nb: b.length, okA: a.every(l => cmb(l.c).every(ok)), okB: b.every(l => cmb(l.c).every(ok)), sansF, fn: P.filtreOk(['1N', 'N', 'N', 'N', 'N', 'N', '1', '1', '1'], F) }; });
+  check(ft.sansF === 15 && ft.na === 20 && ft.okA, 'filtres « au moins 4 × 1, au plus 5 × N » (mes %) : 20 grilles, toutes les combinaisons respectent les filtres (sans filtre : 15 N)');
+  check(ft.nb === 30 && ft.okB && ft.fn === false, 'filtres au hasard : 30 grilles, toutes les combinaisons dans les filtres ; un double 1N qui pourrait faire 6 N : refusé');
+  const fx7 = await page.evaluate(() => { const P = window.__prono, S = ['1', 'N', '2'];
+    const P7 = [[.5, .3], [.2, .5], [.3, .3], [.6, .2], [.25, .35], [.4, .3], [.35, .3]].map(([a, b]) => ({ '1': a, N: b, '2': 1 - a - b }));
+    const F7 = { '1': { min: '', max: 2 }, N: { min: 3, max: '' }, '2': { min: '', max: '' } }, all = [];
+    for (let m = 0; m < 2187; m++) { let x = m; const c = []; for (let i = 0; i < 7; i++) { c.push(S[x % 3]); x = Math.floor(x / 3); } if (P.filtreOk(c, F7)) all.push({ c: c.join(''), p: c.reduce((a, s, i) => a * P7[i][s], 1) }); }
+    all.sort((a, b) => b.p - a.p); return JSON.stringify(P.grillesPerso(P7, 10, 0, 0, [], F7).lignes.map(l => l.c.join(''))) === JSON.stringify(all.slice(0, 10).map(x => x.c)); });
+  check(fx7, 'filtres (LF7, force brute sur les 2187 combinaisons) : les 10 grilles = exactement les 10 combinaisons les plus probables qui respectent les filtres');
+  await page.locator('.pf summary').click(); await wait();
+  await page.fill('#pf_N_max', '1'); await page.locator('#pf_N_max').blur(); await wait();
+  await page.click('[data-act=ppcalc]'); await wait();
+  check(/Filtres : au plus 1 N/.test(await page.locator('.ppres').innerText()) && await page.evaluate(() => { const T = [...document.querySelectorAll('.ppres .tj')]; return T.length > 0 && T.every(t => t.querySelectorAll('tbody tr td:nth-child(4) .tj-c.on').length <= 1); }), 'écran : filtre « au plus 1 N » → chaque grille a au plus 1 N, et c’est écrit');
+  await page.click('[data-act=pfraz]'); await wait(); await page.click('[data-act=ppno]').catch(() => {}); await wait();
   const rg = await page.evaluate(() => { const P = window.__prono, F = P.FORM.lf15;
     const T = ['1221121 1N1122 12','1221121 1N11N2 12','1221121 1NN122 12','1221121 1NN1N2 12','1221121 12 1122 12','1221121 1N2122 12','1221121 12 11N2 12','1221121 12N122 12','N221121 1N1122 12','1221121 1N21N2 12','1221121 12N1N2 12','N221121 1N11N2 12','N221121 1NN122 12','1221121 1N1N22 12','1221121 122122 12','N221121 1NN1N2 12','N221121 12 1122 12','1221121 1N1NN2 12','1221121 1221N2 12','1221121 1NNN22 12','1121121 1N1122 12','N221121 1N2122 12','N221121 12 11N2 12','N221121 12N122 12','1221121 1NNNN2 12','1121121 1N11N2 12','N221121 1N21N2 12','1221121 12 1N22 12','1121121 1NN122 12','N221121 12N1N2 12','1221121 1N112N 12','1221121 1N2N22 12'].map(x => ({ c: [...x.replace(/ /g, '')] }));
     const R = P.regrouper(T, F), cmb = L => { const s = new Set(); L.forEach(l => { let r = ['']; l.c.forEach(v => { r = r.flatMap(a => [...v].map(z => a + z)); }); r.forEach(k => s.add(k)); }); return s; };
