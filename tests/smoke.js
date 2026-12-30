@@ -314,6 +314,16 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
     const F7 = { '1': { min: '', max: 2 }, N: { min: 3, max: '' }, '2': { min: '', max: '' } }, all = [];
     for (let m = 0; m < 2187; m++) { let x = m; const c = []; for (let i = 0; i < 7; i++) { c.push(S[x % 3]); x = Math.floor(x / 3); } if (P.filtreOk(c, F7)) all.push({ c: c.join(''), p: c.reduce((a, s, i) => a * P7[i][s], 1) }); }
     all.sort((a, b) => b.p - a.p); return JSON.stringify(P.grillesPerso(P7, 10, 0, 0, [], F7).lignes.map(l => l.c.join(''))) === JSON.stringify(all.slice(0, 10).map(x => x.c)); });
+  const sx = await page.evaluate(() => { const P = window.__prono, S = ['1', 'N', '2'];
+    const P7 = [[.5, .3], [.6, .2], [.55, .25], [.6, .2], [.25, .35], [.4, .3], [.35, .3]].map(([a, b]) => ({ '1': a, N: b, '2': 1 - a - b }));
+    const F = { '1': { min: '', max: '' }, N: { min: 1, max: '' }, '2': { min: '', max: '' }, suite: 2 }, all = [];
+    for (let m = 0; m < 2187; m++) { let x = m; const c = []; for (let i = 0; i < 7; i++) { c.push(S[x % 3]); x = Math.floor(x / 3); } if (P.filtreOk(c, F)) all.push({ c: c.join(''), p: c.reduce((a, s, i) => a * P7[i][s], 1) }); }
+    all.sort((a, b) => b.p - a.p); const g = P.grillesPerso(P7, 12, 0, 0, [], F).lignes.map(l => l.c.join(''));
+    const P15 = Array.from({ length: 15 }, () => ({ '1': .5, N: .2, '2': .3 })), t0 = performance.now(), h = P.grillesPerso(P15, 200, 2, 1, [], { '1': { min: '', max: 7 }, N: { min: 2, max: 5 }, '2': { min: '', max: '' }, suite: 3 }).lignes, ms = performance.now() - t0;
+    const hz = P.grillesHasard(15, 40, 1, 1, [], null, { '1': { min: '', max: '' }, N: { min: '', max: '' }, '2': { min: '', max: '' }, suite: 2 }).lignes;
+    return { exact: JSON.stringify(g) === JSON.stringify(all.slice(0, 12).map(x => x.c)), refus: !P.filtreOk(['1', '1', '1N', 'N', '2', '2', '1'], F), n15: h.length, ms: Math.round(ms), ok15: h.every(l => P.filtreOk(l.c, { '1': { max: 7 }, N: { min: 2, max: 5 }, '2': {}, suite: 3 })), hz: hz.length === 40 && hz.every(l => P.filtreOk(l.c, { '1': {}, N: {}, '2': {}, suite: 2 })) }; });
+  check(sx.exact && sx.refus, 'filtre « au plus 2 fois le même signe à la suite » + « au moins 1 N » (LF7, force brute) : exactement les 12 meilleures combinaisons ; 1, 1, 1N refusé (3 × 1 possible)');
+  check(sx.n15 === 200 && sx.ok15 && sx.hz, 'LF15 : 200 grilles (1 triple + 2 doubles) dans tous les filtres en ' + sx.ms + ' ms ; au hasard aussi');
   check(fx7, 'filtres (LF7, force brute sur les 2187 combinaisons) : les 10 grilles = exactement les 10 combinaisons les plus probables qui respectent les filtres');
   await page.locator('.pf summary').click(); await wait();
   await page.fill('#pf_N_max', '1'); await page.locator('#pf_N_max').blur(); await wait();

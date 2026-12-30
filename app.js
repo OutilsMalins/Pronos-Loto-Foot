@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-31.3';
+const VERSION='2026-12-31.4';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -622,24 +622,32 @@ const ppSaisis=D=>!!D&&D.some(x=>SG.some(s=>!vide(x[s])));
    maximum de 1, de N et de 2 dans chaque combinaison jouée. Une grille avec doubles ou triples n'est gardée que si TOUTES ses
    combinaisons respectent les filtres (pour un signe s : au moins « cases = s seul », au plus « cases qui contiennent s »),
    donc pas un euro sur une combinaison hors filtres. Les filtres valent pour la génération (au hasard, mes %, en commun). */
-let ppF={'1':{min:'',max:''},N:{min:'',max:''},'2':{min:'',max:''}};
+let ppF={'1':{min:'',max:''},N:{min:'',max:''},'2':{min:'',max:''},suite:''};
 const fVal=v=>v===''||v==null?null:+v;
-const fActifs=F=>!!F&&SG.some(s=>F[s]&&(fVal(F[s].min)!=null||fVal(F[s].max)!=null));
+const fActifs=F=>!!F&&(fVal(F.suite)!=null||SG.some(s=>F[s]&&(fVal(F[s].min)!=null||fVal(F[s].max)!=null)));
+// « Même signe à la suite » (31/12/2026) : plus longue suite de matchs consécutifs (dans l'ordre de la grille) qui peuvent avoir
+// le même signe. Avec un double ou un triple, la case compte pour chacun de ses signes (toutes les combinaisons doivent passer).
+const suiteMax=l=>Math.max(0,...SG.map(s=>{let m=0,c=0;l.forEach(v=>{c=v&&v.includes(s)?c+1:0;if(c>m)m=c});return m}));
 function filtreOk(l,F){if(!fActifs(F))return true;
+  const su=fVal(F.suite);if(su!=null&&suiteMax(l)>su)return false;
   return SG.every(s=>{const x=F[s]||{},mi=fVal(x.min),ma=fVal(x.max),lo=l.filter(v=>v===s).length,hi=l.filter(v=>v&&v.includes(s)).length;return(mi==null||lo>=mi)&&(ma==null||hi<=ma)})}
-const fTexte=F=>SG.map(s=>{const x=F[s]||{},mi=fVal(x.min),ma=fVal(x.max);return mi!=null&&ma!=null?(mi===ma?`${mi} ${s}`:`${mi} à ${ma} ${s}`):mi!=null?`au moins ${mi} ${s}`:ma!=null?`au plus ${ma} ${s}`:''}).filter(Boolean).join(', ');
+const fTexte=F=>SG.map(s=>{const x=F[s]||{},mi=fVal(x.min),ma=fVal(x.max);return mi!=null&&ma!=null?(mi===ma?`${mi} ${s}`:`${mi} à ${ma} ${s}`):mi!=null?`au moins ${mi} ${s}`:ma!=null?`au plus ${ma} ${s}`:''}).concat(fVal(F.suite)!=null?[`au plus ${fVal(F.suite)} fois le même signe à la suite`]:[]).filter(Boolean).join(', ');
 /* Avec des filtres : les combinaisons simples qui respectent les filtres, de la plus probable à la moins probable, sans parcourir
    les autres. D[i][c1][cN] = meilleure chance possible pour finir les matchs i… en respectant les filtres (calcul exact), puis
    recherche « meilleur d'abord » guidée par D : chaque combinaison sortie est la suivante dans l'ordre exact. */
 function suiteFiltree(P,F){const n=P.length,lim=s=>{const x=F[s]||{},a=fVal(x.min),b=fVal(x.max);return[a==null?0:a,b==null?n:b]};
-  const [a1,b1]=lim('1'),[aN,bN]=lim('N'),[a2,b2]=lim('2'),D=[];
-  for(let i=n;i>=0;i--){D[i]=[];for(let c1=0;c1<=i;c1++){D[i][c1]=[];for(let cN=0;c1+cN<=i;cN++){const c2=i-c1-cN;
-    D[i][c1][cN]=i===n?(c1>=a1&&c1<=b1&&cN>=aN&&cN<=bN&&c2>=a2&&c2<=b2?1:0):Math.max(P[i]['1']*D[i+1][c1+1][cN],P[i].N*D[i+1][c1][cN+1],P[i]['2']*D[i+1][c1][cN])}}}
+  const [a1,b1]=lim('1'),[aN,bN]=lim('N'),[a2,b2]=lim('2'),su=fVal(F.suite)==null?n:Math.max(1,fVal(F.suite)),N1=n+1;
+  // D(i, c1, cN, dernier signe ls (0..2, 3 = aucun), longueur de la suite rl) : meilleure fin possible dans les filtres (exact)
+  const D=new Float64Array(N1*N1*N1*4*N1).fill(-1),K=(i,c1,cN,ls,rl)=>(((i*N1+c1)*N1+cN)*4+ls)*N1+rl;
+  const best=(i,c1,cN,ls,rl)=>{const k=K(i,c1,cN,ls,rl);if(D[k]>=0)return D[k];let v=0;
+    if(i===n){const c2=n-c1-cN;v=c1>=a1&&c1<=b1&&cN>=aN&&cN<=bN&&c2>=a2&&c2<=b2?1:0}
+    else for(let z=0;z<3;z++){const r=z===ls?rl+1:1;if(r>su)continue;const p=P[i][SG[z]];if(p<=0)continue;const w=p*best(i+1,c1+(z===0),cN+(z===1),z,r);if(w>v)v=w}
+    D[k]=v;return v};
   const H=[],push=x=>{H.push(x);let i=H.length-1;while(i>0){const q=(i-1)>>1;if(H[q].k>=H[i].k)break;[H[q],H[i]]=[H[i],H[q]];i=q}};
   const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let i=0;for(;;){const a=2*i+1,b=a+1;let m=i;if(a<H.length&&H[a].k>H[m].k)m=a;if(b<H.length&&H[b].k>H[m].k)m=b;if(m===i)break;[H[m],H[i]]=[H[i],H[m]];i=m}}return top};
-  if(D[0][0][0]>0)push({c:[],c1:0,cN:0,p:1,k:D[0][0][0]});let tours=0;
+  const k0=best(0,0,0,3,0);if(k0>0)push({c:[],c1:0,cN:0,ls:3,rl:0,p:1,k:k0});let tours=0;
   return()=>{while(H.length&&tours++<400000){const x=pop(),i=x.c.length;if(i===n)return{c:x.c,p:x.p};
-    [['1',1,0],['N',0,1],['2',0,0]].forEach(([s,d1,dN])=>{const p=x.p*P[i][s],k=p*D[i+1][x.c1+d1][x.cN+dN];if(k>0)push({c:x.c.concat(s),c1:x.c1+d1,cN:x.cN+dN,p,k})})}return null}}
+    for(let z=0;z<3;z++){const r=z===x.ls?x.rl+1:1;if(r>su)continue;const p=x.p*P[i][SG[z]];if(p<=0)continue;const c1=x.c1+(z===0),cN=x.cN+(z===1),k=p*best(i+1,c1,cN,z,r);if(k>0)push({c:x.c.concat(SG[z]),c1,cN,ls:z,rl:r,p,k})}}return null}}
 function grillesHasard(n,nb,d,t,deja,rng,F){rng=rng||Math.random;const vu=new Set((deja||[]).map(c=>c.join('|'))),out=[];
   const melange=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
   for(let essai=0;out.length<nb&&essai<nb*(fActifs(F)?3000:200);essai++){const ix=melange([...Array(n).keys()]),l=Array(n);
@@ -742,8 +750,8 @@ function viewPct(g){
     <label>Doubles par grille${sel('ppDb',maxDb(f,ppTr),ppDb)}</label>
     <label>Nombre de grilles<input id="ppN" inputmode="numeric" value="${esc(ppNb)}"></label></div>
     <details class="ppd pf"${fActifs(ppF)?' open':''}><summary>Filtres (facultatif)${fActifs(ppF)?` · <b>${esc(fTexte(ppF))}</b>`:''}</summary>
-      <p class="leg" style="margin:6px 0">Nombre de 1, de N et de 2 dans chaque grille (sur ${n} matchs), par exemple « au plus 5 N ». Vide = pas de limite. Avec des doubles ou des triples, toutes les combinaisons de la grille doivent respecter les filtres.</p>
-      <div class="pfl">${SG.map(s=>`<span class="pfs">Nombre de <b>${s}</b></span><label>min<input id="pf_${s}_min" data-pf="${s}" data-b="min" inputmode="numeric" value="${esc(ppF[s].min)}" aria-label="Nombre minimum de ${s}"></label><label>max<input id="pf_${s}_max" data-pf="${s}" data-b="max" inputmode="numeric" value="${esc(ppF[s].max)}" aria-label="Nombre maximum de ${s}"></label>`).join('')}</div>
+      <p class="leg" style="margin:6px 0">Nombre de 1, de N et de 2 dans chaque grille (sur ${n} matchs), et nombre maximum de fois le même signe à la suite (matchs qui se suivent dans la grille). Vide = pas de limite. Avec des doubles ou des triples, toutes les combinaisons de la grille doivent respecter les filtres.</p>
+      <div class="pfl">${SG.map(s=>`<span class="pfs">Nombre de <b>${s}</b></span><label>min<input id="pf_${s}_min" data-pf="${s}" data-b="min" inputmode="numeric" value="${esc(ppF[s].min)}" aria-label="Nombre minimum de ${s}"></label><label>max<input id="pf_${s}_max" data-pf="${s}" data-b="max" inputmode="numeric" value="${esc(ppF[s].max)}" aria-label="Nombre maximum de ${s}"></label>`).join('')}<span class="pfs">Même signe <b>à la suite</b></span><span></span><label>max<input id="pf_suite" data-pf="suite" inputmode="numeric" value="${esc(ppF.suite)}" aria-label="Nombre maximum de fois le même signe à la suite"></label></div>
       ${fActifs(ppF)?'<div class="row"><button data-act="pfraz">Effacer les filtres</button></div>':''}</details>
     <p class="sub" style="margin:6px 0">${nb?`${nb} grille${nb>1?'s':''} × ${eur(cout)} = <b>${eur(nb*cout)}</b>`:'Indique la mise ou le nombre de grilles.'} · avec ${ppTr} triple${ppTr>1?'s':''}, au plus ${maxDb(f,ppTr)} double${maxDb(f,ppTr)>1?'s':''} (limite FDJ). Changer la mise change le nombre de grilles.</p>
     <div class="row"><button class="go" data-act="ppcalc"${nb&&!bloque?'':' disabled'}>Générer ${nb>1?'les '+nb+' grilles':'la grille'}</button><span class="danger" id="pperr"></span></div>${res}
@@ -999,7 +1007,7 @@ document.addEventListener('click',e=>{
     const F=flashOf(id,moi);scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
     setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' à tes flash : vérifie puis valide-les.');window.scrollTo(0,0);return}
   if(a==='ppno'){ppRes=null;render();return}
-  if(a==='pfraz'){SG.forEach(s=>ppF[s]={min:'',max:''});ppRes=null;render();return}
+  if(a==='pfraz'){SG.forEach(s=>ppF[s]={min:'',max:''});ppF.suite='';ppRes=null;render();return}
   if(a==='ppreg'&&sel&&ppRes&&ppRes.gid===sel){const av=ppRes.lignes.length,nc=ppRes.lignes.reduce((x,l)=>x+combLigne(l.c),0);ppRes.lignes=regrouper(ppRes.lignes,fOf(G(sel)));ppRes.reg=nc;
     flash(av+' grilles regroupées en '+ppRes.lignes.length+' : mêmes combinaisons, même mise.');render();return}
   if(a==='flmod'&&sel){validerFlash(false);return}
@@ -1071,6 +1079,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='ppDb'){ppDb=+t.value||0;ppRes=null;render();return}
   if(t.dataset&&t.dataset.pf&&sel){const g=G(sel),n=nOf(g),v=t.value.trim()===''?'':Math.round(num(t.value));
     if(v!==''&&(v===null||isNaN(v)||v<0||v>n)){flash('Un nombre entre 0 et '+n+'.');render();return}
+    if(t.dataset.pf==='suite'){if(v===0){flash('Au moins 1.');render();return}ppF.suite=v;ppRes=null;render();return}
     const x=ppF[t.dataset.pf];x[t.dataset.b]=v;if(x.min!==''&&x.max!==''&&+x.min>+x.max)flash('Le minimum est plus grand que le maximum : aucune grille possible.');
     const mins=SG.reduce((a,s)=>a+(+ppF[s].min||0),0);if(mins>n)flash('Les minimums dépassent '+n+' matchs : aucune grille possible.');ppRes=null;render();return}
   if(t.dataset&&t.dataset.pp!==undefined&&sel&&ppD){if(validated(sel,moi)){render();return}const v=t.value.trim()===''?'':num(t.value);if(v===null||v>100){flash('Pourcentage entre 0 et 100.');render();return}
