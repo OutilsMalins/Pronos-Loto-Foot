@@ -370,3 +370,11 @@ a.btn.go{background:var(--co);color:#fff}
 .pfl .pfs{font-size:15px}
 .pfl label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut);margin:0}
 .pfl input{width:64px}
+
+/* 01/01/2027 : choix de la méthode (cases / pourcentages) et Mes jeux */
+.meth{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.meth small{color:var(--mut)}
+.rsl{display:grid;gap:6px}
+.rsr{display:grid;grid-template-columns:24px 1fr auto;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+.rsr .tj-m span{display:block;line-height:1.25}.rsr .tj-m span+span{color:var(--mut)}
+.rsr .bx{display:flex;gap:4px}

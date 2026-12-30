@@ -149,7 +149,8 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   console.log('Onglets');
   check(await page.locator('.tabs a').count() === 5 && await page.locator('.tabs a svg').count() === 5 && (await page.locator('.tabs').innerText()).replace(/\s+/g, ' ').trim() === 'Préparer À jouer Mes jeux Bilans Paramètres', 'barre de 5 onglets : Préparer, À jouer, Mes jeux, Bilans, Paramètres');
   await page.click('#tje'); await wait(300);
-  check(await page.locator(`.rail [data-sel="${gid}"]`).count() === 1 && /Résultats/.test(await page.locator('.ong').innerText()) && /Gains/.test(await page.locator('.ong').innerText()), 'Mes jeux : la grille jouée, avec Résultats / Loto Flash / Gains');
+  const mj = await page.locator('#app').innerText();
+  check(await page.locator(`.rail [data-sel="${gid}"]`).count() === 1 && await page.locator('#app .ong').count() === 0 && /Grilles jouées ensemble/.test(mj) && /Bilan de ce Loto/.test(mj) && /Résultats/.test(mj) && !/Grille de Tani|Grille de Julien/.test(mj), 'Mes jeux : la grille jouée, seulement ce qui est joué (grilles jouées ensemble, flash joués), bilan et résultats ; plus les pronos perso');
   await page.screenshot({ path: path.join(OUT, 'tel-4b-mes-jeux.png'), fullPage: true });
   await page.click('#tpr'); await wait(300);
   const barre = await page.locator('.tabs').boundingBox();
@@ -274,7 +275,9 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.click('[data-act=cancel]'); await wait(); await page.evaluate(() => { location.hash = '#preparer'; }); await wait(300); await page.click(`[data-sel="${g12}"]`); await wait();
   await vueTab('pct');
   await page.click('[data-ppsrc=moi]'); await wait();
-  check(await page.locator('.ppl .ppr').count() === 12, 'pourcentages des 12 matchs, modifiables');
+  check(await page.locator('.ppl .ppr').count() === 12 && await page.locator('#pp0_1').isDisabled() && /en cochant les cases/.test(await page.locator('.pct').first().innerText()), 'cases cochées : pourcentages bloqués (« soit les cases, soit les pourcentages »)');
+  await page.click('[data-meth=pct]'); await wait(400);
+  check(!(await page.locator('#pp0_1').isDisabled()) && (await S()).f[g12 + '_JULIEN'].methode === 'pct', '« Avec des pourcentages » : pourcentages modifiables, méthode enregistrée');
   await page.fill('#pp0_1', '80'); await page.locator('#pp0_1').blur(); await wait(600);
   for (const [id, v] of [['#pp0_N', '10'], ['#pp0_2', '10'], ['#pp1_1', '50'], ['#pp1_N', '50']]) { await page.fill(id, v); await page.locator(id).blur(); await wait(300); }
   check((await S()).f[g12 + '_JULIEN'].pp[0]['1'] === 80 && (await S()).f[g12 + '_JULIEN'].lignes.length === lignesAvant, 'pourcentage enregistré avec les flash, sans toucher aux lignes');
@@ -285,7 +288,11 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.click('[data-act=ppadd]'); await wait(600);
   const fp = (await S()).f[g12 + '_JULIEN'], ens = (await S()).g[g12].ensemble || [];
   const nComb = ens.reduce((a, l) => a + l.c.reduce((x, v) => x * v.length, 1), 0);
-  check(fp.lignes.length === lignesAvant && ens.length >= 1 && nComb === 8 && ens.every(l => l.mode === 'perso' && l.c.slice(2).every(v => v === '1')) && ens.some(l => l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'mes % (matchs 1 et 2) + mes cases (« 1 » ailleurs) : 2 grilles à 2 doubles (8 combinaisons, ' + ens.length + ' grille(s) après regroupement) ajoutées aux grilles jouées ensemble, PAS aux flash');
+  check(fp.lignes.length === lignesAvant && ens.length >= 1 && nComb === 8 && ens.every(l => l.mode === 'perso') && ens.some(l => l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'mes pourcentages : 2 grilles à 2 doubles (8 combinaisons, ' + ens.length + ' grille(s) après regroupement) ajoutées aux grilles jouées ensemble, PAS aux flash');
+  await vueTab('pronos');
+  const avantClic = JSON.stringify(((await S()).p[g12 + '_JULIEN'] || {}).c);
+  await page.click('[data-pick="0"][data-k=JULIEN][data-s="2"]').catch(() => {}); await wait(300);
+  check(await page.locator('[data-pick][data-k=JULIEN]').count() === 0 && JSON.stringify(((await S()).p[g12 + '_JULIEN'] || {}).c) === avantClic, 'méthode « pourcentages » : sa colonne de cases n’est plus cliquable (elle montre ses favoris)');
   await vueTab('pronos');
   check(await page.locator('[data-ensdel]').count() === ens.length && /Grilles jouées ensemble/.test(await page.locator('#app').innerText()), 'onglet Pronos : carte « Grilles jouées ensemble » avec ses grilles');
   // Revenir en arrière (31/12/2026)
@@ -364,7 +371,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.evaluate(() => { location.hash = '#parametres'; }); await wait(300);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=secours]')]);
   const cp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-  check(cp.app === 'loto-foot' && cp.grilles[g12] && cp.flash[g12 + '_JULIEN'].lignes.length === lignesAvant && cp.grilles[g12].ensemble.length >= 2 && cp.reglages.limite === 5, 'copie de secours : fichier avec grilles, flash et limite');
+  check(cp.app === 'loto-foot' && cp.grilles[g12] && cp.flash[g12 + '_JULIEN'].lignes.length === lignesAvant && cp.grilles[g12].ensemble.length >= 1 && cp.reglages.limite === 5, 'copie de secours : fichier avec grilles, flash et limite');
   await page.evaluate(() => { location.hash = '#bulletin'; }); await wait(300);
   check(/Limite de la saison/.test(await page.locator('#app').innerText()), 'Bulletin : alerte de limite de la saison');
   const rp = await page.evaluate(() => { const d = new Date(Date.now() + 5 * 3600e3); return window.__prono.rappels([{ id: 'lf8-2099-01-01', formule: 'lf8', numero: '9', date: d.toISOString().slice(0, 10), cloture: d.toISOString(), matchs: [], res: [] }]); });

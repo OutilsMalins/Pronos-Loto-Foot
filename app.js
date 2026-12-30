@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2026-12-31.7';
+const VERSION='2027-01-01.1';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -416,8 +416,25 @@ function viewJeux(){
   const rail=`<div class="rail">${gs.slice().reverse().map(g=>{const n=nOf(g),r=resOf(g).filter(Boolean).length,x=compteGrille(g);
     const st=r===n?(x.gain-x.mise>=0?'+':'−')+eur(Math.abs(x.gain-x.mise)):r?r+'/'+n+' résultats':passee(g)?'en attente des résultats':'pas encore clôturée';
     return`<button class="gc f-${fk(g)}" data-sel="${esc(g.id)}" aria-current="${g.id===sel}"><b>LF${fk(g).slice(2)} ${g.numero?'n°'+esc(g.numero):'pré-liste'}</b><small>${fdate(g.date)} · ${st}</small></button>`}).join('')}</div>`;
-  return bandeauApercu()+rail+viewGrid({id:sel,...S.g[sel]});
+  return bandeauApercu()+rail+viewJeu({id:sel,...S.g[sel]});
 }
+/* Mes jeux (01/01/2027, l'utilisateur : « dans Mes jeux, je veux toutes les grilles qu'on va payer à la FDJ : flash, grilles
+   jouées ensemble, grilles de chacun de son côté, pour nous deux ») : seulement ce qui est marqué joué, avec les résultats, les
+   bons et les gains. Plus les pronos perso (ils restent dans Préparer et comptent dans le Bilan « qui a été le meilleur »). */
+function viewJeu(g){const n=nOf(g),f=fOf(g),r=resOf(g),M=Array.isArray(g.matchs)?g.matchs:[],x=compteGrille(g),fini=r.filter(Boolean).length===n;
+  const piedDe=s=>`${s.known?`<i>${s.hits}/${s.known} bons</i>`:''}<i>${eur(s.mise)}</i>${s.done?`<i><b>${s.gain?'gagne '+eur(s.gain):'0 €'}</b></i>`:''}`;
+  const tete=`<div class="card tete"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}Clôture ${fdate(g.date)}${g.heure?' à '+esc(g.heure):''} · ${fini?'résultats complets':r.filter(Boolean).length+'/'+n+' résultats'}</p></div></div></div>`;
+  const blocs=[];
+  if(played(g)){const T=ensTout(g),pay=g.payeur==='PARTAGE'?'moitié chacun':pname(g.payeur);
+    blocs.push(`<div class="card" style="margin-top:12px"><h2>Grilles jouées ensemble</h2><p class="sub">${T.length} grille${T.length>1?'s':''} · ${eur(miseEns(g))} · payé par ${esc(pay)}</p>${tableJeu(g,T.map(t=>t.s.c),{noms:T.map(t=>t.k==='C'?'Grille commune':'Grille '+t.k.slice(1)),pied:T.map(t=>piedDe(t.s))})}</div>`)}
+  ME.forEach(p=>{const fs=fstats(g,p.k);if(!fs.n||!fs.joue)return;
+    blocs.push(`<div class="card" style="margin-top:12px"><h2>Flash de ${p.n}</h2><p class="sub">${fs.n} ligne${fs.n>1?'s':''} · ${eur(fs.mise)} · payé par ${p.n}</p>${tableJeu(g,fs.F.lignes,{col:p.c,noms:fs.F.lignes.map((_,i)=>'Flash '+(i+1)),pied:fs.L.map(piedDe)})}</div>`)});
+  const resultats=`<div class="card" style="margin-top:12px"><h2>Résultats</h2><p class="sub">Remplis tout seuls par le robot le lendemain matin. Tu peux aussi les mettre à la main (A = match annulé ou reporté, compté bon pour tout le monde).</p>
+    <div class="rsl">${Array.from({length:n},(_,i)=>{const m=M[i]||{};return`<div class="rsr"><span class="tj-n">${i+1}</span><span class="tj-m"><span>${esc(m.d)}</span><span>${esc(m.e)}</span></span><span class="bx">${RES.map(s=>`<button class="b res${s==='A'?' ann':''}${r[i]===s?' on':''}" data-res="${i}" data-s="${s}" aria-pressed="${r[i]===s}" aria-label="Résultat match ${i+1} : ${s==='A'?'annulé ou reporté':s}">${s}</button>`).join('')}</span></div>`}).join('')}</div>
+    <details class="ppd"><summary>Rapports FDJ (remplis par le robot)</summary><div class="fl">${f.rangs.map(k=>`<label>Rapport ${k} bons (€)<input id="rap${k}" data-rap="${k}" inputmode="decimal" value="${esc(rapOf(g,k))}" placeholder="officiel FDJ"></label>`).join('')}</div></details></div>`;
+  const total=`<div class="card" style="margin-top:12px"><h2>Bilan de ce Loto</h2><div class="st"><div><span>Misé</span><b>${eur(x.mise)}</b></div><div><span>Gagné</span><b>${fini?eur(x.gain):'—'}</b></div><div><span>Bilan</span><b class="${x.gain-x.mise>=0?'pos':'neg'}">${fini?sgn(x.gain-x.mise):'—'}</b></div></div>
+    <p class="leg">Tani a payé ${eur(x.paye.TANI)} · Julien a payé ${eur(x.paye.JULIEN)}. Gains en commun.${fini?'':' Gains calculés quand tous les résultats sont là.'}</p></div>`;
+  return tete+(blocs.length?blocs.join(''):'<div class="card" style="margin-top:12px"><p class="empty">Rien de joué sur ce Loto.</p></div>')+total+resultats}
 // Rappels : grilles choisies qui ferment dans les 48 h (rien n'est bloqué après la clôture), limite de la saison
 function rappels(gs){
   const now=Date.now(),L=gs.filter(g=>!passee(g)).map(g=>({g,fin:g.cloture?Date.parse(g.cloture):Date.parse(g.date+'T23:59:59')})).filter(x=>x.fin-now<=48*3600e3);
@@ -444,18 +461,19 @@ function viewForm(){
   <div class="row"><button class="add" data-act="create">Créer la grille</button><button data-act="cancel">Annuler</button><span id="ferr" class="danger"></span></div></div>`;
 }
 function seg(g,p,i,r){
-  const c=picks(g.id,p.k),rv=revealed(g.id);
+  const pctM=p.k===moi&&!validated(g.id,moi)&&methodeDe(g,moi)==='pct',c=pctM?pronoAValider(g):picks(g.id,p.k),rv=revealed(g.id);
   if(!c||(p.k==='COMMUNE'&&!rv&&!c[i]))return`<div class="seg" style="--x:${p.c}"><span class="sl">${p.n}</span><span class="hid">${LOCK}${p.k==='COMMUNE'?'':' cachée'}</span></div>`;
-  const ed=(p.k===moi&&!validated(g.id,moi))||(p.k==='COMMUNE'&&rv),mine=p.k===moi;
+  const ed=(p.k===moi&&!validated(g.id,moi)&&!pctM)||(p.k==='COMMUNE'&&rv),mine=p.k===moi;
   return`<div class="seg${mine?' mine':''}" style="--x:${p.c}"><span class="sl">${p.n}</span><span class="bx">${SG.map(s=>{const on=c[i].includes(s);const cl='b'+(on?' on':'')+(on&&r?(r==='A'||s===r?' hit':' miss'):'')+(ed?'':' ro');
     return ed?`<button class="${cl}" data-pick="${i}" data-k="${p.k}" data-s="${s}" aria-pressed="${on}" aria-label="${p.n}, match ${i+1} : ${s}">${s}</button>`:`<span class="${cl}">${s}</span>`}).join('')}</span></div>`;
 }
 function valBar(g){
   const o=other(moi),me=stats(g,moi),n=nOf(g),vm=validated(g.id,moi),vo=validated(g.id,o),rv=revealed(g.id);
-  if(rv)return`<div class="val"><p><b>✓ Vos deux pronos sont validés et verrouillés, et dévoilés.</b> Faites la grille commune (onglet Pronos, colonne verte) ou générez vos grilles en commun (onglet « Pourcent. »). Besoin de changer quelque chose ? « Modifier mes pronos » les déverrouille : les deux grilles perso redeviennent secrètes jusqu’à ce que tu revalides (la grille commune et les grilles déjà faites ne bougent pas).</p><button data-act="unvalid">Modifier mes pronos</button></div>`;
-  if(vm)return`<div class="val"><p><b>✓ Tes pronos sont validés et verrouillés</b> (tes cases et tes pourcentages sont enregistrés). ${vo?'':`${pname(o)} n’a pas encore validé les siens : tout se dévoile quand il le fera.`}</p><button data-act="unvalid">Modifier mes pronos</button></div>`;
-  const bad=me.full&&!me.legal,c=pronoAValider(g),manque=c.filter(v=>!v).length,parPct=!me.full&&!manque;
-  return`<div class="val"><p>${vo?`<b>${pname(o)} a validé ses pronos.</b> `:''}Remplis ta colonne (ou tes pourcentages dans l’onglet « Pourcent. ») puis valide : tout sera verrouillé et ${pname(o)} ne verra ta grille qu’une fois la sienne validée.${parPct?` Les matchs sans case prendront le signe qui a le plus de % (tes pourcentages).`:''}${bad?` <span class="warn">Attention : ${multTxt(me)}, la FDJ refuse cette grille.</span>`:''}</p><button class="go" data-act="valid" ${manque?'disabled':''}>${manque?`Encore ${manque} match${manque>1?'s':''} à remplir`:'Valider mes pronos'}</button></div>`;
+  if(rv)return`<div class="val">${ecartPct(g).length?`<p class="warn"><b>Ta grille validée ne suit pas tes pourcentages sur ${ecartPct(g).length} match${ecartPct(g).length>1?'s':''}</b> (${ecartPct(g).slice(0,4).map(x=>`match ${x.i+1} : ${x.c} au lieu de ${x.v}`).join(' ; ')}). « Modifier mes pronos » puis « Valider mes pronos » la refait d’après tes pourcentages.</p>`:''}<p><b>✓ Vos deux pronos sont validés et verrouillés, et dévoilés.</b> Faites la grille commune (onglet Pronos, colonne verte) ou générez vos grilles en commun (onglet « Pourcent. »). Besoin de changer quelque chose ? « Modifier mes pronos » les déverrouille : les deux grilles perso redeviennent secrètes jusqu’à ce que tu revalides (la grille commune et les grilles déjà faites ne bougent pas).</p><button data-act="unvalid">Modifier mes pronos</button></div>`;
+  const ec=ecartPct(g),ecTxt=ec.length?`<p class="warn"><b>Ta grille validée ne suit pas tes pourcentages sur ${ec.length} match${ec.length>1?'s':''}</b> : ${ec.slice(0,4).map(x=>`match ${x.i+1} (${esc(x.m.d)} – ${esc(x.m.e)}) : ${x.c} au lieu de ${x.v}`).join(' ; ')}${ec.length>4?'…':''}. Touche « Modifier mes pronos » puis « Valider mes pronos » : elle sera refaite d’après tes pourcentages.</p>`:'';
+  if(vm)return`<div class="val">${ecTxt}<p><b>✓ Tes pronos sont validés et verrouillés</b> (tes cases et tes pourcentages sont enregistrés). ${vo?'':`${pname(o)} n’a pas encore validé les siens : tout se dévoile quand il le fera.`}</p><button data-act="unvalid">Modifier mes pronos</button></div>`;
+  const pc=methodeDe(g,moi)==='pct',c=pronoAValider(g),manque=c.filter(v=>!v).length,bad=!pc&&me.full&&!me.legal;
+  return`<div class="val">${choixMethode(g)}<p>${vo?`<b>${pname(o)} a validé ses pronos.</b> `:''}${pc?`Tu fais tes pronos <b>avec des pourcentages</b> (onglet « Pourcent. ») : ta grille sera le signe qui a le plus de % sur chaque match (deux signes à égalité = un double).`:`Tu fais tes pronos <b>en cochant les cases</b> de ta colonne.`} Puis valide : tout sera verrouillé et ${pname(o)} ne verra ta grille qu’une fois la sienne validée.${bad?` <span class="warn">Attention : ${multTxt(me)}, la FDJ refuse cette grille.</span>`:''}</p><button class="go" data-act="valid" ${manque?'disabled':''}>${manque?`Encore ${manque} match${manque>1?'s':''} à remplir${pc?' (pourcentages)':''}`:'Valider mes pronos'}</button></div>`;
 }
 const IC={
   pronos:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
@@ -604,7 +622,13 @@ const pct1=x=>{if(!x||SG.every(s=>vide(x[s])))return null;const v=SG.map(s=>Math
    cases de l'onglet Pronos (1 signe = 100 %, 2 signes = 50/50, 3 signes = 1/3 chacun). Les cases de l'autre ne sont lisibles
    qu'une fois les deux pronos validés (secret) : avant, seuls ses pourcentages comptent. */
 const pctCases=v=>v?{...Object.fromEntries(SG.map(s=>[s,v.includes(s)?1/v.length:0])),cases:true}:null;
-function ppJoueur(g,k){const A=ppDe(g.id,k),c=picks(g.id,k);return Array.from({length:nOf(g)},(_,i)=>pct1(A&&A[i])||pctCases(c&&c[i]))}
+/* 01/01/2027, l'utilisateur : « ça ne doit pas être possible d'avoir les deux : soit on fait les pourcentages, soit on coche les
+   cases ». Chacun choisit sa méthode pour chaque Loto (flash/{gid}_{NOM}.methode = 'pct' | 'cases' ; sans choix enregistré :
+   'pct' s'il a mis des pourcentages, sinon 'cases'). En « pourcentages », sa grille perso = le ou les favoris de chaque match
+   (calculée à la validation, cases pas cliquables) ; en « cases », ses pourcentages ne servent pas (gardés, pas effacés). */
+const methodeDe=(g,k)=>{const d=S.f[g.id+'_'+k];if(d&&(d.methode==='pct'||d.methode==='cases'))return d.methode;if(ppSaisis(ppDe(g.id,k)))return'pct';const c=k===moi||revealed(g.id)?picks(g.id,k):null;return c&&c.some(Boolean)?'cases':''}; // '' = rien rempli : la 1re case ou le 1er % choisit
+const poserMethode=(gid,m)=>{const key=gid+'_'+moi;if(S.f[key]&&S.f[key].methode)return;const d={...(S.f[key]||{g:gid,j:moi,lignes:[]}),methode:m};S.f[key]=d;save('flash/'+key,d)};
+function ppJoueur(g,k){const A=ppDe(g.id,k),c=picks(g.id,k),m=methodeDe(g,k);return Array.from({length:nOf(g)},(_,i)=>m==='pct'?pct1(A&&A[i]):pctCases(c&&c[i]))}
 const nbJoueur=(g,k)=>ppJoueur(g,k).filter(Boolean).length;
 const ppMoi=g=>ppJoueur(g,moi).map(x=>x||{'1':1/3,N:1/3,'2':1/3});
 function ppCommun(g){const A=ppJoueur(g,'TANI'),B=ppJoueur(g,'JULIEN');
@@ -724,12 +748,13 @@ function viewPct(g){
   ppTr=Math.min(ppTr,maxTr(f));ppDb=Math.min(ppDb,maxDb(f,ppTr));
   const cout=Math.pow(2,ppDb)*Math.pow(3,ppTr)*prix,nb=Math.max(0,Math.floor(num(ppNb)||0));
   const rows=ppD.map((x,i)=>{const m=M[i]||{},t=SG.reduce((a,s)=>a+(+x[s]||0),0),vd=SG.every(s=>vide(x[s]));
-    return`<div class="ppr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}</span>${SG.map(s=>`<label>${s}<input id="pp${i}_${s}" data-pp="${i}" data-s="${s}" inputmode="numeric" value="${esc(x[s])}" aria-label="Match ${i+1}, ${s} en %"${vm?' disabled':''}></label>`).join('')}<span class="ppt${vd||Math.round(t)===100?'':' warn'}">${vd?'–':Math.round(t)+' %'}</span></div>`}).join('');
+    return`<div class="ppr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}</span>${SG.map(s=>`<label>${s}<input id="pp${i}_${s}" data-pp="${i}" data-s="${s}" inputmode="numeric" value="${esc(x[s])}" aria-label="Match ${i+1}, ${s} en %"${vm||methodeDe(g,moi)==='cases'?' disabled':''}></label>`).join('')}<span class="ppt${vd||Math.round(t)===100?'':' warn'}">${vd?'–':Math.round(t)+' %'}</span></div>`}).join('');
   const c1=`<div class="card pct" style="margin-top:12px"><h2><i class="et">1</i>Mes pourcentages</h2>
     <p class="sub">Pour chaque match, ta chance (en %) de 1, N et 2 — ou bien coche tes cases dans l’onglet Pronos, au choix. Enregistrés tout seuls, ${pname(o)} voit tes pourcentages. Un match laissé vide = 1 chance sur 3 ; un total différent de 100 % est ramené à 100 %.</p>
     ${valBar(g)}
-    <div class="ppl${vm?' verrou':''}">${rows}</div>
-    ${vm?'':`<div class="row"><button data-act="ppestim">Remplir avec l’estimation de l’appli</button>${ppSaisis(ppD)?'<button data-act="ppreset">Tout effacer</button>':''}</div>`}
+    ${methodeDe(g,moi)==='cases'&&!vm?'<p class="pre">Tu fais tes pronos <b>en cochant les cases</b> : tes pourcentages ne comptent pas. Pour faire tes pronos avec des pourcentages, choisis « Avec des pourcentages » ci-dessus.</p>':''}
+    <div class="ppl${vm||methodeDe(g,moi)==='cases'?' verrou':''}">${rows}</div>
+    ${vm||methodeDe(g,moi)==='cases'?'':`<div class="row"><button data-act="ppestim">Remplir avec l’estimation de l’appli</button>${ppSaisis(ppD)?'<button data-act="ppreset">Tout effacer</button>':''}</div>`}
     <p class="leg">Estimation de l’appli : ${srcEstim(g)}.</p></div>`;
   const dq=x=>SG.map(s=>pc(x[s])).join('/')+(x.cases?' (cases)':''),qui=x=>x.t&&x.j?`Tani ${dq(x.t)} · Julien ${dq(x.j)}`:x.t?'Tani seul':x.j?'Julien seul':'personne : 1 chance sur 3';
   const crow=C.map((x,i)=>{const m=M[i]||{};return`<div class="cpr"><span class="ppm"><b>${i+1}.</b> ${esc(m.d)} – ${esc(m.e)}<small>${qui(x)}</small></span>${SG.map(s=>`<span class="cpv"><i>${s}</i>${pc(x[s])} %</span>`).join('')}</div>`}).join('');
@@ -969,8 +994,14 @@ const num=v=>{const n=parseFloat(String(v).replace(',','.').replace(/\s/g,''));r
    (règles Firebase inchangées). Les pourcentages sont verrouillés aussi (dans l'appli). « Modifier » = annuler sa validation,
    possible tant que l'autre n'a pas validé (une fois les deux validés, les grilles sont dévoilées : plus de modification). */
 const favoris=x=>{const v=SG.map(s=>+x[s]||0),m=Math.max(...v);return m>0?SG.filter((s,i)=>v[i]===m).join(''):''};
-function pronoAValider(g){const c=(picks(g.id,moi)||Array(nOf(g)).fill('')).slice(),A=ppDe(g.id,moi);
-  for(let i=0;i<c.length;i++)if(!c[i]){const x=pct1(A&&A[i]);if(x)c[i]=favoris(x)}return c}
+function pronoAValider(g){const A=ppDe(g.id,moi);
+  if(methodeDe(g,moi)==='pct')return Array.from({length:nOf(g)},(_,i)=>{const x=pct1(A&&A[i]);return x?favoris(x):''});
+  return(picks(g.id,moi)||Array(nOf(g)).fill('')).slice()}
+// grille validée qui ne suit pas les pourcentages (validée avant le 01/01/2027, ou cases cochées en plus des %)
+function ecartPct(g){if(methodeDe(g,moi)!=='pct'||!validated(g.id,moi))return[];const c=picks(g.id,moi)||[],f=pronoAValider(g),M=Array.isArray(g.matchs)?g.matchs:[];
+  return f.map((v,i)=>v&&c[i]&&v!==c[i]?{i,c:c[i],v,m:M[i]||{}}:null).filter(Boolean)}
+function choixMethode(g){const m=methodeDe(g,moi),vm=validated(g.id,moi);
+  return`<div class="meth"><span>Mes pronos sur ce Loto :</span><div class="sw">${[['cases','En cochant les cases'],['pct','Avec des pourcentages']].map(([k,l])=>`<button data-meth="${k}" aria-pressed="${m===k}"${vm?' disabled':''}>${l}</button>`).join('')}</div>${vm?'<small>(validés : « Modifier mes pronos » pour changer)</small>':''}</div>`}
 async function valider(){
   const g={id:sel,...S.g[sel]};if(validated(sel,moi))return;const c=pronoAValider(g);if(c.some(v=>!v))return;
   const av=picks(sel,moi)||[];if(c.some((v,i)=>v!==av[i]))setPick(moi,c);
@@ -1014,7 +1045,7 @@ document.addEventListener('click',e=>{
     if(k==='fnon'){etatFlash(id,'nonjoue');return}
     if(k==='fann'){etatFlash(id,'brouillon');return}
     return}
-  if(ds.pick!==undefined&&sel){const k=ds.k;if(k===moi&&validated(sel,moi))return;if(k!==moi&&!(k==='COMMUNE'&&revealed(sel)))return;
+  if(ds.pick!==undefined&&sel){const k=ds.k;if(k===moi&&(validated(sel,moi)||methodeDe(G(sel),moi)==='pct'))return;if(k===moi)poserMethode(sel,'cases');if(k!==moi&&!(k==='COMMUNE'&&revealed(sel)))return;
     const i=+ds.pick,c=picks(sel,k);if(!c)return;let v=c[i];v=v.includes(ds.s)?v.replace(ds.s,''):v+ds.s;c[i]=SG.filter(x=>v.includes(x)).join('');setPick(k,c);return}
   if(ds.copy&&sel&&revealed(sel)){const c=picks(sel,ds.copy);if(c)setPick('COMMUNE',c);return}
   if(ds.res!==undefined&&sel){const i=+ds.res,res=resOf(G(sel));res[i]=res[i]===ds.s?'':ds.s;setGrid(sel,{res});return}
@@ -1023,6 +1054,8 @@ document.addEventListener('click',e=>{
   if((ds.fl!==undefined||ds.flp||ds.fldel!==undefined)&&sel&&flashJoue(sel,moi))return;
   if(ds.fl!==undefined&&sel){const li=+ds.fl,i=+ds.cell;flEdit=flEdit&&flEdit.li===li&&flEdit.i===i?null:{li,i};render();return}
   if(ds.flp&&sel&&flEdit){const L=flashOf(sel,moi).lignes,l=L[flEdit.li];if(!l)return;let v=l[flEdit.i];v=v.includes(ds.flp)?v.replace(ds.flp,''):v+ds.flp;l[flEdit.i]=SG.filter(x=>v.includes(x)).join('');setFlash(L);return}
+  if(ds.meth&&sel&&!validated(sel,moi)){const key=sel+'_'+moi,d={...(S.f[key]||{g:sel,j:moi,lignes:[]}),methode:ds.meth};S.f[key]=d;save('flash/'+key,d);ppRes=null;
+    flash(ds.meth==='pct'?'Tes pronos : avec des pourcentages (onglet « Pourcent. »). Tes cases cochées ne comptent plus.':'Tes pronos : en cochant les cases. Tes pourcentages ne comptent plus (ils restent enregistrés).');render();return}
   if(ds.ensdel!==undefined&&sel){const g=G(sel),E=ensOf(g),etait=played(g);E.splice(+ds.ensdel,1);setEns(sel,E.map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})})),etait,'suppression d’une grille');flash('Grille supprimée des grilles jouées ensemble.'+(etait?' À re-marquer jouées dans « À jouer ».':''));return}
   if(ds.fldel!==undefined&&sel){const F=flashOf(sel,moi);F.lignes.splice(+ds.fldel,1);F.info.splice(+ds.fldel,1);flEdit=null;setFlash(F.lignes,undefined,F.info);return}
   if(ds.app){const k=ds.app;if(!APP.some(x=>x[0]===k))return;if(ds.v&&ds.v!=='auto')sv(k,ds.v);else{try{localStorage.removeItem(k)}catch(e){}}appliquerApparence();render();return}
@@ -1113,7 +1146,7 @@ document.addEventListener('change',e=>{const t=e.target;
     if(t.dataset.pf==='suite'){if(v===0){flash('Au moins 1.');render();return}ppF.suite=v;ppRes=null;render();return}
     const x=ppF[t.dataset.pf];x[t.dataset.b]=v;if(x.min!==''&&x.max!==''&&+x.min>+x.max)flash('Le minimum est plus grand que le maximum : aucune grille possible.');
     const mins=SG.reduce((a,s)=>a+(+ppF[s].min||0),0);if(mins>n)flash('Les minimums dépassent '+n+' matchs : aucune grille possible.');ppRes=null;render();return}
-  if(t.dataset&&t.dataset.pp!==undefined&&sel&&ppD){if(validated(sel,moi)){render();return}const v=t.value.trim()===''?'':num(t.value);if(v===null||v>100){flash('Pourcentage entre 0 et 100.');render();return}
+  if(t.dataset&&t.dataset.pp!==undefined&&sel&&ppD){if(validated(sel,moi)||methodeDe(G(sel),moi)==='cases'){render();return}if(t.value.trim()!=='')poserMethode(sel,'pct');const v=t.value.trim()===''?'':num(t.value);if(v===null||v>100){flash('Pourcentage entre 0 et 100.');render();return}
     ppD[+t.dataset.pp][t.dataset.s]=v;ppRes=null;const key=sel+'_'+moi,pp=ppD.map(x=>({...x})),d={...(S.f[key]||{g:sel,j:moi,lignes:[]}),pp};
     if(!ppSaisis(ppD))delete d.pp;S.f[key]=d;save('flash/'+key,S.f[key]);render();return} // document entier : ne pas écraser des lignes pas encore envoyées
   if(!sel||!S.g[sel])return;
