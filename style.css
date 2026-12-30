@@ -378,3 +378,7 @@ a.btn.go{background:var(--co);color:#fff}
 .rsr{display:grid;grid-template-columns:24px 1fr auto;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
 .rsr .tj-m span{display:block;line-height:1.25}.rsr .tj-m span+span{color:var(--mut)}
 .rsr .bx{display:flex;gap:4px}
+
+/* 01/01/2027 : Bilans, totaux en haut */
+.card.tot .tk3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.card.tot .k strong{font-size:clamp(24px,6vw,34px)}

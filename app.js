@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2027-01-01.1';
+const VERSION='2027-01-01.2';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -898,15 +898,20 @@ let CUM=[];
 function viewRap(){
   const gs=enRapports(),fin=gs.filter(g=>resOf(g).every(Boolean));
   const sp={TANI:0,JULIEN:0},spF={TANI:0,JULIEN:0},gaF={TANI:0,JULIEN:0},nF={TANI:0,JULIEN:0};let spC=0,gaC=0,cum=0;CUM=[];
-  gs.forEach(g=>{let d=0,any=false;const c=stats(g,'COMMUNE');
-    if(played(g)){any=true;spC+=c.mise;d-=c.mise;if(g.payeur==='TANI')sp.TANI+=c.mise;else if(g.payeur==='JULIEN')sp.JULIEN+=c.mise;else{sp.TANI+=c.mise/2;sp.JULIEN+=c.mise/2}if(c.done){gaC+=c.gain;d+=c.gain}}
+  // 01/01/2027 : « on a fait un jeu à 32 € et le bilan dit 0 € » → la partie commune compte TOUTES les grilles jouées ensemble
+  // (grille commune + grilles ajoutées), comme compteGrille, dès qu'elles sont marquées jouées dans « À jouer ».
+  gs.forEach(g=>{let d=0,any=false;
+    if(played(g)){any=true;const T=ensTout(g),m=T.reduce((a,x)=>a+x.s.mise,0),ga=T.reduce((a,x)=>a+(x.s.done?x.s.gain:0),0);spC+=m;d-=m;gaC+=ga;d+=ga;
+      if(g.payeur==='TANI')sp.TANI+=m;else if(g.payeur==='JULIEN')sp.JULIEN+=m;else{sp.TANI+=m/2;sp.JULIEN+=m/2}}
     ME.forEach(p=>{const f=fstats(g,p.k);if(f.n&&f.joue){any=true;nF[p.k]+=f.n;spF[p.k]+=f.mise;d-=f.mise;if(f.done){gaF[p.k]+=f.gain;d+=f.gain}}});
     if(any){cum+=d;CUM.push({l:(g.numero?'n°'+g.numero:fdate(g.date)),v:cum})}});
   const tot=spC+spF.TANI+spF.JULIEN,gain=gaC+gaF.TANI+gaF.JULIEN,bil=gain-tot,pay={TANI:sp.TANI+spF.TANI,JULIEN:sp.JULIEN+spF.JULIEN},mx=Math.max(pay.TANI,pay.JULIEN,1);
   const title=CUM.length?`${sgn(bil)} au total sur ${CUM.length} grille${CUM.length>1?'s':''}`:'Rien de joué pour l’instant';
-  const brk=[['Grille commune',spC,gaC],['Flash de Tani',spF.TANI,gaF.TANI],['Flash de Julien',spF.JULIEN,gaF.JULIEN]];
-  const hero=`<div class="card hero"><div><p class="sub" style="margin:0 0 6px">Ensemble : gains et pertes partagés · commune et flash</p><h2 style="font-size:clamp(32px,5vw,48px)" class="${CUM.length?(bil>=0?'pos':'neg'):''}">${title}</h2>
-    <div class="kp"><div class="k"><span>Dépensé au total</span><strong>${eur(tot)}</strong></div><div class="k"><span>Gagné au total</span><strong>${eur(gain)}</strong></div></div>
+  const brk=[['Grilles jouées ensemble',spC,gaC],['Flash de Tani',spF.TANI,gaF.TANI],['Flash de Julien',spF.JULIEN,gaF.JULIEN]];
+  const haut=`<div class="card tot"><p class="sub" style="margin:0 0 8px">Tout ce que vous avez joué à la FDJ (grilles jouées ensemble et flash, dès qu’ils sont marqués joués dans « À jouer »)</p>
+    <div class="kp tk3"><div class="k"><span>Misé au total</span><strong>${eur(tot)}</strong></div><div class="k"><span>Gagné au total</span><strong>${eur(gain)}</strong></div><div class="k"><span>Bilan</span><strong class="${tot||gain?(bil>=0?'pos':'neg'):''}">${tot||gain?sgn(bil):'–'}</strong></div></div>
+    ${CUM.length?`<p class="leg" style="margin:8px 0 0">${CUM.length} Loto${CUM.length>1?'s':''} joué${CUM.length>1?'s':''}. Les gains d’un Loto comptent quand tous ses résultats sont là.</p>`:''}</div>`;
+  const hero=`<div class="card hero"><div><p class="sub" style="margin:0 0 6px">Ensemble : gains et pertes partagés</p><h2 style="font-size:clamp(28px,4vw,40px)" class="${CUM.length?(bil>=0?'pos':'neg'):''}">${title}</h2>
     <h3 style="font-size:20px;margin-top:18px">Mises de chacun</h3><p class="sub" style="margin:0 0 6px">${equiTxt(equilibre())}</p><div class="bars">${ME.map(p=>`<div class="bar" style="--x:${p.c}"><span>${p.n}</span><span class="tk"><i style="width:${(pay[p.k]/mx*100).toFixed(1)}%"></i></span><span>${eur(pay[p.k])}</span></div>`).join('')}</div>
     <p class="sub">Dont flash : Tani ${eur(spF.TANI)}, Julien ${eur(spF.JULIEN)}. « Moitié chacun » compte pour moitié à chacun.</p>
     <div class="scroll"><table style="margin-top:8px"><thead><tr><th>Poste</th><th>Dépensé</th><th>Gagné</th><th>Bilan</th></tr></thead><tbody>${brk.map(([n,s,g])=>`<tr><td>${n}</td><td>${eur(s)}</td><td>${eur(g)}</td><td class="${g-s>=0?'pos':'neg'}">${s||g?sgn(g-s):'–'}</td></tr>`).join('')}</tbody></table></div></div>
@@ -924,12 +929,12 @@ function viewRap(){
     <div><span>Sa grille aurait coûté</span><b>${eur(mi)}</b></div><div><span>Et rapporté</span><b class="${ga-mi>=0?'pos':'neg'}">${eur(ga)}</b></div>`:''}
     <div><span>Lignes flash jouées</span><b>${nF[p.k]}</b></div><div><span>Meilleure ligne flash</span><b>${fb?fb.h+' bons sur '+fb.n:'–'}</b>${fb?`<small>${gname(fb.g)}</small>`:''}</div>
     <div><span>Flash : dépensé</span><b>${eur(spF[p.k])}</b></div><div><span>Flash : gagné</span><b class="${gaF[p.k]-spF[p.k]>=0?'pos':'neg'}">${eur(gaF[p.k])}</b></div>
-    <div><span>Part de la commune payée</span><b>${eur(sp[p.k])}</b></div><div><span>A payé au total</span><b>${eur(pay[p.k])}</b></div></div>
+    <div><span>Part des grilles jouées ensemble payée</span><b>${eur(sp[p.k])}</b></div><div><span>A payé au total</span><b>${eur(pay[p.k])}</b></div></div>
     <p class="sub">« Meilleur résultat de ses pronos » : sur toutes les grilles terminées, le plus grand nombre de matchs qu’il a trouvés avec sa grille perso (celle qu’il remplit avant la grille commune), jouée ou non. Ex. « 7 bons sur 8 » = 7 matchs justes sur 8. « Meilleure ligne flash » : pareil, pour sa meilleure ligne de Loto Flash jouée.${L.length?' « Aurait rapporté » : gains de sa grille perso si elle avait été jouée.':''}</p></div>`}).join('');
   const tab=fin.length?`<div class="scroll"><table><thead><tr><th>Grille</th><th>Tani</th><th>Julien</th><th>Commune</th><th>Flash T / J</th><th>Dépensé</th><th>Gagné</th><th>Bilan</th></tr></thead><tbody>${fin.slice().reverse().map(g=>{const t=stats(g,'TANI'),j=stats(g,'JULIEN'),c=stats(g,'COMMUNE'),pj=played(g),ft=fstats(g,'TANI'),fj=fstats(g,'JULIEN'),m=Math.max(t.done?t.hits:-1,j.done?j.hits:-1);
-    const cel=(x,col)=>x.done?`<span style="color:${col};font-weight:${x.hits===m?700:400}">${x.hits}/${x.n}</span>`:'–';const fm=f=>f.joue?f.mise:0,fg=f=>f.joue?f.gain:0,s=(pj?c.mise:0)+fm(ft)+fm(fj),ga=(pj&&c.done?c.gain:0)+fg(ft)+fg(fj);
+    const cel=(x,col)=>x.done?`<span style="color:${col};font-weight:${x.hits===m?700:400}">${x.hits}/${x.n}</span>`:'–';const X=compteGrille(g),s=X.mise,ga=X.gain;
     return`<tr><td>${gname(g)} · ${fdate(g.date)}</td><td>${cel(t,'var(--t)')}</td><td>${cel(j,'var(--j)')}</td><td>${c.done?c.hits+'/'+c.n:'–'}</td><td>${ft.n?ft.best:'–'} / ${fj.n?fj.best:'–'}</td><td>${eur(s)}</td><td>${eur(ga)}</td><td class="${ga-s>=0?'pos':'neg'}">${s||ga?sgn(ga-s):'–'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Aucune grille terminée.</p>';
-  return bandeauApercu()+hero+viewSaison()+`<div class="two">${per}</div><div class="card" style="margin-top:16px"><h2 style="font-size:28px;margin-bottom:8px">Grille par grille</h2>${tab}</div>`;
+  return bandeauApercu()+haut+hero+viewSaison()+`<div class="two">${per}</div><div class="card" style="margin-top:16px"><h2 style="font-size:28px;margin-bottom:8px">Grille par grille</h2>${tab}</div>`;
 }
 function viewSaison(){
   const k=saisonDe(today()),b=bilanSaison(k),lim=limiteSaison(),pc=lim?Math.min(100,b.mise/lim*100):0;

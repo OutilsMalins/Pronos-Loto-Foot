@@ -365,6 +365,10 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   const rap = await page.locator('#app').innerText();
   check(/Ensemble : gains et pertes partagés/.test(rap) && /Tani a misé .* de moins : à lui de payer les prochains/.test(rap), 'Rapports : gains en commun, et « à Tani de payer » (il a moins misé)');
   check(/Saison 2026–2027|Saison 20\d\d–20\d\d/.test(rap), 'carte de la saison');
+  const tot = await page.evaluate(() => { const e = window.__prono.equilibre(); return e.t.TANI + e.t.JULIEN; });
+  const miseTot = (/Misé au total\s*([\d\s ,]+ €)/.exec(rap) || [])[1] || '';
+  check(/^Bilans|Tout ce que vous avez joué/.test(rap.replace(/^Mode APERÇU[^\n]*\n/, '')) || rap.indexOf('Misé au total') < rap.indexOf('Mises de chacun'), 'Bilans : « Misé au total / Gagné au total / Bilan » tout en haut');
+  check(miseTot && parseFloat(miseTot.replace(/\s| /g, '').replace(',', '.')) === Math.round(tot * 100) / 100 && /Grilles jouées ensemble/.test(rap), 'Bilans : misé au total (' + miseTot + ') = tout ce que Tani et Julien ont payé (grilles jouées ensemble comprises, ' + tot + ' €)');
   await page.fill('#lim', '5'); await page.locator('#lim').blur(); await wait(400);
   check(/Limite dépassée de/.test(await page.locator('#app').innerText()), 'limite de 5 € : dépassée, affichée');
   check(await page.locator('#app [data-act=secours]').count() === 0, 'copie de secours plus dans Rapports (déplacée dans Paramètres)');
