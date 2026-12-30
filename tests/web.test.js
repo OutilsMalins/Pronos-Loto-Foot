@@ -103,10 +103,10 @@ async function jusqua(fn, ms) { const t = Date.now(); while (Date.now() - t < (m
   await t.click('[data-vue=flash]');
   await t.click('[data-act=fladd]');
   for (let i = 0; i < 8; i++) { await t.click('[data-flp="N"]'); await t.click('[data-act=flnext]'); }
-  verif('Julien voit la ligne flash de Tani', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.lignes.length === 1 && f.lignes[0].c[7] === 'N'; }));
+  verif('Loto Flash à deux : Julien voit la ligne ajoutée par Tani (dans la grille)', await jusqua(async () => { const f = ((await S(j)).g[G] || {}).flashC; return f && f.lignes.length === 1 && f.lignes[0].c[7] === 'N'; }));
   await t.evaluate(() => { location.hash = '#ajouer'; });
-  await t.locator(`[data-aj=fjoue][data-g="${G}"]`).click();
-  verif('Tani marque ses flash joués (onglet À jouer) : accepté par la base, Julien le voit', await jusqua(async () => { const f = (await S(j)).f[G + '_TANI']; return f && f.etat === 'joue' && f.joueLe > 0; }));
+  await t.locator(`[data-aj=fjoue][data-g="${G}"][data-v=PARTAGE]`).click();
+  verif('Tani marque les Loto Flash joués, moitié chacun (onglet À jouer) : accepté par la base, Julien le voit', await jusqua(async () => { const f = ((await S(j)).g[G] || {}).flashC; return f && f.etat === 'joue' && f.payeur === 'PARTAGE' && f.joueLe > 0; }));
   await t.screenshot({ path: path.join(__dirname, 'captures', 'web-tani.png'), fullPage: true }).catch(() => {});
 
   console.log('— Rechargement : les données restent');
