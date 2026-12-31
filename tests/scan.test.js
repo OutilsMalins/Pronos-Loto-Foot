@@ -69,8 +69,9 @@ ${matchs.map((m, i) => `<div>${i + 1} ${m.d} / ${m.e} ${COL.map(c => CASE[c[i]])
     if (rot) { await page.click('[data-act=scanno]'); continue; }
     // une case corrigée à la main avant d'enregistrer
     await page.selectOption('select[data-scl="2"][data-sci="6"]', '12');
-    await page.click('[data-act=scanok]'); await page.waitForTimeout(500);
-    const F = (await S()).f[gid + '_' + (await page.evaluate(() => window.__prono.moi))];
+    await page.click('[data-act=scanok][data-v=JULIEN]'); await page.waitForTimeout(500);
+    const F = ((await S()).g[gid] || {}).flashC; // Loto Flash à deux (01/01/2027)
+    check(F && F.etat === 'joue' && F.payeur === 'JULIEN', 'ticket déjà joué : enregistré comme joué, payé par Julien');
     const att = COL.map((c, j) => (j === 2 ? c.slice(0, 6).concat('12') : c).join(''));
     check(F && F.lignes.length === 3 && F.lignes.every((l, j) => l.c.join('') === att[j] && l.mode === 'pmu'), 'les 3 lignes enregistrées dans les flash (avec la correction), marquées « PMU »');
     check(await page.locator('.fl8 .md').filter({ hasText: 'PMU' }).count() === 3, 'lignes affichées « PMU (ticket scanné) »');

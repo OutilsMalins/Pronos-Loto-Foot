@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2027-01-01.3';
+const VERSION='2027-01-01.4';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -278,6 +278,9 @@ function grillesTicket(t){
 const OCR=Object.assign({script:'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js',workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js',
   corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0',langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'},window.__PRONO_OCR||{});
 let scan=null;
+// Bouton « Scanner un ticket du PMU » (01/01/2027, l'utilisateur : « tu as enlevé le fait de pouvoir scanner un ticket pour ajouter un loto
+// fait sans l'appli ») : dans Préparer, Mes jeux et l'onglet Loto Flash ; la grille est reconnue par les noms des équipes.
+const scanBtn=(txt,go)=>`<label class="scanbtn${go?' go':''}">${txt||'Scanner un ticket du PMU'}<input type="file" class="scanIn" accept="image/*" hidden></label>`;
 // Photo → toile tournée de rot degrés, réduite à 2016 px de large au plus ; v : couleur | gris | grand | nb
 function variante(img,rot,v){
   const W0=img.naturalWidth||img.width,H0=img.naturalHeight||img.height,k=Math.min(1,2016/Math.max(W0,H0))*(v==='grand'?1.5:1);
@@ -330,7 +333,10 @@ function viewScan(){
   <div class="fx">${scan.lignes.map((c,j)=>`<div class="fl8"><span class="k">${j+1}</span>${c.map((v,i)=>`<select class="scc${scan.doutes[j][i]?' doute':''}" data-scl="${j}" data-sci="${i}" aria-label="Ligne ${j+1}, match ${i+1}">${VALS.map(x=>`<option value="${x}"${x===v?' selected':''}>${x?sig(x):'?'}</option>`).join('')}</select>`).join('')}<span class="sc">${L[j].full?eur(L[j].mise):''}</span>${L[j].full&&!L[j].legal?`<span class="warn">${multTxt(L[j])} : la FDJ refuse cette ligne.</span>`:''}</div>`).join('')}</div>
   <p class="sub" style="margin-top:10px">Mise : <b>${eur(L.reduce((a,x)=>a+x.mise,0))}</b> (${eur(prix)} la combinaison). Elle doit être égale au « montant total » imprimé sur le ticket.</p>
   ${deja?`<p class="warn">${deja} de ces lignes sont déjà dans vos Loto Flash de cette grille (ticket déjà scanné ?).</p>`:''}
-  <div class="row"><button class="go" data-act="scanok"${!g||vides?' disabled':''}>${!g?'Choisis la grille':vides?'Complète les cases « ? »':'Enregistrer dans les Loto Flash'}</button><button data-act="scanno">Annuler</button></div></div>`;
+  ${g&&!vides&&F&&!F.lignes.length?`<p class="leg" style="margin:10px 0 6px">Ticket déjà joué ? Enregistre-le comme <b>joué</b>, payé par :</p>
+  <div class="row" style="margin-top:0">${PAY.filter(([k])=>k).map(([k,l])=>`<button class="go" data-act="scanok" data-v="${k}">${l}</button>`).join('')}</div>`:''}
+  <div class="row"><button class="${g&&!vides&&F&&!F.lignes.length?'':'go'}" data-act="scanok"${!g||vides?' disabled':''}>${!g?'Choisis la grille':vides?'Complète les cases « ? »':g&&F&&!F.lignes.length?'Enregistrer sans marquer joué':'Enregistrer dans les Loto Flash'}</button><button data-act="scanno">Annuler</button></div>
+  ${g&&F&&F.lignes.length?'<p class="leg">Cette grille a déjà des Loto Flash : les lignes du ticket s’y ajoutent, puis marquez le tout joué dans « À jouer » (avec qui a payé).</p>':''}</div>`;
 }
 const chance=pr=>pr>0?(pr>=0.5?'1 sur 2':'1 sur '+Math.round(1/pr).toLocaleString('fr-FR')):'';
 
@@ -427,11 +433,12 @@ function viewBul(){
 /* ---------- Mes jeux : ce qui est joué, résultats et gains ---------- */
 function viewJeux(){
   const gs=mesGrilles().filter(enJeux);choisirSel(gs,'selJ',null);
-  if(!gs.length)return bandeauApercu()+`<div class="card"><h2>Mes jeux</h2><p class="empty">Rien de joué pour l’instant. Prépare une grille, puis dis dans « À jouer » ce que tu as joué au PMU : elle arrive ici, avec ses résultats et ses gains.</p></div>`;
+  const tk=`<div class="row" style="margin:0 0 12px">${scanBtn('Ajouter un ticket joué sans l’appli (scanner)')}</div>`;
+  if(!gs.length)return bandeauApercu()+viewScan()+`<div class="card"><h2>Mes jeux</h2><p class="empty">Rien de joué pour l’instant. Prépare une grille, puis dis dans « À jouer » ce que tu as joué au PMU : elle arrive ici, avec ses résultats et ses gains.</p>${tk}</div>`;
   const rail=`<div class="rail">${gs.slice().reverse().map(g=>{const n=nOf(g),r=resOf(g).filter(Boolean).length,x=compteGrille(g);
     const st=r===n?(x.gain-x.mise>=0?'+':'−')+eur(Math.abs(x.gain-x.mise)):r?r+'/'+n+' résultats':passee(g)?'en attente des résultats':'pas encore clôturée';
     return`<button class="gc f-${fk(g)}" data-sel="${esc(g.id)}" aria-current="${g.id===sel}"><b>LF${fk(g).slice(2)} ${g.numero?'n°'+esc(g.numero):'pré-liste'}</b><small>${fdate(g.date)} · ${st}</small></button>`}).join('')}</div>`;
-  return bandeauApercu()+rail+viewJeu({id:sel,...S.g[sel]});
+  return bandeauApercu()+viewScan()+tk+rail+viewJeu({id:sel,...S.g[sel]});
 }
 /* Mes jeux (01/01/2027, l'utilisateur : « dans Mes jeux, je veux toutes les grilles qu'on va payer à la FDJ : flash, grilles
    jouées ensemble, grilles de chacun de son côté, pour nous deux ») : seulement ce qui est marqué joué, avec les résultats, les
@@ -616,9 +623,10 @@ function viewFlash(g){
       const inf=f.F.info[li]||{},md=LIB[inf.mode];
       return`<div class="fl8"><span class="k">${li+1}</span>${cells}<span class="sc">${s.known?s.hits+'/'+s.known:''}${s.full&&s.comb>1?`<small>${eur(s.mise)}</small>`:''}</span>${md?`<span class="md">Flash ${md}${inf.pr?` · chance estimée d’avoir tout bon : ${chance(inf.pr)}`:''}</span>`:''}${ed?`<button class="x" data-fldel="${li}" aria-label="Supprimer la ligne ${li+1}">Suppr.</button>`:''}${s.full&&!s.legal?`<span class="warn">${multTxt(s)} : la FDJ refuse cette ligne.</span>`:''}${pick}</div>`}).join(''):'<p class="empty" style="padding:4px 0">Aucune ligne flash.</p>'}</div>
     ${valFlash(g,f)}${ed?`${passee(g)?'<p class="leg" style="margin:10px 0 0">Grille clôturée : plus de génération de grilles. Vous pouvez toujours ajouter vos lignes à la main ou scanner le ticket.</p>':''}
-    <div class="row" style="margin-top:10px"><label class="scanbtn">Scanner un ticket du PMU<input type="file" id="scanFile" accept="image/*" hidden></label><button data-act="fladd">+ Ligne à la main</button>${f.n>1&&peutRegrouper(f.F.lignes.map(c=>({c})),fOf(g))?'<button data-act="flreg">Regrouper les lignes</button>':''}<label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id).prix)}" style="width:80px"></label></div>`:''}</div>`};
+    <div class="row" style="margin-top:10px"><button data-act="fladd">+ Ligne à la main</button>${f.n>1&&peutRegrouper(f.F.lignes.map(c=>({c})),fOf(g))?'<button data-act="flreg">Regrouper les lignes</button>':''}<label style="flex-direction:row;display:flex;align-items:center;gap:8px">Prix d’une combinaison<input id="fp" inputmode="decimal" value="${esc(flashOf(g.id).prix)}" style="width:80px"></label></div>`:''}</div>`};
+  const scanL=route()==='jeux'?'':`<div class="row" style="margin-top:10px"><label class="scanbtn">Scanner un ticket du PMU<input type="file" id="scanFile" accept="image/*" hidden></label></div>${f0.joue?'<p class="leg" style="margin:4px 0 0">Les lignes d’un nouveau ticket s’ajoutent ; les flash repassent alors « pas joués » : à re-marquer dans « À jouer ».</p>':''}`;
   return`<div class="card" style="margin-top:16px"><div class="gh"><div><h2>Loto Flash</h2>${route()==='jeux'?'<p class="sub">Vos lignes et leurs résultats.</p>':`<p class="sub">Vos Loto Flash à deux, une seule liste pour vous deux (chacun peut ajouter ou modifier) : à la main, ou en scannant le ticket. Pour générer des grilles (au hasard ou selon vos pourcentages) : <button class="lien" data-vue="pct">onglet Pourcentages</button>.</p>`}</div></div>
-  ${f0.F.commun||!f0.n?'':`<p class="leg" style="margin:0 0 8px">Anciennes lignes de chacun, réunies ici. Elles comptent comme avant tant que vous n’y touchez pas ; à la première modification, elles deviennent vos flash à deux (à re-marquer jouées dans « À jouer »).</p>`}${col()}</div>`;
+  ${f0.F.commun||!f0.n?'':`<p class="leg" style="margin:0 0 8px">Anciennes lignes de chacun, réunies ici. Elles comptent comme avant tant que vous n’y touchez pas ; à la première modification, elles deviennent vos flash à deux (à re-marquer jouées dans « À jouer »).</p>`}${col()}${scanL}</div>`;
 }
 
 /* ---------- Grilles selon mes pourcentages (demande de l'utilisateur, 06/12/2026) ----------
@@ -838,10 +846,11 @@ function viewCat(){
       :`<button class="pbtn" data-sel="${esc(g.id)}">✓ ${passee(g)?'Ouvrir':'Continuer'} ${LF} · ${st}</button>`;
     return`<div class="card cat f-${fk(g)}${choisie?' choisie':''}"><h2>${gname(g)}</h2><p class="valid">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}${passee(g)?'Clôturée':'Validation avant'} ${fvalid(g)}</p>
     ${M.length?`<ol class="pm">${M.map((m,i)=>`<li${estL2(m.d)||estL2(m.e)?' class="l2"':''}><i>${i+1}</i><span class="d">${esc(m.d)}</span><span class="e">${esc(m.e)}</span></li>`).join('')}</ol>`:`<p class="sub">${n} matchs (liste pas encore connue).</p>`}${btn}</div>`};
+  const tick=`<div class="card"><h2>Un ticket joué sans l’appli ?</h2><p class="sub">Prends le ticket du PMU en photo : l’appli lit les lignes, retrouve la grille d’après les équipes, et tu l’enregistres comme jouée (avec qui a payé). La photo est lue dans le téléphone, rien n’est envoyé ailleurs.</p><div class="row">${scanBtn('Scanner un ticket du PMU',true)}</div><p class="leg">La grille doit être dans l’appli (grilles à venir ou clôturées depuis moins de ${GARDE_JOURS} jours) ; sinon ajoute-la d’abord à la main, ci-dessous.</p></div>`;
   const main=`<div class="card"><h2>Grille pas dans la liste ?</h2><p class="sub">Si la FDJ n’a pas pu être lue, ajoute la grille toi-même : formule, numéro, date et matchs dans l’ordre du bulletin.</p><div class="row"><button data-act="new">+ Ajouter une grille à la main</button></div></div>`;
-  return bandeauApercu()+etatGrilles()+rappels(mesGrilles().filter(enPrep))+`<div class="card"><h2>Préparer</h2><p class="sub">Les grilles Loto Foot proposées par la FDJ. Touche « Préparer » sous celle que vous jouez : elle est ajoutée pour Tani et pour Julien.</p>${etat}
+  return bandeauApercu()+viewScan()+etatGrilles()+rappels(mesGrilles().filter(enPrep))+`<div class="card"><h2>Préparer</h2><p class="sub">Les grilles Loto Foot proposées par la FDJ. Touche « Préparer » sous celle que vous jouez : elle est ajoutée pour Tani et pour Julien.</p>${etat}
   <div class="sw filt">${FILTRES.map(([k,l])=>`<button data-catf="${k}" aria-pressed="${catF===k}">${l}</button>`).join('')}</div>
-  <p class="leg">« Ligue 2 » : au moins la moitié des matchs avec un club de Ligue 2 (liste dans config.js). Les matchs de Ligue 2 sont en gras.</p></div>
+  <p class="leg">« Ligue 2 » : au moins la moitié des matchs avec un club de Ligue 2 (liste dans config.js). Les matchs de Ligue 2 sont en gras.</p></div>${tick}
   ${L.length?L.map(carte).join(''):`<div class="card"><p class="empty">${all.length?'Aucune grille avec ce filtre.':'Aucune grille à venir pour l’instant.'}</p></div>`}
   ${local&&(!all.some(g=>g.choisie===false)||!mesGrilles().length)?`<div class="card"><div class="row" style="margin-top:0">${mesGrilles().length?'':'<button data-act="exemple">Créer une grille d’exemple (fictive)</button>'}${all.some(g=>g.choisie===false)?'':'<button data-act="exemplescat">Créer des grilles d’exemple (fictives)</button>'}</div></div>`:''}
   ${main}
@@ -1081,8 +1090,12 @@ document.addEventListener('click',e=>{
   if(a==='scanno'){scan=null;render();return}
   if(a==='scanok'&&scan&&scan.etat==='verif'&&scan.gid&&S.g[scan.gid]){const id=scan.gid;if(scan.lignes.some(c=>c.some(v=>!v)))return;
     if(S.g[id].choisie===false)setGrid(id,{choisie:true});sel=id;sv('sel',id);creating=false;flEdit=null;vue='flash';sv('vue',vue);
-    const F=flashOf(id);scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
-    setFlash(F.lignes,undefined,F.info);flash(nb+' ligne'+(nb>1?'s':'')+' du ticket ajoutée'+(nb>1?'s':'')+' aux Loto Flash : vérifie, puis marquez-les joués dans « À jouer ».');window.scrollTo(0,0);return}
+    const F=flashOf(id),vide=!F.lignes.length;scan.lignes.forEach(c=>{F.lignes.push(c.slice());F.info.push({mode:'pmu'})});const nb=scan.lignes.length;scan=null;
+    setFlash(F.lignes,undefined,F.info);const pl=nb>1?'s':'';
+    if(vide&&ds.v){etatFlash(id,'joue',ds.v);if(flashJoue(id))flash(nb+' ligne'+pl+' du ticket enregistrée'+pl+', jouée'+pl+' et payée'+pl+' par '+payeurNom(ds.v)+' : comptée'+pl+' dans les Bilans.');
+      else flash(nb+' ligne'+pl+' enregistrée'+pl+', mais pas marquée'+pl+' jouée'+pl+' (ligne incomplète ou refusée par la FDJ) : vérifie dans Loto Flash.')}
+    else flash(nb+' ligne'+pl+' du ticket ajoutée'+pl+' aux Loto Flash : vérifie, puis marquez-les joués dans « À jouer ».');
+    if(location.hash!=='#grille')location.hash='#grille';window.scrollTo(0,0);render();return}
   if(a==='ensundo'&&ds.g&&S.g[ds.g]){const g=S.g[ds.g],H=histoEns(g).slice(),d=H.pop();if(!d)return;
     setGrid(ds.g,{ensemble:d.l||[],payeur:d.payeur||'',nonJouee:d.nonJouee?true:null,ensHisto:H});flash('Retour en arrière : '+((d.l||[]).length?(d.l.length+' grille'+(d.l.length>1?'s':'')+' remise'+(d.l.length>1?'s':'')):'plus aucune grille ajoutée')+'.');return}
   if(a==='ensvid'&&ds.g){ensVider=ds.g;render();return}
@@ -1148,7 +1161,7 @@ document.addEventListener('click',e=>{
     S.g[id]=doc;db.set('grilles/'+id,doc).catch(e=>flash(msgErr(e)));sel=id;sv('sel',id);creating=false;draft=null;render()}
 });
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.id==='scanFile'&&t.files&&t.files[0]){const f=t.files[0];t.value='';window.scrollTo(0,0);scanner(f);return}
+  if((t.id==='scanFile'||t.classList.contains('scanIn'))&&t.files&&t.files[0]){const f=t.files[0];t.value='';window.scrollTo(0,0);scanner(f);return}
   if(t.id==='scG'&&scan){scan.gid=t.value;render();return}
   if(t.dataset&&t.dataset.scl!==undefined&&scan&&scan.etat==='verif'){const j=+t.dataset.scl,i=+t.dataset.sci;scan.lignes[j][i]=t.value;scan.doutes[j][i]=false;render();return}
   if(t.dataset&&t.dataset.raz&&raz){if(t.checked)raz.sel.add(t.dataset.raz);else raz.sel.delete(t.dataset.raz);render();return}

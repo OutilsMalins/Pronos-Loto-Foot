@@ -148,6 +148,12 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   { const t = await page.locator('#app').innerText(); check(!/Flash de (Tani|Julien)|Meilleure ligne flash|Flash T \/ J/.test(t) && /Qui a payé/.test(t) && /Loto Flash/.test(t), 'Bilans à deux : postes « Grilles jouées ensemble » et « Loto Flash », « Qui a payé », plus de flash de Tani / Julien'); }
   await page.screenshot({ path: path.join(OUT, 'tel-4-rapports.png'), fullPage: true });
 
+  await page.evaluate(() => { location.hash = '#grille'; }); await wait(300); await vueTab('flash');
+  check(await page.locator('#scanFile').count() === 1, 'Loto Flash joués : le scan d’un ticket reste possible');
+  await page.evaluate(() => { location.hash = '#preparer'; }); await wait(300);
+  check(await page.locator('.scanIn').count() === 1 && /Un ticket joué sans l’appli/.test(await page.locator('#app').innerText()), 'Préparer : « Un ticket joué sans l’appli ? » avec « Scanner un ticket du PMU »');
+  await page.evaluate(() => { location.hash = '#jeux'; }); await wait(300);
+  check(await page.locator('.scanIn').count() === 1, 'Mes jeux : « Ajouter un ticket joué sans l’appli (scanner) »');
   console.log('Onglets');
   check(await page.locator('.tabs a').count() === 5 && await page.locator('.tabs a svg').count() === 5 && (await page.locator('.tabs').innerText()).replace(/\s+/g, ' ').trim() === 'Préparer À jouer Mes jeux Bilans Paramètres', 'barre de 5 onglets : Préparer, À jouer, Mes jeux, Bilans, Paramètres');
   await page.click('#tje'); await wait(300);
