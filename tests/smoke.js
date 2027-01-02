@@ -304,7 +304,21 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.fill('#ppN', '2'); await page.locator('#ppN').blur(); await wait();
   await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '2'); await wait();
   await page.click('[data-act=ppcalc]'); await wait();
+  check(await page.locator('[data-act=ppadd][disabled]').count() === 1 && /Validez tous les deux vos pronos d’abord/.test(await page.locator('.ppres').innerText()), 'pas encore validés tous les deux : « Ajouter aux grilles jouées ensemble » bloqué (02/01/2027)');
+  // Julien valide avec ses pourcentages, Tani avec ses cases, puis Julien ajoute les grilles
+  for (let i = 2; i < 12; i++) { await page.fill(`#pp${i}_1`, '60'); await page.locator(`#pp${i}_1`).blur(); await wait(60); }
+  await wait(400); await page.click('.pct [data-act=valid][data-m=pct]'); await wait(600);
+  await page.click('[data-me=TANI]'); await wait(400); await page.evaluate(() => { location.hash = '#grille'; }); await wait(300); await vueTab('pronos');
+  for (let i = 0; i < 12; i++) { if (await page.locator(`[data-pick="${i}"][data-k=TANI][data-s="1"][aria-pressed=false]`).count()) await page.click(`[data-pick="${i}"][data-k=TANI][data-s="1"]`); }
+  await wait(500); await page.click('[data-act=valid][data-m=cases]'); await wait(600);
+  await page.click('[data-me=JULIEN]'); await wait(400); await page.evaluate(() => { location.hash = '#grille'; }); await wait(300); await vueTab('pct');
+  check(await page.evaluate(id => !!(window.__prono.S.v[id + '_TANI'] && window.__prono.S.v[id + '_JULIEN']), g12), 'LF12 : les deux ont validé');
+  await page.click('[data-ppsrc=moi]'); await wait();
+  await page.fill('#ppN', '2'); await page.locator('#ppN').blur(); await wait();
+  await page.selectOption('#ppTr', '0'); await wait(); await page.selectOption('#ppDb', '2'); await wait();
+  await page.click('[data-act=ppcalc]'); await wait();
   await page.click('[data-act=ppadd]'); await wait(600);
+  await page.click('.pct [data-act=unvalid]'); await wait(500); // Julien déverrouille (suite des tests : ses cases)
   const fp = (await S()).f[g12 + '_JULIEN'], ens = (await S()).g[g12].ensemble || [];
   const nComb = ens.reduce((a, l) => a + l.c.reduce((x, v) => x * v.length, 1), 0);
   check((await FC(g12)).lignes.length === lignesAvant && ens.length >= 1 && nComb === 8 && ens.every(l => l.mode === 'perso') && ens.some(l => l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'mes pourcentages : 2 grilles à 2 doubles (8 combinaisons, ' + ens.length + ' grille(s) après regroupement) ajoutées aux grilles jouées ensemble, PAS aux flash');

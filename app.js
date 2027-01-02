@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2027-01-02.2';
+const VERSION='2027-01-02.3';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -814,10 +814,11 @@ function viewGener(g){
     ${(r.av||r.lignes.length)<r.voulu?`<p class="warn">Seulement ${r.av||r.lignes.length} grille${(r.av||r.lignes.length)>1?'s':''} différente${(r.av||r.lignes.length)>1?'s':''} possible${(r.av||r.lignes.length)>1?'s':''} : les autres seraient des doublons.</p>`:''}
     ${tableJeu(g,r.lignes.map(l=>l.c),{pied:r.lignes.map(l=>`<i>${eur(combLigne(l.c)*prix)}</i>`)})}
 
+    ${r.mode!=='hasard'&&!rv?`<p class="warn">Validez tous les deux vos pronos d’abord : ensuite vous pourrez ajouter ces grilles aux grilles jouées ensemble.${validated(g.id,moi)?` (${pname(other(moi))} n’a pas encore validé.)`:' (Tu n’as pas encore validé.)'}</p>`:''}
     ${r.mode!=='hasard'?`<p class="leg">Elles s’ajoutent aux <b>grilles jouées ensemble</b> (avec la grille commune, même payeur, gains communs), pas aux Loto Flash.${played(g)?' Elles sont déjà marquées jouées : il faudra les re-marquer dans « À jouer ».':''}</p>`:''}
     ${joue&&r.mode==='hasard'?'<p class="leg">Vos Loto Flash de cette grille sont marqués joués : pour en ajouter, touche d’abord « Modifier les flash » dans l’onglet Loto Flash.</p>':''}
     ${r.mode==='commun'&&r.lignes.length===1?(rv?`${com.some(Boolean)?'<p class="warn">« Mettre dans la grille commune » remplace la grille commune actuelle.</p>':''}`:'<p class="leg">La grille commune se remplit une fois vos deux pronos validés (onglet Pronos).</p>'):''}
-    <div class="row">${r.mode==='commun'&&r.lignes.length===1&&rv?'<button class="go" data-act="ppcom">Mettre dans la grille commune</button>':''}<button class="${r.mode==='commun'&&r.lignes.length===1&&rv?'':'go'}" data-act="ppadd"${joue&&r.mode==='hasard'?' disabled':''}>Ajouter ${r.lignes.length>1?'ces '+r.lignes.length+' grilles':'cette grille'} (${eur(misR)}) ${r.mode==='hasard'?'aux Loto Flash':'aux grilles jouées ensemble'}</button><button data-act="ppno">Annuler</button></div></div>`:'';
+    <div class="row">${r.mode==='commun'&&r.lignes.length===1&&rv?'<button class="go" data-act="ppcom">Mettre dans la grille commune</button>':''}<button class="${r.mode==='commun'&&r.lignes.length===1&&rv?'':'go'}" data-act="ppadd"${(joue&&r.mode==='hasard')||(r.mode!=='hasard'&&!rv)?' disabled':''}>Ajouter ${r.lignes.length>1?'ces '+r.lignes.length+' grilles':'cette grille'} (${eur(misR)}) ${r.mode==='hasard'?'aux Loto Flash':'aux grilles jouées ensemble'}</button><button data-act="ppno">Annuler</button></div></div>`:'';
   return`<div class="card pct" style="margin-top:12px"><h2>${hz?'Tirer des grilles au hasard':'<i class="et">3</i>Générer les grilles'}</h2>
     ${passee(g)?'<p class="sub">Grille clôturée : plus de génération de grilles.</p>':`${hz?'<p class="sub">Chaque signe a la même chance. Les grilles tirées vont dans vos Loto Flash.</p>':`<p class="sub">À partir de :</p>
     <div class="sw" style="margin:6px 0 10px">${SRC.map(([k,l])=>`<button data-ppsrc="${k}" aria-pressed="${src===k}">${l}</button>`).join('')}</div>`}
@@ -1139,6 +1140,8 @@ document.addEventListener('click',e=>{
     const L=regrouper(x.lignes,fOf(g)),nc=x.lignes.reduce((a,l)=>a+combLigne(l.c),0);
     const moins=x.lignes.filter(l=>l.c.filter(v=>v.length===2).length<ppDb||l.c.filter(v=>v.length===3).length<ppTr).length;
     ppRes={gid:sel,type,lignes:L,total:x.total||0,voulu:nb,mode,av:x.lignes.length,reg:L.length<x.lignes.length?nc:0,filtres:F?fTexte(F):'',moins};render();return}
+  // 02/01/2027 : « tant que les deux n'ont pas validé leurs pronos, on ne peut pas jouer en commun »
+  if(a==='ppadd'&&sel&&ppRes&&ppRes.mode!=='hasard'&&!revealed(sel)){flash('Validez tous les deux vos pronos d’abord : ensuite vous pourrez ajouter ces grilles aux grilles jouées ensemble.');return}
   if(a==='ppadd'&&sel&&ppRes&&ppRes.gid===sel&&ppRes.mode!=='hasard'){const g=G(sel),av=ensOf(g),nb=ppRes.lignes.length,etait=played(g),md=ppRes.mode==='commun'?'commun':'perso';
     const E=regrouper(av.map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})})).concat(ppRes.lignes.map(l=>({c:l.c.slice(),mode:md,...(l.pr?{pr:l.pr}:{})}))),fOf(g)).map(l=>({c:l.c,...(l.mode?{mode:l.mode}:{}),...(l.pr?{pr:l.pr}:{})}));ppRes=null;
     setEns(sel,E,etait,'ajout de '+nb+' grille'+(nb>1?'s':''));flash(nb+' grille'+(nb>1?'s':'')+' ajoutée'+(nb>1?'s':'')+' aux grilles jouées ensemble (onglet Pronos)'+(etait?' : à re-marquer jouées dans « À jouer ».':' : marquez-les jouées dans « À jouer ».'));return}
