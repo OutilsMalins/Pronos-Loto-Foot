@@ -422,6 +422,8 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(/Limite de la saison/.test(await page.locator('#app').innerText()), 'Bulletin : alerte de limite de la saison');
   const rp = await page.evaluate(() => { const d = new Date(Date.now() + 5 * 3600e3); return window.__prono.rappels([{ id: 'lf8-2099-01-01', formule: 'lf8', numero: '9', date: d.toISOString().slice(0, 10), cloture: d.toISOString(), matchs: [], res: [] }]); });
   check(/clôture dans <b>(4|5) h/.test(rp) && /tes pronos ne sont pas validés/.test(rp), 'rappel : grille qui ferme dans 5 h, grille pas validée');
+  { const rj = await page.evaluate(() => { const d = new Date(Date.now() + 5 * 3600e3); return window.__prono.rappels([{ id: 'lf8-2099-01-02', formule: 'lf8', numero: '9', date: d.toISOString().slice(0, 10), cloture: d.toISOString(), matchs: [], res: [], payeur: 'TANI', ensemble: [{ c: ['1', '1', '1', '1', '1', '1', '1', '1'] }] }]); });
+    check(!/clôture dans/.test(rj), 'rappel : un Loto déjà joué (dans Mes jeux, plus rien à marquer) n’a plus de rappel « pas validé »'); }
   await page.fill('#lim', '').catch(() => {});
 
   console.log('Lecture d\'un ticket (texte lu par la photo)');

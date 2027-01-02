@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2027-01-02.3';
+const VERSION='2027-01-02.4';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -465,7 +465,7 @@ function viewJeu(g){const n=nOf(g),f=fOf(g),r=resOf(g),M=Array.isArray(g.matchs)
   return tete+(blocs.length?blocs.join(''):'<div class="card" style="margin-top:12px"><p class="empty">Rien de joué sur ce Loto.</p></div>')+total+resultats}
 // Rappels : grilles choisies qui ferment dans les 48 h (rien n'est bloqué après la clôture), limite de la saison
 function rappels(gs){
-  const now=Date.now(),L=gs.filter(g=>!passee(g)).map(g=>({g,fin:g.cloture?Date.parse(g.cloture):Date.parse(g.date+'T23:59:59')})).filter(x=>x.fin-now<=48*3600e3);
+  const now=Date.now(),L=gs.filter(g=>!passee(g)&&!versJeux(g)).map(g=>({g,fin:g.cloture?Date.parse(g.cloture):Date.parse(g.date+'T23:59:59')})).filter(x=>x.fin-now<=48*3600e3);
   const dans=ms=>{const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3);return h>=1?`${h} h${m?' '+String(m).padStart(2,'0'):''}`:`${Math.max(m,1)} min`};
   const items=L.map(({g,fin})=>{const o=other(moi),manque=[];
     if(!validated(g.id,moi))manque.push('tes pronos ne sont pas validés');if(!validated(g.id,o))manque.push(pname(o)+' n’a pas validé ses pronos');
