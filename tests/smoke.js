@@ -210,11 +210,12 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check(Math.abs(fx.sans['1'] - 1 / 3) < 1e-9 && Math.abs(fx.sans.N - 1 / 3) < 1e-9, 'grille sans chances calculées : 1 chance sur 3 pour chaque signe');
   check(Math.abs(fx.avec['1'] - 0.7) < 1e-9, 'chances rangées par le robot lues dans la grille');
   check(await page.locator('[data-gen]').count() === 0 && !/Prudent|Audacieux/.test(await page.locator('#app').innerText()), 'plus de boutons Prudent / Malin / Audacieux');
-  check(await page.locator('#ppN').count() === 0 && await page.locator('.ppl').count() === 0, 'Loto Flash : plus de générateur ni de pourcentages (onglet à part)');
+  check(await page.locator('#ppN').count() === 1 && await page.locator('.ppl').count() === 0 && await page.locator('[data-ppsrc]').count() === 0 && /Tirer des grilles au hasard/.test(await page.locator('#app').innerText()), 'Loto Flash : le tirage au hasard est ici (02/01/2027), pas les pourcentages');
   const avant = (await FC(g12)).lignes.length;
   await vueTab('pct');
   check(await page.locator('[data-ppsrc=moi][aria-pressed=true]').count() === 1, 'Pourcentages : pas de pourcentage mais des cases cochées → « Mes pourcentages » choisi (les cases comptent, 30/12/2026)');
-  await page.click('[data-ppsrc=hasard]'); await wait();
+  check(await page.locator('[data-ppsrc=hasard]').count() === 0 && await page.locator('[data-ppsrc]').count() === 2, 'Pourcent. : générer seulement « Mes pourcentages » ou « En commun » (le hasard est dans Loto Flash)');
+  await vueTab('flash');
   await page.fill('#ppN', '3'); await page.locator('#ppN').blur(); await wait();
   await page.selectOption('#ppTr', '1'); await wait();
   check(await page.locator('#ppDb option').count() === 7, 'LF12 avec 1 triple : 0 à 6 doubles proposés (limite FDJ)');
@@ -283,11 +284,10 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   await page.click('[data-act=cancel]'); await wait(); await page.evaluate(() => { location.hash = '#preparer'; }); await wait(300); await page.click(`[data-sel="${g12}"]`); await wait();
   await vueTab('pct');
   await page.click('[data-ppsrc=moi]'); await wait();
-  check(await page.locator('.ppl .ppr').count() === 12 && await page.locator('#pp0_1').isDisabled() && /en cochant les cases/.test(await page.locator('.pct').first().innerText()), 'cases cochées : pourcentages bloqués (« soit les cases, soit les pourcentages »)');
-  await page.click('[data-meth=pct]'); await wait(400);
-  check(!(await page.locator('#pp0_1').isDisabled()) && (await S()).f[g12 + '_JULIEN'].methode === 'pct', '« Avec des pourcentages » : pourcentages modifiables, méthode enregistrée');
+  check(await page.locator('.ppl .ppr').count() === 12 && !(await page.locator('#pp0_1').isDisabled()) && await page.locator('[data-meth]').count() === 0 && await page.locator('.pct [data-act=valid][data-m=pct]').count() === 1, 'Pourcent. : pourcentages modifiables, plus de choix « cases / pourcentages », « Valider » de cet onglet = les pourcentages (02/01/2027)');
   await page.fill('#pp0_1', '80'); await page.locator('#pp0_1').blur(); await wait(600);
   for (const [id, v] of [['#pp0_N', '10'], ['#pp0_2', '10'], ['#pp1_1', '50'], ['#pp1_N', '50']]) { await page.fill(id, v); await page.locator(id).blur(); await wait(300); }
+  check((await S()).f[g12 + '_JULIEN'].methode === 'pct', 'pourcentage saisi : méthode « pourcentages » retenue (la dernière saisie)');
   check((await S()).f[g12 + '_JULIEN'].pp[0]['1'] === 80 && (await FC(g12)).lignes.length === lignesAvant, 'pourcentage enregistré (document perso), sans toucher aux lignes flash');
   check(await page.locator('[data-ppsrc=moi][aria-pressed=true]').count() === 1, 'un pourcentage saisi : « Mes pourcentages » choisi');
   await page.fill('#ppN', '2'); await page.locator('#ppN').blur(); await wait();
@@ -299,8 +299,7 @@ const check = (cond, msg) => { if (cond) { ok++; console.log('  ok  ' + msg); } 
   check((await FC(g12)).lignes.length === lignesAvant && ens.length >= 1 && nComb === 8 && ens.every(l => l.mode === 'perso') && ens.some(l => l.c[0].includes('1')) && fp.pp[0]['1'] === 80, 'mes pourcentages : 2 grilles à 2 doubles (8 combinaisons, ' + ens.length + ' grille(s) après regroupement) ajoutées aux grilles jouées ensemble, PAS aux flash');
   await vueTab('pronos');
   const avantClic = JSON.stringify(((await S()).p[g12 + '_JULIEN'] || {}).c);
-  await page.click('[data-pick="0"][data-k=JULIEN][data-s="2"]').catch(() => {}); await wait(300);
-  check(await page.locator('[data-pick][data-k=JULIEN]').count() === 0 && JSON.stringify(((await S()).p[g12 + '_JULIEN'] || {}).c) === avantClic, 'méthode « pourcentages » : sa colonne de cases n’est plus cliquable (elle montre ses favoris)');
+  check(await page.locator('[data-pick][data-k=JULIEN]').count() > 0 && await page.locator('[data-act=valid][data-m=cases]').count() === 1 && /Tes pourcentages de l’onglet « Pourcent\. » ne compteront pas si tu valides ici/.test(await page.locator('.val').innerText()) && JSON.stringify(((await S()).p[g12 + '_JULIEN'] || {}).c) === avantClic, 'onglet Pronos : toujours les cases (cliquables), « Valider » = les cases, avertissement : les pourcentages ne compteront pas');
   await vueTab('pronos');
   check(await page.locator('[data-ensdel]').count() === ens.length && /Grilles jouées ensemble/.test(await page.locator('#app').innerText()), 'onglet Pronos : carte « Grilles jouées ensemble » avec ses grilles');
   // Revenir en arrière (31/12/2026)
