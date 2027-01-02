@@ -6,7 +6,7 @@
 (function(){
 const CFG=window.PRONO_CONFIG||{};
 /* Version de l'appli : à changer à CHAQUE modification, avec les « ?v= » d'index.html (le test smoke vérifie qu'ils sont égaux). */
-const VERSION='2027-01-02.1';
+const VERSION='2027-01-02.2';
 const P=[{k:'TANI',n:'Tani',c:'var(--t)'},{k:'JULIEN',n:'Julien',c:'var(--j)'},{k:'COMMUNE',n:'Commune',c:'var(--co)'}];
 const ME=P.slice(0,2),SG=['1','N','2'],RES=['1','N','2','A'],PAY=[['','Pas jouée'],['TANI','Tani'],['JULIEN','Julien'],['PARTAGE','Moitié chacun']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -89,6 +89,7 @@ let phase='load',usr=null,auth=null,fsdb=null,jSub=null,claiming=false; // phase
 let reglages=null,reglErr=false,ppD=null,ppGid=null,ppNb='1',ppDb=0,ppTr=0,ppRes=null,ppSrc=null;
 let vue=ld('vue')||'pronos';
 let gCache=false,gRecu=null; // grilles : seulement la mémoire du téléphone (pas de réponse du serveur) ? heure de réception
+let rapOuvert=false; // les rapports restent ouverts pendant la saisie (le rendu refait la page)
 let sel=ld('sel'),creating=false,confirmDel=false,flEdit=null,draft=null,catF=ld('catF')||'',meta=null,compteur=null;
 const subs=[],pronoSubs={},essais={};
 const app=document.getElementById('app'),noteEl=document.getElementById('note'),note=t=>noteEl.textContent=t;
@@ -427,7 +428,9 @@ function viewBul(){
   const gs=mesGrilles().filter(enPrep);choisirSel(gs,'selP',gs.find(g=>!passee(g)));
   const retour=`<div class="row prept"><a href="#preparer" class="btn">← Toutes les grilles</a></div>`;
   const vide=`<div class="card"><h2>Aucune grille ouverte</h2><p class="sub">Choisis une grille dans la liste de « Préparer ».</p></div>`;
-  return bandeauApercu()+retour+viewScan()+(creating?viewForm():sel&&S.g[sel]?viewGrid({id:sel,...S.g[sel]}):vide);
+  // 02/01/2027 : onglet « Infos » retiré (« ça sert à rien, c'est dans le Bilan ») ; seule la suppression reste, en bas de l'écran.
+  const del=!creating&&sel&&S.g[sel]?`<div class="card del" style="margin-top:12px"><div class="row" style="margin-top:0">${confirmDel?`<span>Supprimer cette grille, vos pronos et vos flash ?</span><button class="danger" data-act="delok">Oui, supprimer</button><button data-act="delno">Non</button>`:'<button class="danger" data-act="del">Supprimer la grille</button>'}</div></div>`:'';
+  return bandeauApercu()+retour+viewScan()+(creating?viewForm():sel&&S.g[sel]?viewGrid({id:sel,...S.g[sel]}):vide)+del;
 }
 
 /* ---------- Mes jeux : ce qui est joué, résultats et gains ---------- */
@@ -448,16 +451,17 @@ function viewJeu(g){const n=nOf(g),f=fOf(g),r=resOf(g),M=Array.isArray(g.matchs)
   const tete=`<div class="card tete"><div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b class="fictif">Exemple fictif</b> · ':''}Clôture ${fdate(g.date)}${g.heure?' à '+esc(g.heure):''} · ${fini?'résultats complets':r.filter(Boolean).length+'/'+n+' résultats'}</p></div></div></div>`;
   const blocs=[];
   if(played(g)){const T=ensTout(g),pay=g.payeur==='PARTAGE'?'moitié chacun':pname(g.payeur);
-    blocs.push(`<div class="card" style="margin-top:12px"><h2>Grilles jouées ensemble</h2><p class="sub">${T.length} grille${T.length>1?'s':''} · ${eur(miseEns(g))} · payé par ${esc(pay)}</p>${tableJeu(g,T.map(t=>t.s.c),{noms:T.map(t=>t.k==='C'?'Grille commune':'Grille '+t.k.slice(1)),pied:T.map(t=>piedDe(t.s))})}</div>`)}
+    blocs.push(`<div class="card" style="margin-top:12px"><h2>Grilles jouées ensemble</h2><p class="sub">${T.length} grille${T.length>1?'s':''} · ${eur(miseEns(g))} · payé par ${esc(pay)} <button class="lien" data-aj="cann" data-g="${esc(g.id)}">Annuler « joué »</button></p>${tableJeu(g,T.map(t=>t.s.c),{noms:T.map(t=>t.k==='C'?'Grille commune':'Grille '+t.k.slice(1)),pied:T.map(t=>piedDe(t.s))})}</div>`)}
   {const fs=fstats(g),A=fs.F.commun?null:fs.F.ancien.filter(a=>joueEtat(a.etat));
     const lig=A?[].concat(...A.map(a=>a.lignes)):fs.joue?fs.F.lignes:[];
     if(lig.length){const L=lig.map(c=>calc(c,g,fs.F.prix)),m=A?compteGrille(g).fl.mise:fs.mise;
-      blocs.push(`<div class="card" style="margin-top:12px"><h2>Loto Flash</h2><p class="sub">${lig.length} ligne${lig.length>1?'s':''} · ${eur(m)} · payé par ${esc(A?(A.length>1?'chacun ses lignes':pname(A[0].k)):payeurNom(fs.F.payeur))}</p>${tableJeu(g,lig,{noms:lig.map((_,i)=>'Flash '+(i+1)),pied:L.map(piedDe)})}</div>`)}}
+      blocs.push(`<div class="card" style="margin-top:12px"><h2>Loto Flash</h2><p class="sub">${lig.length} ligne${lig.length>1?'s':''} · ${eur(m)} · payé par ${esc(A?(A.length>1?'chacun ses lignes':pname(A[0].k)):payeurNom(fs.F.payeur))}${A?'':` <button class="lien" data-aj="fann" data-g="${esc(g.id)}">Annuler « joué »</button>`}</p>${tableJeu(g,lig,{noms:lig.map((_,i)=>'Flash '+(i+1)),pied:L.map(piedDe)})}</div>`)}}
   const resultats=`<div class="card" style="margin-top:12px"><h2>Résultats</h2><p class="sub">Remplis tout seuls par le robot le lendemain matin. Tu peux aussi les mettre à la main (A = match annulé ou reporté, compté bon pour tout le monde).</p>
     <div class="rsl">${Array.from({length:n},(_,i)=>{const m=M[i]||{};return`<div class="rsr"><span class="tj-n">${i+1}</span><span class="tj-m"><span>${esc(m.d)}</span><span>${esc(m.e)}</span></span><span class="bx">${RES.map(s=>`<button class="b res${s==='A'?' ann':''}${r[i]===s?' on':''}" data-res="${i}" data-s="${s}" aria-pressed="${r[i]===s}" aria-label="Résultat match ${i+1} : ${s==='A'?'annulé ou reporté':s}">${s}</button>`).join('')}</span></div>`}).join('')}</div>
-    <details class="ppd"><summary>Rapports FDJ (remplis par le robot)</summary><div class="fl">${f.rangs.map(k=>`<label>Rapport ${k} bons (€)<input id="rap${k}" data-rap="${k}" inputmode="decimal" value="${esc(rapOf(g,k))}" placeholder="officiel FDJ"></label>`).join('')}</div></details></div>`;
+    <details class="ppd" data-rapo${rapOuvert?' open':''}><summary>Rapports FDJ (remplis par le robot)</summary><div class="fl">${f.rangs.map(k=>`<label>Rapport ${k} bons (€)<input id="rap${k}" data-rap="${k}" inputmode="decimal" value="${esc(rapOf(g,k))}" placeholder="officiel FDJ"></label>`).join('')}</div></details></div>`;
   const total=`<div class="card" style="margin-top:12px"><h2>Bilan de ce Loto</h2><div class="st"><div><span>Misé</span><b>${eur(x.mise)}</b></div><div><span>Gagné</span><b>${fini?eur(x.gain):'—'}</b></div><div><span>Bilan</span><b class="${x.gain-x.mise>=0?'pos':'neg'}">${fini?sgn(x.gain-x.mise):'—'}</b></div></div>
-    <p class="leg">Tani a payé ${eur(x.paye.TANI)} · Julien a payé ${eur(x.paye.JULIEN)}. Gains en commun.${fini?'':' Gains calculés quand tous les résultats sont là.'}</p></div>`;
+    <p class="leg">Tani a payé ${eur(x.paye.TANI)} · Julien a payé ${eur(x.paye.JULIEN)}. Gains en commun.${fini?'':' Gains calculés quand tous les résultats sont là.'}</p>
+    <p class="leg" style="margin:10px 0 4px">Compter ce Loto dans les Bilans ?${g.horsRapports?' <b>Pas compté</b> (essai).':''}</p><div class="sw" style="margin:0"><button data-hr="0" data-g="${esc(g.id)}" aria-pressed="${!g.horsRapports}">Oui</button><button data-hr="1" data-g="${esc(g.id)}" aria-pressed="${!!g.horsRapports}">Non (essai)</button></div></div>`;
   return tete+(blocs.length?blocs.join(''):'<div class="card" style="margin-top:12px"><p class="empty">Rien de joué sur ce Loto.</p></div>')+total+resultats}
 // Rappels : grilles choisies qui ferment dans les 48 h (rien n'est bloqué après la clôture), limite de la saison
 function rappels(gs){
@@ -491,6 +495,18 @@ function seg(g,p,i,r){
   return`<div class="seg${mine?' mine':''}" style="--x:${p.c}"><span class="sl">${p.n}</span><span class="bx">${SG.map(s=>{const on=c[i].includes(s);const cl='b'+(on?' on':'')+(on&&r?(r==='A'||s===r?' hit':' miss'):'')+(ed?'':' ro');
     return ed?`<button class="${cl}" data-pick="${i}" data-k="${p.k}" data-s="${s}" aria-pressed="${on}" aria-label="${p.n}, match ${i+1} : ${s}">${s}</button>`:`<span class="${cl}">${s}</span>`}).join('')}</span></div>`;
 }
+// 02/01/2027 : « dans Pronos et %, pouvoir ramener en commun nos pronos et jouer le commun » : la grille commune = les signes de Tani
+// et ceux de Julien réunis, match par match (d'accord = un signe, pas d'accord = un double ou un triple). Ensuite : « À jouer ».
+const unionPronos=g=>{const t=picks(g.id,'TANI')||[],j=picks(g.id,'JULIEN')||[];return Array.from({length:nOf(g)},(_,i)=>SG.filter(s=>(t[i]||'').includes(s)||(j[i]||'').includes(s)).join(''))};
+function viewUnion(g){
+  if(!revealed(g.id))return`<div class="card" style="margin-top:12px"><h2>Vos pronos en commun</h2><p class="sub" style="margin:0">Quand vous aurez validé tous les deux, vous pourrez réunir vos deux grilles dans la grille commune (ici), ou la faire avec vos pourcentages en commun (<button class="lien" data-vue="pct">onglet Pourcent.</button>).</p></div>`;
+  const u=unionPronos(g),x=calc(u,g,prixOf(g)),cm=picks(g.id,'COMMUNE')||[],deja=cm.some(Boolean),meme=u.join('|')===cm.join('|'),acc=u.filter(v=>v.length===1).length;
+  return`<div class="card" style="margin-top:12px"><h2>Vos pronos en commun</h2>
+  <p class="sub">Réunir vos deux grilles : là où vous êtes d’accord (${acc} match${acc>1?'s':''} sur ${nOf(g)}), un signe ; ailleurs, les signes des deux (double ou triple). ${multTxt(x)} · <b>${x.full?eur(x.mise):'incomplète'}</b>.</p>
+  ${x.full&&!x.legal?`<p class="warn">${multTxt(x)} : la FDJ refuse cette grille. Faites la grille commune à la main (colonne verte ci-dessus), ou avec vos pourcentages en commun en choisissant le nombre de doubles et de triples (<button class="lien" data-vue="pct">onglet Pourcent.</button>).</p>`:''}
+  ${meme?'<p class="ok2" style="margin:0 0 8px">✓ La grille commune est déjà la réunion de vos deux grilles.</p>':deja?'<p class="pre" style="margin:0 0 8px">Cela remplace la grille commune actuelle.</p>':''}
+  <div class="row"><button class="go" data-act="comunion"${!x.full||!x.legal||meme?' disabled':''}>Réunir nos pronos dans la grille commune${x.full?' ('+eur(x.mise)+')':''}</button></div>
+  <p class="leg">Vous pouvez ensuite la modifier case par case (colonne verte), ou la faire selon vos pourcentages en commun (<button class="lien" data-vue="pct">onglet Pourcent.</button>). Une fois remplie, elle est dans « À jouer ».</p></div>`}
 function valBar(g,tab){
   const o=other(moi),me=stats(g,moi),n=nOf(g),vm=validated(g.id,moi),vo=validated(g.id,o),rv=revealed(g.id);
   if(rv)return`<div class="val">${ecartPct(g).length?`<p class="warn"><b>Ta grille validée ne suit pas tes pourcentages sur ${ecartPct(g).length} match${ecartPct(g).length>1?'s':''}</b> (${ecartPct(g).slice(0,4).map(x=>`match ${x.i+1} : ${x.c} au lieu de ${x.v}`).join(' ; ')}). « Modifier mes pronos » puis « Valider mes pronos » la refait d’après tes pourcentages.</p>`:''}<p><b>✓ Vos deux pronos sont validés et verrouillés, et dévoilés.</b> Faites la grille commune (onglet Pronos, colonne verte) ou générez vos grilles en commun (onglet « Pourcent. »). Besoin de changer quelque chose ? « Modifier mes pronos » les déverrouille : les deux grilles perso redeviennent secrètes jusqu’à ce que tu revalides (la grille commune et les grilles déjà faites ne bougent pas).</p><button data-act="unvalid">Modifier mes pronos</button></div>`;
@@ -508,7 +524,7 @@ const IC={
 IC.pct='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>';
 // Onglet « Pourcentages » séparé de Loto Flash (demande de l'utilisateur, 16/12/2026 : « c'est vraiment autre chose ») ; seulement dans Préparer
 const VUES=[['pronos','Pronos',IC.pronos],['pct','Pourcentages',IC.pct],['flash','Loto Flash',IC.flash],['mise','Mise et résultats',IC.mise]];
-const NOMS_VUES={prep:{pronos:'Pronos',pct:'Pourcent.',flash:'Loto Flash',mise:'Infos'},jeux:{pronos:'Résultats',flash:'Loto Flash',mise:'Gains'}};
+const NOMS_VUES={prep:{pronos:'Pronos',pct:'Pourcent.',flash:'Loto Flash'},jeux:{pronos:'Résultats',flash:'Loto Flash',mise:'Gains'}};
 const vuesDe=r=>VUES.filter(([k])=>NOMS_VUES[r==='jeux'?'jeux':'prep'][k]);
 function viewGrid(g){
   const f=fOf(g),n=f.n,r=resOf(g),M=Array.isArray(g.matchs)?g.matchs:[],ST={};P.forEach(p=>ST[p.k]=stats(g,p.k));const rv=revealed(g.id);
@@ -530,15 +546,8 @@ function viewGrid(g){
   <div class="gh"><div><h2>${gname(g)}</h2><p class="sub">${g.exemple?'<b>Exemple fictif</b> · ':''}Clôture ${fdate(g.date)}${g.heure?' à '+esc(g.heure):''}${nbL2(g)?` · ${nbL2(g)}/${n} matchs de Ligue 2`:''}${tp&&jp?` · d’accord sur ${agree}/${n} matchs`:''}</p></div><div class="chips">${P.map(chip).join('')}</div></div>${ong}</div>`;
   if(V==='flash')return tete+viewFlash(g);
   if(V==='pct')return tete+viewPct(g);
-  if(V==='mise')return tete+`<div class="two" style="margin-top:12px"><div class="card"><h2 style="font-size:28px;margin-bottom:12px">Mise et rapports</h2>
-    <label>Qui a payé les grilles jouées ensemble ?</label><p class="leg" style="margin:2px 0 0">La grille commune et les grilles ajoutées depuis l’onglet Pourcentages. Les Loto Flash : chacun dit s’il a joué les siens dans l’onglet « À jouer ».</p><p class="leg" style="margin:2px 0 0">${equiTxt(equilibre())}</p><div class="sw" style="margin:6px 0 14px">${PAY.map(([k,l])=>`<button data-pay="${k}" aria-pressed="${(g.payeur||'')===k}">${l}</button>`).join('')}</div>
-    <div class="fl"><label>Numéro officiel<input id="rn" inputmode="numeric" value="${esc(g.numero||'')}" placeholder="pré-liste"></label><label>Prix d’une combinaison<input id="rp" inputmode="decimal" value="${esc(g.prix??(CFG.PRIX_DEFAUT||1))}"></label>${f.rangs.map(k=>`<label>Rapport ${k} bons (€)<input id="rap${k}" data-rap="${k}" inputmode="decimal" value="${esc(rapOf(g,k))}" placeholder="officiel FDJ"></label>`).join('')}</div>
-    <label style="margin-top:14px">Compter cette grille dans les Bilans ?</label><div class="sw" style="margin:6px 0 4px"><button data-hr="0" aria-pressed="${!g.horsRapports}">Oui</button><button data-hr="1" aria-pressed="${!!g.horsRapports}">Non (essai)</button></div>
-    ${mises(g)}
-    <div class="row">${confirmDel?`<span>Supprimer la grille, ses pronos et ses flash ?</span><button class="danger" data-act="delok">Oui, supprimer</button><button data-act="delno">Non</button>`:'<button class="danger" data-act="del">Supprimer la grille</button>'}</div></div>
-  <div class="card"><h2 style="font-size:28px;margin-bottom:12px">Résultat de la grille</h2><div class="pc">${cards}</div></div></div>`;
   return tete+`<div class="card" style="margin-top:12px"><div class="hd"><span>Match</span>${P.map(p=>`<span style="--x:${p.c}"><i></i>${p.k===moi?p.n+' (toi)':p.n}</span>`).join('')}<span>Résultat</span></div>
-  ${rows}${ft}${valBar(g,'cases')}</div>${viewEns(g)}${rv&&route()!=='jeux'&&!passee(g)?`<div class="card" style="margin-top:12px"><p style="margin:0">Pour remplir la grille commune avec vos pourcentages en commun : <button class="lien" data-vue="pct">onglet Pourcentages</button>.</p></div>`:''}`;
+  ${rows}${ft}${valBar(g,'cases')}</div>${route()==='jeux'?'':viewUnion(g)}${viewEns(g)}`;
 }
 
 function viewEns(g){const E=ensStats(g);if(!E.length)return route()!=='jeux'&&histoEns(g).length?`<div class="card" style="margin-top:12px"><h2>Grilles jouées ensemble</h2><p class="sub">Aucune grille ajoutée pour l’instant.</p>${ctrlEns(g)}</div>`:'';const n=nOf(g),f=fOf(g),ed=route()!=='jeux',I=ensOf(g),c=stats(g,'COMMUNE');
@@ -553,6 +562,10 @@ function viewEns(g){const E=ensStats(g);if(!E.length)return route()!=='jeux'&&hi
 const ajGrilles=()=>mesGrilles().filter(g=>!passee(g)||Date.now()-Date.parse(g.cloture||g.date+'T23:59:59')<GARDE_JOURS*864e5);
 const etatCommune=g=>played(g)?'jouee':g.nonJouee?'nonjouee':comPrete(g)||ensOf(g).length?'ajouer':'pasprete';
 const flashEtat=g=>{const F=flashOf(g.id);return!F.lignes.length?'':F.etat};
+// 02/01/2027 : « une fois marqués joués, ils doivent aller dans Mes jeux et partir de À jouer » : une grille quitte À jouer dès que
+// quelque chose y est joué et qu'il ne reste rien à marquer (grilles jouées ensemble et Loto Flash). « Annuler » se fait alors dans Mes jeux.
+const resteAJouer=g=>etatCommune(g)==='ajouer'||flashEtat(g)==='brouillon';
+const versJeux=g=>compteGrille(g).joue&&!resteAJouer(g);
 function aJouerNb(){return ajGrilles().reduce((a,g)=>a+(etatCommune(g)==='ajouer'?1:0)+(flashEtat(g)==='brouillon'?1:0),0)}
 /* Grilles affichées « comme sur Pronosoft » (demande de l'utilisateur, 30/12/2026) : une ligne par match avec son numéro et les
    deux équipes, puis ce qui est choisi. Une seule grille : les cases 1, N, 2 (cochées en couleur). Plusieurs grilles : une colonne
@@ -566,7 +579,7 @@ function tableJeu(g,L,o){o=o||{};const M=Array.isArray(g.matchs)?g.matchs:[],r=r
   return`<div class="tj-l" data-n="${L.length}">${L.map(une).join('')}</div>`}
 const ligneJeu=(c,col,k)=>`<div class="fl8 aj"><span class="k">${k}</span>${c.map(v=>`<span class="b on ro" style="--x:${col}">${esc(sig(v))||'·'}</span>`).join('')}</div>`;
 function viewAJouer(){
-  const L=ajGrilles().filter(g=>!passee(g)||etatCommune(g)==='ajouer'||flashEtat(g)==='brouillon');
+  const L=ajGrilles().filter(g=>!versJeux(g)&&(!passee(g)||resteAJouer(g)));
   const intro=`<div class="card"><h2>À jouer</h2><p class="sub">Recopie ces grilles au PMU (bulletin papier) ou dans l’appli de la FDJ, puis dis ici si tu les as jouées. Seul ce qui est marqué <b>joué</b> compte dans les Bilans.</p></div>`;
   if(!L.length)return bandeauApercu()+intro+`<div class="card"><p class="empty">Rien à jouer pour l’instant. Prépare une grille dans « Préparer ».</p></div>`;
   const carte=g=>{const n=nOf(g),M=Array.isArray(g.matchs)?g.matchs:[],ec=etatCommune(g),c=picks(g.id,'COMMUNE')||[],sc=stats(g,'COMMUNE'),id=esc(g.id);
@@ -596,11 +609,6 @@ function viewAJouer(){
 /* Validation des flash (demande de l'utilisateur, 11/12/2026 : « je ne sais pas si c'est validé ») : chacun valide SES flash ;
    seuls les flash validés comptent dans les Rapports (mise au nom de celui qui les a joués, gains en commun). */
 // Récapitulatif des mises d'une grille (onglet Mise et résultats)
-function mises(g){const c=stats(g,'COMMUNE'),x=compteGrille(g),pay=g.payeur==='PARTAGE'?'moitié chacun':g.payeur?pname(g.payeur):'';
-  const nE=ensOf(g).length,lib=nE?`Grilles jouées ensemble (${c.full?'commune + ':''}${nE} grille${nE>1?'s':''})`:'Grille commune';
-  const L=[played(g)?`${lib} : ${eur(miseEns(g))} (${pay})`:`${lib} : pas jouée${nE?' ('+eur(miseEns(g))+')':''}`];
-  {const f=fstats(g);L.push(`Loto Flash : ${f.n?eur(f.mise)+(f.joue?' ✓ joués ('+payeurNom(f.F.payeur)+')':' — pas joués, pas comptés'):'aucun'}`)}
-  return`<p class="leg" style="margin:10px 0 0">${L.join('<br>')}<br><b>Total compté : ${eur(g.horsRapports?0:x.mise)}</b>${g.horsRapports?' (grille hors Bilans)':''}</p>`}
 function valFlash(g,f){
   if(!f.n)return'';
   const e=f.F.etat;
@@ -1063,6 +1071,7 @@ function exemplesCat(){
     db.set('grilles/'+id,{formule:k,numero:String(100+x),date:dt,heure:'19h55',matchs,res:Array(f.n).fill(''),prix:CFG.PRIX_DEFAUT||1,rapports:{},payeur:'',choisie:false,exemple:true})});
 }
 document.addEventListener('click',e=>{
+  {const sm=e.target.closest&&e.target.closest('details[data-rapo] > summary');if(sm)rapOuvert=!sm.parentElement.open}
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(ds.claim){claim(ds.claim);return}
   if(ds.catf!==undefined){catF=ds.catf;sv('catF',catF);render();return}
@@ -1073,10 +1082,10 @@ document.addEventListener('click',e=>{
   if(ds.sel){ouvrir(ds.sel);return}
   if(ds.prep){if(ds.pv){vue=ds.pv;sv('vue',vue)}sel=ds.prep;sv('selP',sel);creating=false;flEdit=null;location.hash='#grille';render();return}
   if(ds.aj&&ds.g&&S.g[ds.g]){const id=ds.g,g=G(id),k=ds.aj;
-    if(k==='cpay'){if(!stats(g,'COMMUNE').full&&!ensOf(g).length)return;setGrid(id,{payeur:ds.v,nonJouee:null});flash(ensTout(g).length>1?'Grilles jouées ensemble marquées jouées.':'Grille commune marquée jouée.');return}
+    if(k==='cpay'){if(!stats(g,'COMMUNE').full&&!ensOf(g).length)return;setGrid(id,{payeur:ds.v,nonJouee:null});flash((ensTout(g).length>1?'Grilles jouées ensemble marquées jouées.':'Grille commune marquée jouée.')+(versJeux(G(id))?' Le Loto est maintenant dans « Mes jeux ».':''));return}
     if(k==='cnon'){setGrid(id,{payeur:'',nonJouee:true});return}
     if(k==='cann'){setGrid(id,{payeur:'',nonJouee:null});return}
-    if(k==='fjoue'){etatFlash(id,'joue',ds.v);if(flashJoue(id))flash('Loto Flash marqués joués : '+eur(fstats(G(id)).mise)+', payés par '+payeurNom(ds.v)+'.');return}
+    if(k==='fjoue'){etatFlash(id,'joue',ds.v);if(flashJoue(id))flash('Loto Flash marqués joués : '+eur(fstats(G(id)).mise)+', payés par '+payeurNom(ds.v)+'.'+(versJeux(G(id))?' Le Loto est maintenant dans « Mes jeux ».':''));return}
     if(k==='fnon'){etatFlash(id,'nonjoue');return}
     if(k==='fann'){etatFlash(id,'brouillon');return}
     return}
@@ -1085,7 +1094,7 @@ document.addEventListener('click',e=>{
   if(ds.copy&&sel&&revealed(sel)){const c=picks(sel,ds.copy);if(c)setPick('COMMUNE',c);return}
   if(ds.res!==undefined&&sel){const i=+ds.res,res=resOf(G(sel));res[i]=res[i]===ds.s?'':ds.s;setGrid(sel,{res});return}
   if(ds.pay!==undefined&&sel){setGrid(sel,{payeur:ds.pay,nonJouee:ds.pay?null:true});return}
-  if(ds.hr!==undefined&&sel){setGrid(sel,{horsRapports:ds.hr==='1'?'manuel':null});return}
+  if(ds.hr!==undefined&&(ds.g||sel)){const id=ds.g&&S.g[ds.g]?ds.g:sel;setGrid(id,{horsRapports:ds.hr==='1'?'manuel':null});return}
   if((ds.fl!==undefined||ds.flp||ds.fldel!==undefined)&&sel&&flashJoue(sel))return;
   if(ds.fl!==undefined&&sel){const li=+ds.fl,i=+ds.cell;flEdit=flEdit&&flEdit.li===li&&flEdit.i===i?null:{li,i};render();return}
   if(ds.flp&&sel&&flEdit){const L=flashOf(sel).lignes,l=L[flEdit.li];if(!l)return;let v=l[flEdit.i];v=v.includes(ds.flp)?v.replace(ds.flp,''):v+ds.flp;l[flEdit.i]=SG.filter(x=>v.includes(x)).join('');setFlash(L);return}
@@ -1146,6 +1155,7 @@ document.addEventListener('click',e=>{
   if(a==='retry'){identifier();return}
   if(a==='flnext'){if(flEdit&&flEdit.i<nOf(G(sel))-1)flEdit={li:flEdit.li,i:flEdit.i+1};else flEdit=null;render();return}
   if(a==='valid'&&sel){valider(ds.m);return}
+  if(a==='comunion'&&sel&&revealed(sel)){const g=G(sel),u=unionPronos(g),x=calc(u,g,prixOf(g));if(!x.full||!x.legal)return;setPick('COMMUNE',u);flash('Grille commune remplie avec vos deux grilles réunies ('+eur(x.mise)+') : elle est dans « À jouer ».');return}
   if(a==='unvalid'&&sel){const rv=revealed(sel);del('valid/'+sel+'_'+moi);if(rv)flash('Tes pronos sont de nouveau modifiables. Les deux grilles perso sont recachées jusqu’à ce que tu revalides.');return}
   if(a==='flreg'&&sel&&!flashJoue(sel)){const F=flashOf(sel),av=F.lignes.length,R=regrouper(F.lignes.map((c,i)=>({...(F.info[i]||{}),c})),fOf(G(sel)));if(R.length===av)return;
     flEdit=null;setFlash(R.map(x=>x.c),undefined,R.map(({c,...x})=>x));flash(av+' lignes regroupées en '+R.length+' : mêmes combinaisons, même mise.');return}
@@ -1156,7 +1166,7 @@ document.addEventListener('click',e=>{
   if(a==='cancel'){creating=false;render();return}
   if(a==='del'){confirmDel=true;render();return}
   if(a==='delno'){confirmDel=false;render();return}
-  if(a==='delok'){const id=sel;sel=null;confirmDel=false;flEdit=null;supprimer(id);return}
+  if(a==='delok'){const id=sel;sel=null;confirmDel=false;flEdit=null;supprimer(id);if(location.hash==='#grille')location.hash='#preparer';return}
   if(a==='create'){const q=id=>document.getElementById(id),n=q('fn').value.trim(),dt=q('fd').value,err=q('ferr'),fo=q('ff').value,F=FORM[fo];
     const matchs=Array.from({length:F.n},(_,i)=>({d:q('fa'+i).value.trim(),e:q('fb'+i).value.trim()}));
     if(n&&!/^\d{1,5}$/.test(n)){err.textContent='Le numéro ne contient que des chiffres.';return}
